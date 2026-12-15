@@ -6,7 +6,7 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 
 ## Controls
 - **Space / Enter**: end the month
-- **1–7**: switch screens (HQ, Operations, Marketing, People, Finance, Competition, News)
+- **1–9**: switch screens (HQ, Operations, Locations, Marketing, People, Finance, Competition, R&D, News)
 - **Sim 3 months**: repeats your current settings. It stops early for a decision, a milestone or a cash warning.
 - Add `?debug=1` to the URL to open the debug panel. It shows the balance-sheet and cash checks and the time each month took to simulate. It can also run the headless balance test.
 
@@ -15,8 +15,9 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 |---|---|
 | 1. Core loop | ✅ Done |
 | 2. Finance and people | ✅ Done |
-| 3. Expansion | next |
-| 4–9 | planned |
+| 3. Expansion | ✅ Done |
+| 4. All six industries | next |
+| 5–9 | planned |
 
 ### Stage 1 contents
 - Coffee shops, one hometown chosen from 25 US metros, one café.
@@ -48,12 +49,27 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 - Rivals hire managers too, get bulk-buying discounts as chains, and raise prices when they lose money.
 - 23 events. Old v1 saves migrate automatically.
 
+### Stage 3 contents
+- **Locations screen:** an SVG map of the US showing your cafés, franchises and rival chains in all 25 cities. Click a city to see its economics and open a café there. Below the map is a sortable table of every location; click a row for its detail view (staffing, last month's P&L, condition, actions).
+- **Seven site types:** Main Street, downtown, suburb, mall, campus, airport and drive-thru. Each has its own build-out cost, rent, foot traffic and build time (1–3 months, paid up front). Each city has a cap on how many locations you can run.
+- **New cities** start with low awareness: part of your national brand, more if you're already in that region. An optional grand-opening campaign buys a head start.
+- **Location actions:** renovate (restores condition), expand (+15% capacity), relocate (lease penalty, 30% salvage, rebuild) and close (lease penalty, severance, write-off).
+- **Product lines:** 10 products, each with its own price, cost, demand, menu draw and cannibalization of the others. Seven of them launch for a one-off fee, most after R&D. The Grocery Line sells nationally through stores.
+- **R&D tree:** 12 projects in three tiers. Projects take money and months and can fail, and a retry after a failure is cheaper. A CTO adds a second team and better odds. Tech gives demand, productivity, cost and quality effects, and unlocks products and the drive-thru site.
+- **Franchising** unlocks at 10 healthy company-owned cafés. You set the royalty, the fee and the vetting standard. Franchisees pay a fee plus royalties. Bad operators hurt your reputation everywhere; you can train them ($10K) or terminate them ($15K).
+- **Acquisitions:** regional chains, distressed rivals and two suppliers (vertical integration). Sellers have a hidden walk-away price: they counter when you come close, and a lowball offer ends talks for two months. Deals carry due diligence and integration costs and lose some customers and staff. The premium over book value is booked as goodwill.
+- Old v1 and v2 saves migrate to v3 automatically.
+
 ## Tests
 ```bash
-node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, v1 migration, finance/people actions, bot balance
+node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, v1/v2 migration, finance/people and expansion actions, bot balance
 ```
 
 ```bash
 node tests/cities.js              # all 25 hometowns: player and rival economics after 24 months
+```
+
+```bash
+node tests/balance.js 180 20      # every bot strategy on the same seeds: bankruptcies, best of field, valuation at 5 and 15 years
 ```
 The engine is the `<script id="engine">` block in `index.html`. It never touches the DOM, so the tests pull it out and run it in Node.

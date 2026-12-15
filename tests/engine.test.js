@@ -37,7 +37,7 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   const pc=s.companies[0]; v1.companies[0].retained += -pc.inventory + pc.payables + pc.loans.reduce((a,l)=>a+l.balance,0) + pc.credit.drawn;
   for (let i=1;i<v1.companies.length;i++){ const c=s.companies[i]; v1.companies[i].retained += -c.inventory + c.payables; }
   const m = BE.deserialize(JSON.stringify(v1));
-  ok(m.version===2 && Array.isArray(m.pool) && m.companies[0].cap.founder===1, 'v1 save migrates to v2');
+  ok(m.version===3 && Array.isArray(m.pool) && Array.isArray(m.targets) && m.companies[0].cap.founder===1, 'v1 save migrates to v3');
   for (let i=0;i<24 && !m.gameOver;i++){ BE.autoDecide(m,'balanced'); BE.endMonth(m); }
   ok(m.debugLog.length===0 && !/NaN|null,"rev"/.test(BE.serialize(m)), 'migrated save runs 24 months clean: '+JSON.stringify(m.debugLog.slice(0,2))); }
 
@@ -65,7 +65,54 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   BE.autoDecide(s,'balanced'); BE.endMonth(s); chk('close2'); ok(!s.crisis, 'rescue ends the crisis at close');
   ok(gaps===0 && s.debugLog.length===0, 'balance sheet balances after every action'); }
 
-// 7. Balance report
+// 7. Expansion actions (Stage 3) keep the books balanced
+{ const s = BE.newGame({seed:'exp', city:'den'}), p=BE.player(s); let gaps=0;
+  const chk=tag=>{ const bs=BE.balanceSheet(s,p); if (Math.abs(bs.check)>1){ gaps++; console.log('gap after',tag,bs.check); } };
+  const month=()=>{ BE.autoDecide(s,'balanced'); BE.endMonth(s); chk('month '+s.t); };
+  const give=x=>{ p.cash+=x; p.retained+=x; p.books.cashStart+=x; };
+  for (let i=0;i<6;i++) month();
+  give(4e6);
+  const r1=BE.openLocation(s,'sea','street',{campaign:true}); ok(r1.ok, 'open a cafe in a new city'); chk('open');
+  const r2=BE.openLocation(s,'den','suburb',{}); ok(r2.ok, 'open a second home-city cafe'); chk('open2');
+  const home=p.locations[0];
+  ok(BE.locAction(s,home.id,'renovate').ok!==false, 'renovate'); chk('renovate');
+  ok(BE.locAction(s,home.id,'expand').ok!==false, 'expand'); chk('expand');
+  for (let i=0;i<4;i++) month();
+  ok(p.locations.filter(l=>l.status==='open').length===3, 'new cafes finish building and open');
+  const sea=p.locations.find(l=>l.cityId==='sea');
+  ok(BE.locAction(s,sea.id,'relocate','suburb').ok!==false && sea.status==='building', 'relocate puts the cafe back into build-out'); chk('relocate');
+  const sub=p.locations.find(l=>l.cityId==='den' && l!==home);
+  const n0=p.locations.length; BE.locAction(s,sub.id,'close'); ok(p.locations.length===n0-1, 'close removes the cafe'); chk('close');
+  // R&D: run menu lab to success (retry on failure), then launch the product it unlocks
+  let tries=0; while(!BE.hasTech(p,'menulab') && tries<5){ if (!p.research.active.length) ok(BE.startResearch(s,'menulab').ok!==false,'start research'); chk('rnd'); month(); month(); month(); tries++; }
+  ok(BE.hasTech(p,'menulab'), 'menu lab research completes');
+  ok(BE.launchProduct(s,'seasonal')!==false && p.products.seasonal, 'launch seasonal drinks'); chk('launch');
+  month(); ok((p.locations[0].last||{}).revenue>0, 'cafes still sell after a launch');
+  // Acquisitions: a chain and a supplier at full asking price
+  give(6e6);
+  const chain=BE.dealList(s).find(d=>d.kind==='chain'), sup=BE.dealList(s).find(d=>d.kind==='supplier');
+  const nl=p.locations.length, ra=BE.makeOffer(s,chain.id,chain.ask);
+  ok(ra.result==='accepted' && p.locations.length===nl+chain.n && p.goodwill>0, 'buy a regional chain at the asking price'); chk('chain');
+  const rb=BE.makeOffer(s,sup.id,sup.ask); ok(rb.result==='accepted' && Object.keys(p.suppliers).length===1, 'buy a supplier'); chk('supplier');
+  const low=BE.dealList(s).find(d=>d.kind==='chain'); const rl=BE.makeOffer(s,low.id,low.ask*0.5);
+  ok(rl.result==='rejected' && !BE.makeOffer(s,low.id,low.ask).ok, 'a lowball offer is rejected with a cooldown'); chk('lowball');
+  // Franchising: force-unlock and sell franchises for a year
+  p.franchise.unlocked=true; p.franchise.on=true;
+  for (let i=0;i<12;i++) month();
+  ok(BE.frUnits(p).length>0, 'franchisees sign up once franchising is on ('+BE.frUnits(p).length+')');
+  ok(s.history.months.slice(-6).some(h=>h.rev>0 && h.frLocs>0), 'history records franchise revenue months');
+  const u=BE.frUnits(p)[0]; BE.trainFranchisee(s,u.id); chk('frtrain'); BE.terminateFranchise(s,u.id); chk('frterm');
+  for (let i=0;i<3;i++) month();
+  ok(gaps===0 && s.debugLog.length===0, 'balance sheet balances after every expansion action: '+JSON.stringify(s.debugLog.slice(0,2)));
+  // v2 save (pre-expansion) migrates to v3
+  const v2=JSON.parse(BE.serialize(s)); v2.version=2; delete v2.targets; delete v2.dealState;
+  for (const c of v2.companies){ for (const k of ['tech','research','launched','franchises','nextFr','suppliers','franchise']) delete c[k]; c.retained-=c.goodwill||0; delete c.goodwill; delete c.books.acquisitions; delete c.books.franchiseFees; }
+  const m=BE.deserialize(JSON.stringify(v2));
+  ok(m.version===3 && Array.isArray(m.targets) && BE.player(m).franchises.length===0, 'v2 save migrates to v3');
+  for (let i=0;i<12 && !m.gameOver;i++){ BE.autoDecide(m,'balanced'); BE.endMonth(m); }
+  ok(m.debugLog.length===0, 'migrated v2 save runs 12 months clean: '+JSON.stringify(m.debugLog.slice(0,2))); }
+
+// 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));
 console.log(`Balance after ${months} months, ${games} games per bot (Normal):`);

@@ -31,13 +31,13 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
 { const s = BE.newGame({seed:'v1'}); for(let i=0;i<10;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
   const v1 = JSON.parse(BE.serialize(s)); v1.version=1; delete v1.pool; delete v1.nextPid;
   for (const c of v1.companies){ for (const k of ['inventory','payables','loans','credit','missed','rating','execs','people','cap','founderLoc']) delete c[k];
-    for (const k of ['benefits','loanDraws','loanRepay','paidNow','autoDraw']) delete c.books[k];
+    for (const k of ['benefits','loanDraws','loanRepay','paidNow','autoDraw','invStart','holding','tradeSpend']) delete c.books[k];
     // a v1 balance sheet had no working capital: fold it into retained earnings
     for (const l of c.locations) for (const k of ['skill','manager','union','lowMorale','fteStart']) delete l[k]; }
   const pc=s.companies[0]; v1.companies[0].retained += -pc.inventory + pc.payables + pc.loans.reduce((a,l)=>a+l.balance,0) + pc.credit.drawn;
   for (let i=1;i<v1.companies.length;i++){ const c=s.companies[i]; v1.companies[i].retained += -c.inventory + c.payables; }
   const m = BE.deserialize(JSON.stringify(v1));
-  ok(m.version===3 && Array.isArray(m.pool) && Array.isArray(m.targets) && m.companies[0].cap.founder===1, 'v1 save migrates to v3');
+  ok(m.version===4 && Array.isArray(m.pool) && Array.isArray(m.targets) && m.companies[0].cap.founder===1, 'v1 save migrates to v4');
   for (let i=0;i<24 && !m.gameOver;i++){ BE.autoDecide(m,'balanced'); BE.endMonth(m); }
   ok(m.debugLog.length===0 && !/NaN|null,"rev"/.test(BE.serialize(m)), 'migrated save runs 24 months clean: '+JSON.stringify(m.debugLog.slice(0,2))); }
 
@@ -104,11 +104,11 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   const u=BE.frUnits(p)[0]; BE.trainFranchisee(s,u.id); chk('frtrain'); BE.terminateFranchise(s,u.id); chk('frterm');
   for (let i=0;i<3;i++) month();
   ok(gaps===0 && s.debugLog.length===0, 'balance sheet balances after every expansion action: '+JSON.stringify(s.debugLog.slice(0,2)));
-  // v2 save (pre-expansion) migrates to v3
+  // v2 save (pre-expansion) migrates to v4
   const v2=JSON.parse(BE.serialize(s)); v2.version=2; delete v2.targets; delete v2.dealState;
-  for (const c of v2.companies){ for (const k of ['tech','research','launched','franchises','nextFr','suppliers','franchise']) delete c[k]; c.retained-=c.goodwill||0; delete c.goodwill; delete c.books.acquisitions; delete c.books.franchiseFees; }
+  for (const c of v2.companies){ for (const k of ['invStart','holding','tradeSpend']) delete c.books[k]; for (const k of ['tech','research','launched','franchises','nextFr','suppliers','franchise']) delete c[k]; c.retained-=c.goodwill||0; delete c.goodwill; delete c.books.acquisitions; delete c.books.franchiseFees; }
   const m=BE.deserialize(JSON.stringify(v2));
-  ok(m.version===3 && Array.isArray(m.targets) && BE.player(m).franchises.length===0, 'v2 save migrates to v3');
+  ok(m.version===4 && Array.isArray(m.targets) && BE.player(m).franchises.length===0, 'v2 save migrates to v4');
   for (let i=0;i<12 && !m.gameOver;i++){ BE.autoDecide(m,'balanced'); BE.endMonth(m); }
   ok(m.debugLog.length===0, 'migrated v2 save runs 12 months clean: '+JSON.stringify(m.debugLog.slice(0,2))); }
 

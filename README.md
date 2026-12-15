@@ -6,7 +6,7 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 
 ## Controls
 - **Space / Enter**: end the month
-- **1–6**: switch screens
+- **1–7**: switch screens (HQ, Operations, Marketing, People, Finance, Competition, News)
 - **Sim 3 months**: repeats your current settings. It stops early for a decision, a milestone or a cash warning.
 - Add `?debug=1` to the URL to open the debug panel. It shows the balance-sheet and cash checks and the time each month took to simulate. It can also run the headless balance test.
 
@@ -14,8 +14,9 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 | Stage | Status |
 |---|---|
 | 1. Core loop | ✅ Done |
-| 2. Finance and people | next |
-| 3–9 | planned |
+| 2. Finance and people | ✅ Done |
+| 3. Expansion | next |
+| 4–9 | planned |
 
 ### Stage 1 contents
 - Coffee shops, one hometown chosen from 25 US metros, one café.
@@ -31,9 +32,25 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 - Saves: an autosave (every month end, after each change, and when the page closes), 3 manual slots, and JSON export/import.
 - A seeded RNG (mulberry32), so a game is deterministic.
 
+### Stage 2 contents
+- **Full books:** inventory and supplier payables (working capital), loans, a line of credit, paid-in capital and retained earnings. The cash-flow statement shows the change in inventory, the change in payables, borrowing, repayments and investor equity. Assets always equal liabilities plus equity.
+- **Credit rating** from AAA to D, built from a visible score: track record, profitability, debt vs. equity, interest coverage, cash cushion, missed payments, and whether you have a CFO. The rating sets the loan spread, how much you can borrow and the size of the credit line.
+- **Loans:** 24, 36 or 60-month annuity loans with prepay and payoff. The line of credit can draw automatically to cover a negative month.
+- **Cash crisis:** close a month below $0 and you get three months to recover. The options modal offers a credit-line draw, a bank loan, an expensive emergency loan, or a rescue investor who buys a big stake in a down round.
+- **Ownership:** a cap table (you, employee options, investors) and your net worth, which is your stake × valuation.
+- **People screen:**
+  - Culture is built from pay, benefits, training, leadership and HR. You set benefits (four levels) and a training budget.
+  - Named location managers rated on Operations, People, Sales and Cost Control. Each has a trait (Penny Pincher, Hype Machine, Mentor, Hothead, Loyal, Perfectionist, Climber, Steady), plus ambition, salary vs. market and morale.
+  - Five executive roles: COO, CFO, CMO, CTO and Head of HR. Executives get stock options from your stake that vest over 4 years.
+- **Hiring pool:** candidates show rating ranges until you pay to interview them. A recruiting firm or executive search brings strong candidates with known ratings. Well-trained baristas get promoted from within.
+- **Without a manager** you run your first café yourself (a 45 rating). Raises, firing (with severance), managers who quit or get poached, walkouts, union drives and star-employee raise demands are all in.
+- **Frontline staff:** skill grows with tenure and training. Layoffs pay severance and hit morale. Turnover depends on morale, culture, HR and unions.
+- Rivals hire managers too, get bulk-buying discounts as chains, and raise prices when they lose money.
+- 23 events. Old v1 saves migrate automatically.
+
 ## Tests
 ```bash
-node tests/engine.test.js 60 30   # determinism, statement reconciliation, perf, save round-trip, bot balance report
+node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, v1 migration, finance/people actions, bot balance
 ```
 
 ```bash

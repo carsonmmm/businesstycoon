@@ -532,7 +532,7 @@ const INDUSTRIES = {
     season:[1.75,1.25,1.05,0.95,0.90,0.78,0.74,0.80,1.00,0.98,0.90,0.75],   // signups: January surge, summer drop
     churn:0.04,          // base monthly cancellations
     products:[
-      {id:'basic',   name:'Basic Membership',   ref:29,  cost:2.0, attach:0.62, elast:0.35, beans:0, starter:true, member:true},
+      {id:'basic',   name:'Basic Membership',   ref:34,  cost:2.0, attach:0.62, elast:0.35, beans:0, starter:true, member:true},
       {id:'premium', name:'Premium Membership', ref:59,  cost:4.0, attach:0.38, elast:0.45, beans:0, starter:true, member:true},
       {id:'pt',      name:'Personal Training',  ref:240, cost:120, attach:0.035, elast:0.9, beans:0, launch:15000, req:'pt_cert', desc:'Monthly training packages. Trainers take about half.'},
       {id:'classes', name:'Group Classes',      ref:20,  cost:5,   attach:0.18, elast:0.8, beans:0, launch:20000, req:'classes', draw:0.05, desc:'Spin, HIIT and yoga add-on pass. Classes keep members coming back.'},
@@ -550,7 +550,7 @@ const INDUSTRIES = {
       {name:'Luxury',   q:1.30, cost:1.70, ovh:1.60, desc:'Spa amenities, eucalyptus towels, a juice bar feel.'},
     ],
     sites:{
-      studio:  {name:'Boutique studio', rent:0.40, traffic:0.90, build:0.45, cap:0.45, months:2, desc:'A small space with classes and a loyal crowd. Cheap to open, small member cap.'},
+      studio:  {name:'Boutique studio', rent:0.40, traffic:0.90, build:0.45, cap:0.60, months:2, desc:'A small space with classes and a loyal crowd. Cheap to open, small member cap.'},
       strip:   {name:'Strip mall',      rent:1.00, traffic:1.00, build:1.00, cap:1.00, months:3, desc:'The standard gym: 20,000 square feet next to a grocery store.'},
       bigbox:  {name:'Big box',         rent:1.50, traffic:1.05, build:1.60, cap:1.80, months:4, desc:'40,000 square feet. Room for everyone, at a huge build-out cost.'},
       downtown:{name:'Downtown',        rent:1.50, traffic:1.30, build:1.15, cap:0.90, months:3, desc:'Office workers before and after work. Pricey rent.'},
@@ -578,7 +578,7 @@ const INDUSTRIES = {
     ],
     chainNames:['Lift Lab','Barbell Union','Sweat Society','Kinetic Club','Rep City','Stride Studio','The Iron Den','Momentum Fit','Grit House','Endurance Hall','Zen Strength','Steel & Sweat'],
     site:{baseRent:18000, buildout:900000, capacity:2600, overhead:7000, buildMonths:3, life:120}, cashMult:1.4,
-    staff:{role:'Trainer', roles:'Trainers and front desk', hourly:18, perFTE:260, minCrew:3, hours:160},
+    staff:{role:'Trainer', roles:'Trainers and front desk', hourly:18, perFTE:350, minCrew:3, hours:160},
     commodity:'energy', commodityEvent:false,
     valuation:{revMult:1.6, ebitdaMult:10},
     sanity:{perLoc:[60000,170000], price:[25,80]},
@@ -593,7 +593,7 @@ const INDUSTRIES = {
     blurb:'Factory orders go in 2 months ahead, so every order is an inventory bet. Limited hype drops build the brand.',
     exps:{a:1.2, b:0.75, c:0.7, e:1.2},
     marketElasticity:0.35, cyclicality:0.8,
-    demandPerCapita:0.0024, independentShare:9.0, mktEff:0.1, womK:15, rivalMkt:3, botMkt:2.5, corpPct:0.08,
+    demandPerCapita:0.0017, independentShare:9.0, mktEff:0.07, womK:10, rivalMkt:3, botMkt:2.5, corpPct:0.12,
     season:[0.85,0.80,0.92,0.95,0.95,0.92,0.95,1.25,1.05,0.95,1.20,1.40],   // back-to-school and holiday spikes
     leadTime:2, moq:300, holding:0.015, onlineReach:0.45, shipCost:11,
     products:[
@@ -637,10 +637,10 @@ const INDUSTRIES = {
     ],
     chainNames:['Sole Society','Lace Theory','Soft Step','Grind Skate Co.','Courtside Kicks','Trailhead Shoes','Barefoot Labs','Kicks Garage','Tread Lightly','Street Sole','Hightop House','Run Collective'],
     site:{baseRent:4500, buildout:150000, capacity:14000, overhead:2500, buildMonths:2, life:120},
-    staff:{role:'Associate', roles:'Warehouse and service staff', hourly:19, perFTE:1100, minCrew:2, hours:160},
+    staff:{role:'Associate', roles:'Warehouse and service staff', hourly:19, perFTE:800, minCrew:2, hours:160},
     startFte:3,
     commodity:'rubber and cotton', commodityEvent:true,
-    valuation:{revMult:1.8, ebitdaMult:13},
+    valuation:{revMult:1.0, ebitdaMult:10},
     sanity:{price:[60,220], startRev:[15000,90000]},
     rivalNames:['Stride Athletics','Apex Footwear','Kicks & Co.','Volt Running','Halo Sneakers','Northline Shoe Co.','Ridge Athletic','Bolt Brand','Pace Republic','Arc Footwear'],
     franchise:false,
@@ -712,27 +712,27 @@ const INDUSTRIES = {
     season:[0.70,0.72,0.85,0.95,1.10,1.30,1.42,1.38,1.12,0.92,0.80,0.74],   // summer peak
     netShare:0.62, tradeSpend:0.06,
     channels:{
-      grocery:{name:'Grocery',           w:0.45, pm:1.00, perM:100, fee:450,  base:0.32, minVel:40},
-      gas:    {name:'Gas & convenience', w:0.30, pm:1.20, perM:250, fee:120,  base:0.42, minVel:15},
-      bigbox: {name:'Big-box',           w:0.25, pm:0.82, perM:12,  fee:3600, base:0.14, minVel:250},
+      grocery:{name:'Grocery',           w:0.45, pm:1.00, perM:100, fee:450,  base:0.32, minVel:25},
+      gas:    {name:'Gas & convenience', w:0.30, pm:1.20, perM:250, fee:120,  base:0.42, minVel:9},
+      bigbox: {name:'Big-box',           w:0.25, pm:0.82, perM:12,  fee:3600, base:0.14, minVel:150},
     },
     copack:[
-      {name:'Small run',   cap:50000,   fee:2000,  cost:1.00, setup:0},
+      {name:'Small run',   cap:80000,   fee:2000,  cost:1.00, setup:0},
       {name:'Regional',    cap:150000,  fee:5000,  cost:0.93, setup:25000},
       {name:'Multi-state', cap:400000,  fee:11000, cost:0.87, setup:60000},
       {name:'National',    cap:1200000, fee:26000, cost:0.82, setup:150000},
       {name:'Mega',        cap:4000000, fee:70000, cost:0.78, setup:400000},
     ],
     products:[
-      {id:'original',name:'Original',          ref:2.29, cost:0.72, attach:1.00, elast:0.9, beans:0.5, starter:true},
-      {id:'citrus',  name:'Citrus Rush',       ref:2.29, cost:0.72, attach:0.14, elast:0.9, beans:0.5, launch:30000, draw:0.06, cannib:{original:0.15}, desc:'A second flavor for the cooler door. Some fans of the original switch.'},
-      {id:'berry',   name:'Berry Blast',       ref:2.29, cost:0.74, attach:0.12, elast:0.9, beans:0.5, launch:30000, draw:0.05, cannib:{original:0.12}, desc:'Bright, sweet and very purple.'},
-      {id:'zero',    name:'Zero Sugar',        ref:2.49, cost:0.78, attach:0.14, elast:0.9, beans:0.5, launch:50000, req:'sugarfree', draw:0.07, cannib:{original:0.10}, desc:'All the electrolytes, none of the sugar. The fastest-growing shelf in the category.'},
-      {id:'powder',  name:'Electrolyte Powder',ref:1.49, cost:0.34, attach:0.15, elast:1.0, beans:0.3, launch:40000, req:'powder', draw:0.04, desc:'Single-serve stick packs. A unit is one stick.'},
-      {id:'protein', name:'Protein Recovery',  ref:3.49, cost:1.10, attach:0.12, elast:1.0, beans:0.3, launch:60000, req:'protein', draw:0.06, desc:'A post-workout shake. Bigger price, bigger cost.'},
-      {id:'energy',  name:'Energy Hydration',  ref:2.99, cost:0.82, attach:0.09, elast:1.0, beans:0.5, launch:45000, req:'caffeine', draw:0.08, desc:'Electrolytes plus caffeine.'},
-      {id:'kids',    name:'Kids Hydration',    ref:1.49, cost:0.42, attach:0.08, elast:1.0, beans:0.5, launch:25000, draw:0.04, desc:'Small pouches for lunchboxes and soccer practice.'},
-      {id:'water',   name:'Sparkling Water',   ref:1.79, cost:0.40, attach:0.10, elast:1.0, beans:0.6, launch:35000, draw:0.10, desc:'Lightly flavored and zero calorie.'},
+      {id:'original',name:'Original',          ref:2.29, cost:0.65, attach:1.00, elast:0.9, beans:0.5, starter:true},
+      {id:'citrus',  name:'Citrus Rush',       ref:2.29, cost:0.65, attach:0.14, elast:0.9, beans:0.5, launch:30000, draw:0.06, cannib:{original:0.15}, desc:'A second flavor for the cooler door. Some fans of the original switch.'},
+      {id:'berry',   name:'Berry Blast',       ref:2.29, cost:0.66, attach:0.12, elast:0.9, beans:0.5, launch:30000, draw:0.05, cannib:{original:0.12}, desc:'Bright, sweet and very purple.'},
+      {id:'zero',    name:'Zero Sugar',        ref:2.49, cost:0.70, attach:0.14, elast:0.9, beans:0.5, launch:50000, req:'sugarfree', draw:0.07, cannib:{original:0.10}, desc:'All the electrolytes, none of the sugar. The fastest-growing shelf in the category.'},
+      {id:'powder',  name:'Electrolyte Powder',ref:1.49, cost:0.30, attach:0.15, elast:1.0, beans:0.3, launch:40000, req:'powder', draw:0.04, desc:'Single-serve stick packs. A unit is one stick.'},
+      {id:'protein', name:'Protein Recovery',  ref:3.49, cost:0.99, attach:0.12, elast:1.0, beans:0.3, launch:60000, req:'protein', draw:0.06, desc:'A post-workout shake. Bigger price, bigger cost.'},
+      {id:'energy',  name:'Energy Hydration',  ref:2.99, cost:0.74, attach:0.09, elast:1.0, beans:0.5, launch:45000, req:'caffeine', draw:0.08, desc:'Electrolytes plus caffeine.'},
+      {id:'kids',    name:'Kids Hydration',    ref:1.49, cost:0.38, attach:0.08, elast:1.0, beans:0.5, launch:25000, draw:0.04, desc:'Small pouches for lunchboxes and soccer practice.'},
+      {id:'water',   name:'Sparkling Water',   ref:1.79, cost:0.36, attach:0.10, elast:1.0, beans:0.6, launch:35000, draw:0.10, desc:'Lightly flavored and zero calorie.'},
     ],
     tiers:[
       {name:'Basic',       q:0.82, cost:0.82, desc:'Syrup, color and salt.'},
@@ -764,7 +764,7 @@ const INDUSTRIES = {
     staff:{role:'Sales rep', roles:'Sales and logistics staff', hourly:22, perFTE:30000, minCrew:2, hours:160},
     startFte:2, cashMult:1.6,
     commodity:'aluminum and sugar', commodityEvent:true,
-    valuation:{revMult:2.0, ebitdaMult:14},
+    valuation:{revMult:1.2, ebitdaMult:10},
     sanity:{price:[2,3]},
     rivalNames:['Hydra Sport','Bolt Hydration','Peak Fuel','Surge Athletic','Glacier Sport','Electro Rush','Fuel Up','Thirst Lab','Iron Drink Co.','Rally Refresh'],
     franchise:false,
@@ -1220,15 +1220,20 @@ function newGame(opts){
   setCompanyPrices(s,p,1.0,home);
   p.marketing.social = 1000; p.marketing.local = 500;
   const pl = makeLocation(s,p,home,ind.startSite||(isBrand(s)?'hq':'street'),{open:true, ramp:isBrand(s)?1:0.72, fte:ind.startFte||5, wage:1.0, morale:62, sat:60,
-    members: ind.model==='members' ? 760 : undefined});
+    members: ind.model==='members' ? 800 : undefined});
   p.locations.push(pl); p.founderLoc = pl.id;
   p.brand[home] = {aw:(isBrand(s)?0.08:0.05)+(bg==='sales'?0.04:0)};
   if (ind.model==='goods'){ const pr=ind.products.find(x=>x.starter), u=unitCostOf(s,p,pr);
+    // an online brand's first fans: a following at home (relatively bigger in a smaller city) and some across the region
+    p.brand[home].aw = round2(p.brand[home].aw*clamp(Math.sqrt(6/CITY[home].pop),0.8,1.8));
+    for (const city of CITIES) if (city.region===CITY[home].region && city.id!==home) p.brand[city.id]={aw:0.025};
     p.stock[pr.id]={u:1400, v:1400*u}; p.orders.push({id:'o0', pid:pr.id, qty:900, cost:Math.round(900*u), arrive:1}); p.autoOrder[pr.id]=true; }
   if (ind.model==='users'){ p.ucity[home]=6000; p.appQ=0.85; }
   if (ind.model==='shelf'){ // a regional brand: strong at home, a foothold in the rest of the region
-    for (const city of CITIES) if (city.region===CITY[home].region && city.id!==home){ p.dist[city.id]={grocery:0.2, gas:0.15, bigbox:0}; p.brand[city.id]={aw:0.04}; }
-    p.dist[home]={grocery:0.45, gas:0.3, bigbox:0}; p.copack={tier:0}; }
+    // a regional brand starts in roughly the same number of stores wherever it is from: a smaller share of a big city
+    const sh=(id,v)=>round2(v*clamp(3.5/CITY[id].pop,0.2,1.3));
+    for (const city of CITIES) if (city.region===CITY[home].region && city.id!==home){ p.dist[city.id]={grocery:sh(city.id,0.2), gas:sh(city.id,0.15), bigbox:0}; p.brand[city.id]={aw:0.04}; }
+    p.dist[home]={grocery:sh(home,0.45), gas:sh(home,0.3), bigbox:0}; p.copack={tier:0}; }
   if (ind.startInvestors){ for (const iv of ind.startInvestors){ p.cap.investors.push(Object.assign({amount:0,t:0},iv)); p.cap.founder-=iv.pct; } }
   p.paidIn = p.cash + pl.equipCost;
   s.companies.push(p);
@@ -1573,7 +1578,7 @@ function fulfilGoods(s,P){
     clear[pid]=q; revBy[pid]=(revBy[pid]||0)+q*c.prices[pid]*0.5; units[pid]=(units[pid]||0)+q; revenue+=q*c.prices[pid]*0.5; cogs+=q*avg; }
   const stockout = totWant>0 ? 1-totSell/totWant : 0;
   const served = P.D*(totWant>0? sold/totWant : 0);
-  return {demand:totWant, served:sold, lost:totWant-sold, load:totWant, units, revBy, revenue, cogs, want, sell:units, stockout, shoppers:served,
+  return {demand:totWant, served:sold, lost:totWant-sold, load:totSell, units, revBy, revenue, cogs, want, sell:units, stockout, shoppers:served,
     cityServed, cityRev, drops, clear, pi:companyPriceIndex(s,c,c.home), A:0, wholesale:ws};
 }
 function dropDemand(s,c,dr){
@@ -1818,8 +1823,8 @@ function industryAfterMonth(s,c,m,ctx){
       for (const k in ind.channels){ if (!d[k]) continue; const ch=ind.channels[k];
         const doors=doorsIn(s,cityId,k)*d[k], vel=sold*(ch.w*d[k]/Math.max(0.001,reach))/Math.max(1,doors)/seasonMult(s);
         const key=cityId+':'+k, lv=(c.lowVel ||= {});
-        if (vel < ch.minVel*fx.velocity){ lv[key]=(lv[key]||0)+1;
-          if (lv[key]>=3){ d[k]=round2(Math.max(0,d[k]-0.1)); lv[key]=0;
+        if (vel < ch.minVel*fx.velocity && s.t>=9){ lv[key]=(lv[key]||0)+1;
+          if (lv[key]>=4){ d[k]=round2(Math.max(0,d[k]-0.06)); lv[key]=0;
             if (c.isPlayer){ const text=`${ch.name} stores in ${CITY[cityId].name} pull ${c.name} from some shelves: it was not selling fast enough.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:3}); } } }
         else lv[key]=0;
         c.lastVel = Object.assign(c.lastVel||{}, {[key]:vel}); } }
@@ -1859,8 +1864,9 @@ function autoOrders(s,c){
   for (const p of storeProducts(s,c)){ if (c.isPlayer && c.autoOrder && c.autoOrder[p.id]===false) continue;
     let q=reorderNeed(s,c,p.id); if (q<IND(s).moq) continue;
     let unit=orderUnitCost(s,c,p.id,q);
-    if (c.isPlayer && c.cash < q*unit + 20000){              // never auto-order into a cash crisis: buy what the bank allows
-      q=Math.floor((c.cash-20000)/unit/50)*50; if (q<IND(s).moq) continue; unit=orderUnitCost(s,c,p.id,q); }
+    const buf = stockOf(c,p.id).u>0 ? 20000 : 5000;            // an empty warehouse sells nothing: keep less in reserve then
+    if (c.isPlayer && c.cash < q*unit + buf){                   // never auto-order into a cash crisis: buy what the bank allows
+      q=Math.floor((c.cash-buf)/unit/50)*50; if (q<IND(s).moq) continue; unit=orderUnitCost(s,c,p.id,q); }
     const r=placeOrder(s,c,p.id,q,{force:!c.isPlayer, unit}); if (r.ok) done.push(r.order); }
   return done;
 }
@@ -1885,9 +1891,9 @@ function setClearance(s,pid,qty){ const c=player(s); (c.clearance ||= {})[pid]=M
 
 // Apps: funding rounds (other industries get equity rounds with the stock market update).
 const ROUNDS = [
-  {name:'Seed',     minUsers:20000,   pct:0.15, perUser:110},   // venture investors pay for growth, not profit
-  {name:'Series A', minUsers:150000,  pct:0.18, perUser:55},
-  {name:'Series B', minUsers:700000,  pct:0.15, perUser:32},
+  {name:'Seed',     minUsers:15000,   pct:0.15, perUser:110},   // venture investors pay for growth, not profit
+  {name:'Series A', minUsers:100000,  pct:0.18, perUser:60},
+  {name:'Series B', minUsers:600000,  pct:0.15, perUser:32},
   {name:'Series C', minUsers:2500000, pct:0.12, perUser:20},
 ];
 const VC_NAMES = ['Lighthouse Ventures','Blue Mesa Capital','Foundry Partners','Northstar VC','Granite Peak Capital','Parallel Fund','Harbor Lane Ventures','Kestrel Capital'];
@@ -2688,7 +2694,7 @@ function INDUSTRY_EVENTS(){ return [
  {id:'featured', cat:'Opportunity', choice:false, inds:['apps'],
   weight:s=>{ const l=pLoc(s); return l && l.sat>66 ? 0.35 : 0.05; },
   apply:s=>{ addMod(s,{kind:'attract',companyId:'p',mult:1.6,months:1,label:'App store feature'}); return say(s,'ev_feat',['{co} is featured on the app store front page.','Editors\' Choice: the app store spotlights {co}.'],{co:player(s).name}); }},
- {id:'breach', cat:'Scandal & PR', choice:true, inds:['apps'],
+ {id:'breach', cat:'Scandal & PR', choice:true, inds:['apps'], cd:24,
   weight:s=>0.25*techFx(s,player(s)).breach,
   title:'Security researchers find a data leak',
   text:()=>'A researcher shows that some user emails were exposed through an old API endpoint.',
@@ -2976,7 +2982,7 @@ const EVENTS = [
   ]},
 
 ];
-EVENTS.push(...INDUSTRY_EVENTS());
+EVENTS.push(...INDUSTRY_EVENTS().map(e=>Object.assign({cd:18},e)));   // small pools: industry events come round less often
 const EVENT = Object.fromEntries(EVENTS.map(e=>[e.id,e]));
 function harsh(s){ return DIFFICULTY[s.difficulty].harsh; }
 // a raise demand only comes from ambitious people who have waited a year and are not already overpaid
@@ -3001,7 +3007,8 @@ function eventFits(s,e){ const ind=IND(s); return (!e.inds || e.inds.includes(in
 function ww(s,str){
   if (typeof str!=='string' || s.industry==='coffee') return str;
   const w=IND(s).words, eq=w.equipment.replace(/^the /,''), staff=w.staffEvent, one=IND(s).staff.role.toLowerCase();
-  return str.replace(/Espresso machine/g, eq[0].toUpperCase()+eq.slice(1)).replace(/espresso machine/g, eq)
+  return str.replace(/coffee chains/g, w.chains).replace(/café visits/g, w.served).replace(/menu prices/g,'prices').replace(/trims menu/g,'trims prices')
+    .replace(/the chain to beat/g,'the one to beat').replace(/Espresso machine/g, eq[0].toUpperCase()+eq.slice(1)).replace(/espresso machine/g, eq)
     .replace(/baristas/g, staff).replace(/Baristas/g, staff[0].toUpperCase()+staff.slice(1)).replace(/barista/g, one)
     .replace(/burnt latte/g,'bad experience').replace(/lukewarm latte/g,'so-so service').replace(/morning rush/g,'busiest hour')
     .replace(/cafés/g, w.chains).replace(/café/g, w.place).replace(/free drink/g,'freebie').replace(/comp drinks/g,'offer a freebie');
@@ -3014,7 +3021,7 @@ function rollEvents(s,ctx){
   s.scheduled = s.scheduled.filter(x=>x.t>s.t);
   const n = 1 + (chance(s,0.45)?1:0);
   const wantChoice = chance(s,0.75);
-  const ind=IND(s), avail = EVENTS.filter(e=>!e.followUp && (s.eventCooldown[e.id]||-99) <= s.t-6 && eventFits(s,e));
+  const ind=IND(s), avail = EVENTS.filter(e=>!e.followUp && (s.eventCooldown[e.id]||-99) <= s.t-(e.cd||6) && eventFits(s,e));
   for (let i=0;i<n;i++){
     const pool = avail.filter(e=>!fired.includes(e.id) && (i>0 || !wantChoice || e.choice));
     const ev = weightedPick(s,pool,e=>e.weight(s));
@@ -3061,7 +3068,7 @@ function say(s,key,variants,vars){
   return variants[i].replace(/\{(\w+)\}/g,(m,k)=> vars[k]!=null? vars[k] : m);
 }
 function addNews(s,text,kind,important,companyId){
-  s.news.unshift({t:s.t, text, kind, important:!!important, co:companyId||null});
+  s.news.unshift({t:s.t, text:ww(s,text), kind, important:!!important, co:companyId||null});
   if (s.news.length>300) s.news.length=300;
 }
 function writeMonthlyNews(s,m,ctx){
@@ -3290,6 +3297,8 @@ const BOTS = {
   maxMarketing:(s)=>{ const p=player(s); const r=s.history.months.length? s.history.months[s.history.months.length-1].rev:30000;
     p.marketing={social:Math.round(r*0.06),local:Math.round(r*0.06),tv:0,influencer:Math.round(r*0.04),sponsor:Math.round(r*0.04)}; staffToDemand(s,p,1.0); if(s.t%12===0) setCompanyPrices(s,p,1.0,p.home); },
   balanced:(s)=>{ const p=player(s); if(s.t===0){ p.quality=2; setCompanyPrices(s,p,1.05,p.home); }
+    else if (isBrand(s) && s.t%12===0) setCompanyPrices(s,p,1.05,p.home);   // brands re-price once a year to keep up with costs
+    if (s.crisis && p.cash<0){ if (!takeEmergency(s,p) && p.cash<0) takeRescue(s,p); }   // a sensible founder uses the lifelines
     const L0=pLoc(s); if (!isBrand(s) && L0 && L0.last && L0.last.util!=null){ const pi=companyPriceIndex(s,p,p.home);
       const k = L0.last.util>1.0 && pi<1.4 ? 1.03 : (L0.last.util<0.85 && pi>0.95 ? 0.98 : (pi<1.0?1.01:1));
       if (k!==1) for (const id in p.prices) p.prices[id]=round2(p.prices[id]*k); }
@@ -3377,7 +3386,7 @@ function botIndustry(s,p,mode){
         const near = city.id===p.home ? 3 : CITY[p.home].region===city.region ? 1.5 : 1, here=(p.dist[city.id]?1.5:1);
         opts.push({city, ch, t, v:city.pop*city.income*t.chance*near*here*(1-t.current)/Math.max(1,t.fee+t.pitch)}); }
       opts.sort((a,b)=>b.v-a.v); const o=opts[0];
-      if (!o || p.cash < (o.t.fee+o.t.pitch)*(mode==='max'?1.2:2.5) + costs*(mode==='max'?1:3)) break;
+      if (!o || p.cash < (o.t.fee+o.t.pitch)*(mode==='max'?1.2:1.5) + costs*(mode==='max'?1:1.2)) break;
       pitchRetailer(s,p,o.city.id,o.ch);
     }
   }

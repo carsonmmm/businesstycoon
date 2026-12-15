@@ -16,8 +16,9 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 | 1. Core loop | ✅ Done |
 | 2. Finance and people | ✅ Done |
 | 3. Expansion | ✅ Done |
-| 4. All six industries | next |
-| 5–9 | planned |
+| 4. All six industries | ✅ Done |
+| 5. Rivals for real | next |
+| 6–9 | planned |
 
 ### Stage 1 contents
 - Coffee shops, one hometown chosen from 25 US metros, one café.
@@ -60,9 +61,39 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 - **Acquisitions:** regional chains, distressed rivals and two suppliers (vertical integration). Sellers have a hidden walk-away price: they counter when you come close, and a lowball offer ends talks for two months. Deals carry due diligence and integration costs and lose some customers and staff. The premium over book value is booked as goodwill.
 - Old v1 and v2 saves migrate to v3 automatically.
 
+### Stage 4 contents
+- **Six industries**, each with its own products, sites, R&D tree, suppliers, rivals, events, milestones and economics:
+  - **Coffee:** one café.
+  - **Food:** a food truck, $9–16 mains. Upgrade truck → fast-casual → sit-down (Locations → open a location → Upgrade), or open any format directly once researched.
+  - **Gyms:** a boutique studio. Memberships with monthly signups and cancellations, a January surge and a summer slump. Watch the churn.
+  - **Sneakers:** an online store with one shoe. Factory orders land 2 months later (auto-reorder or order by hand), inventory ties up cash, clearance sells off old stock. Limited drops sell on hype.
+  - **Mobile apps:** a 3-person studio. Users are a stock: installs, invites and churn. Revenue from ads and subscriptions, server costs per user, and venture rounds (Seed → Series C) priced on users and growth.
+  - **Sports drinks:** a regional brand with one flavor. A co-packer contract caps production (5 tiers). Pitch grocery, gas and big-box buyers city by city for shelf space; slow sellers get pulled from shelves.
+- **New-game wizard:** mode → industry → hometown → founder background → name, color, logo, difficulty and seed. Challenge mode is shown but arrives in Stage 8.
+- **Founder backgrounds:** Business School Grad (cheaper loans), Salesperson (marketing works harder, better known at home), Family Money (2× cash, investors value you lower), Self-Taught Hustler (lower costs, tiny bankroll), Industry Veteran (better early managers).
+- **Industry screens:** the Operations screen opens with each industry's signature panel. The HQ shows the industry's key number (members, users, stockouts, stores carrying you). Every screen, event and headline uses the industry's own words.
+- Old v1–v3 saves migrate to v4 automatically.
+
+**Balance after 60 months** (balanced bot, median company valuation / first profitable month):
+
+| Industry | Balanced bot | First profit | Do-nothing bot |
+|---|---|---|---|
+| Coffee | ~$7–8M | month 7–9 | survives at 5 years, sliding |
+| Food | ~$3–4M | month 3–4 | mostly bankrupt |
+| Gyms | ~$9–11M | month 9–10 | survives at 5 years, bankrupt by 10–14 |
+| Sneakers | ~$15–30M, plateaus later | month 6–8 | bankrupt |
+| Mobile apps | ~$15M (funded, still burning cash) | rarely within 5 years | bankrupt without funding |
+| Sports drinks | $1–70M, hit-driven | month 5–6 | mostly bankrupt |
+
+Known issue for Stage 9: store chains keep compounding. At 15 years the balanced bot is worth hundreds of millions in coffee, food and gyms, against the spec's $20–100M for a great run.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, v1/v2 migration, finance/people and expansion actions, bot balance
+```
+
+```bash
+node tests/industries.js          # all six industries × every bot: no NaN, no negative stock, price sanity, each signature mechanic, backgrounds, v3→v4 migration
 ```
 
 ```bash

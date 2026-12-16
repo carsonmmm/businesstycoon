@@ -614,7 +614,7 @@ const INDUSTRIES = {
     rivalNames:['Iron Republic','PulseFit','Peak Athletic Club','FlexZone','Granite Gym','Motive Fitness','Velocity Club','Summit Strength','Elevate Gym','Core Collective'],
     rivalSites:{discounter:['bigbox','strip','suburb'], premium:['downtown','studio','strip']},
     franchise:true, frSite:'strip', acqSites:['strip','strip','suburb','downtown','studio'], frSites:['strip','strip','suburb','studio','campus'],
-    words:{chains:'gym chains', served:'gym memberships', tagline:'"no excuses."', bestOf:'Best Gym', staffEvent:'trainers', equipment:'the treadmills', place:'gym floor'},
+    words:{chains:'gym chains', served:'gym memberships', tagline:'"no excuses."', bestOf:'Best Gym', staffEvent:'trainers', equipment:'the treadmill', place:'gym floor'},
   },
   sneakers: {
     id:'sneakers', name:'Sneakers & Apparel', short:'Sneakers', kind:'brand', model:'goods', icon:'👟',
@@ -1247,7 +1247,7 @@ function newGame(opts){
   // Player
   const bg = BACKGROUNDS[opts.bg] ? opts.bg : null; s.bg = bg;
   const cash0 = Math.round(diff.cash*(ind.cashMult||1)*(bg?BACKGROUNDS[bg].cash:1)/1000)*1000;
-  const p = makeCompany(s,{id:'p', name:opts.name||'Northside Coffee', isPlayer:true, color:opts.color||COLORS[0],
+  const p = makeCompany(s,{id:'p', name:opts.name||({coffee:'Northside Coffee',food:'Smoke & Salt Kitchen',gym:'Ironhouse Fitness',sneakers:'Stride Athletics',apps:'Pocketful Labs',drinks:'Peak Hydration'}[s.industry]||'Northside Co.'), isPlayer:true, color:opts.color||COLORS[0],
     logo:{shape:opts.shape||'circle'}, founder:opts.founder||'You', cash:cash0, home, tier:1, rep:50, bg});
   setCompanyPrices(s,p,1.0,home);
   p.marketing.social = 1000; p.marketing.local = 500;
@@ -1589,6 +1589,9 @@ function shelfPriceFactor(s,c,cityId){ const ind=IND(s), d=(c.dist||{})[cityId]|
   for (const k in ind.channels){ const ch=ind.channels[k], x=ch.w*(d[k]||0); w+=x; v+=x*ch.pm; } return w? v/w : 1; }
 function copackCap(s,c){ return IND(s).copack[(c.copack||{tier:0}).tier].cap; }
 function totalUsers(c){ let u=0; for (const k in (c.ucity||{})) u+=c.ucity[k]; return u; }
+// Fashion fatigue (sneakers): a line that never gets anything new slowly loses buyers. Launches, drops and finished R&D reset it.
+// Rival collections are assumed to rotate, so only the player feels it.
+function freshness(s,c){ if (IND(s).model!=='goods' || !c.isPlayer) return 1; const since=s.t-(c.freshT??0); return clamp(1-0.015*Math.max(0,since-15),0.3,1); }
 function stockOf(c,pid){ return (c.stock||{})[pid] || {u:0,v:0}; }
 function unitCostOf(s,c,p,fx){ const ind=IND(s);
   return p.cost*priceLevel(s)*ind.tiers[c.quality].cost*(1+(p.beans||0)*(s.economy.commodity-1))*modMult(s,'cogs',null,c.id,null)*cogsMult(fx||techFx(s,c),p); }
@@ -1606,7 +1609,7 @@ function simulateBrand(s){
       const pi=companyPriceIndex(s,c,cityId), b=brandScoreB(c,cityId);
       const over=pi/Math.pow(P.q,0.8)-1.1, balk=over>0? Math.exp(-2.5*over):1;
       const A=Math.pow(P.q,E.a)*Math.pow(b,E.b)*Math.pow(reach,E.c)*Math.pow(1/pi,E.e/Math.sqrt(city.income))*balk*P.satF*P.mgr.sales
-        *modMult(s,'attract',cityId,c.id,null)*(1+P.menu.draw)*P.fx.demand;
+        *modMult(s,'attract',cityId,c.id,null)*(1+P.menu.draw)*P.fx.demand*freshness(s,c);
       entries.push({P,c,pi,A,reach}); }
     if (!entries.length) continue;
     const baseT=city.pop*cs.popMult*1e6*ind.demandPerCapita*Math.pow(city.income, model==='users'?0.3:0.6);
@@ -1915,6 +1918,7 @@ function industryAfterMonth(s,c,m,ctx){
     c.hype=(c.hype||0)*0.9;
     const sm=seasonMult(s);
     for (const pid in out.want){ const f=c.fcast||(c.fcast={}); const w=out.want[pid]/sm; f[pid]= f[pid]==null ? w : w>f[pid] ? f[pid]*0.35+w*0.65 : f[pid]*0.6+w*0.4; }   // demand spikes are caught fast, slumps smoothed
+    if ((out.drops||[]).length) c.freshT=s.t;
     for (const d of out.drops||[]){ const dr=c.drops.find(x=>x.id===d.id); if (!dr) continue;
       const ratio=d.hype/Math.max(1,dr.qty);
       if (ratio>=1.3){ const k=0.03*Math.min(3,ratio-1);
@@ -2619,7 +2623,7 @@ function launchProduct(s,pid){
   if (!p || c.products[pid]) return {ok:false, why:'Already on the menu'};
   if (!productUnlocked(c,p)) return {ok:false, why:'Needs R&D first'};
   const cost=launchCost(s,c,p); if (c.cash<cost) return {ok:false, why:'Not enough cash'};
-  payNow(c,cost,'other','Launch: '+p.name); c.products[pid]=true;
+  payNow(c,cost,'other','Launch: '+p.name); c.products[pid]=true; c.freshT=s.t;
   if (c.launched) c.launched[pid]=s.t;
   addNews(s,`${c.name} launches ${p.name}.`,'player',true);
   return {ok:true, cost};
@@ -2665,7 +2669,7 @@ function advanceResearch(s,c,ctx){
     const proj=IND(s).rnd.find(x=>x.id===a.id); done.push(a);
     if (rnd(s) < rndChance(c,proj)){
       c.tech[proj.id]=s.t; if (proj.rep) c.rep=clamp(c.rep+proj.rep,0,100);
-      const text=`${c.name} completes ${proj.name}.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:4});
+      c.freshT=s.t; const text=`${c.name} completes ${proj.name}.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:4});
       ctx.rndDone=(ctx.rndDone||[]).concat({id:proj.id, ok:true, name:proj.name});
     } else {
       c.research.failed[proj.id]=(c.research.failed[proj.id]||0)+1;
@@ -4890,7 +4894,7 @@ return {
   // rivals (stage 5)
   MARKET_COS, BANKS, ROADSHOWS, founderShares, initMarket, quote, allQuotes, trade, portfolioValue, marketCap, netWorth, ipoChecks, ipoState, startIPO, ipoRoadshow,
   ipoPreview, ipoPrice, setGuidance, buyback, splitStock, issueShares, setDividend, grantOptions, sellFounderShares, quarters, growthOffer, raiseGrowth, boardOk, moodMult,
-  ttmRev, SCENARIOS, SCEN, dailySetup, challengeScore, ACHIEVEMENTS, retire, careerSummary, achievementsNow:(s)=>{ const ctx={}; checkAchievements(s,ctx); return ctx.achievements||[]; },
+  ttmRev, freshness, SCENARIOS, SCEN, dailySetup, challengeScore, ACHIEVEMENTS, retire, careerSummary, achievementsNow:(s)=>{ const ctx={}; checkAchievements(s,ctx); return ctx.achievements||[]; },
   RIVAL_SHAPE, relLabel, rivalGesture, rivalGestureCost, intelCost, setIntel, sharedCities, sellCompany,
   // tests
   BOTS, runBotGame, balanceReport, autoDecide,
@@ -5178,13 +5182,13 @@ function alerts(){
 
 /* ------------------------------ HQ ---------------------------------- */
 const KPI_TIPS = {
-  gm:'Gross margin: the share of each sales dollar left after paying for coffee, milk, cups and food. Higher means more room to cover rent and staff.',
+  gm:'Gross margin: the share of each sales dollar left after paying for what you sell (ingredients, goods, hosting or production). Higher means more room to cover rent, staff and marketing.',
   nm:'Net margin: the share of each sales dollar you keep as profit after every cost, including taxes. This is what really counts.',
   run:'Cash runway: how many months your cash lasts at the current monthly cash burn. If you are generating cash, runway is unlimited.',
   grow:'Revenue growth vs. the same month last year (year over year), which strips out seasonality. In your first year it compares the last 3 months to the 3 before.',
   sss:'Same-store sales: revenue growth only from locations open more than a year. It shows whether existing cafés are getting better, separate from opening new ones.',
   sat:'Customer satisfaction (0 to 100): quality, speed of service, value for money and staff mood. It drives word of mouth and your reputation.',
-  share:'Market share: your share of all coffee-shop visits in the cities where you operate, including independent cafés.',
+  share:'Market share: your share of all customer spending in your market, including small independents.',
   ind:'The number that matters most in this industry. Gyms live on members and churn, apps on users, sneakers on having stock when buyers come, drinks on shelf space.',
 };
 function kpis(){
@@ -5377,7 +5381,7 @@ function sigSneakers(){
   return `<div class="grid g21"><div class="card"><h3>Warehouse and factory orders<span class="r">factory lead time ${lead} months</span></h3>
     <table><thead><tr><th>Product</th><th class="n">${T('In stock','Pairs in the warehouse now. You cannot sell what you do not have.')}</th><th class="n">${T('On order','Pairs in production or at sea. Hover for arrival dates.')}</th><th class="n">${T('Forecast/mo','Your planners\' estimate of monthly demand, updated from recent sales.')}</th><th class="n">${T('Cover','Months of forecast demand that stock plus orders cover. Below the lead time means a stockout is coming.')}</th><th class="n">${T('Reorder','When on, planners top up stock each month to cover the lead time plus a month of buffer.')}</th><th class="n">Manual order</th><th class="n">${T('Clearance','Pairs marked down to half price this month.')}</th></tr></thead><tbody>${rows}</tbody></table>
     <p class="hint" style="margin-bottom:0">${r?`Last month: ${fmtPct(r.stockout||0,0)} of demand went unmet for lack of stock · ${fmtNum(r.stock||0)} pairs left at month end · `:''}Inventory ties up cash: ${fmtMoney(p.inventory||0)} now sits in stock and orders. Stock on hand costs ${((ind.holding||0.015)*100).toFixed(1)}% of its value a month to store.</p></div>
-    <div class="card"><h3>Limited drops<span class="r">hype builds the brand</span></h3>
+    <div class="card"><h3>Limited drops<span class="r">hype builds the brand</span></h3>${(()=>{ const f=BE.freshness(S,P()); return `<div class="row" style="justify-content:space-between;margin-bottom:8px" data-tip="Fashion fatigue: sneaker buyers want something new. After 15 months without a new line, drop or finished R&amp;D project, demand slips a little each month (down to 30%). Any of those resets it."><span class="dim">Line freshness</span><b class="${f<0.85?'bad':f<1?'warn':'good'}">${Math.round(f*100)}%${f<1?' · launch something new':''}</b></div>`; })()}
       ${busy?`<p>A drop is in production. One at a time.</p>`:`<div class="row" style="gap:8px;flex-wrap:wrap"><label>Pairs <input type="number" step="100" min="200" value="${dq}" data-dropqty style="width:80px"></label><label>Price $<input type="number" step="5" min="60" value="${dp}" data-dropprice style="width:70px"></label></div>
       <div class="kv" style="margin-top:8px"><div class="k">Production cost</div><div class="v">${fmtMoney(t.cost)} <span class="dim">($${t.unit.toFixed(2)}/pair)</span></div><div class="k">Design and teasers</div><div class="v">${fmtMoney(t.design)}</div>
         <div class="k">${T('Expected buyers','Fans who will try to buy at that price, from awareness, reputation and hype. Unsold pairs go to outlets at 40% of the price.')}</div><div class="v">${fmtNum(t.expect)}</div><div class="k">Releases</div><div class="v">${dateLabel(S,S.t+t.lead)}</div></div>
@@ -5577,9 +5581,15 @@ function usMap({w=640,h=350,sel=null,m=null}={}){
       <circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" fill-opacity="${op}" stroke="${sel===c.id?'var(--text)':'var(--line2)'}" stroke-width="${sel===c.id?2.2:1}"/>
       ${o.fr&&mine?`<circle cx="${x}" cy="${y}" r="${r+3}" fill="none" stroke="var(--accent)" stroke-dasharray="2 2" stroke-opacity="0.7"/>`:''}
       ${rivalDots}
-      ${(mine||sel===c.id||c.pop>=6)?`<text x="${x}" y="${y+r+11}" text-anchor="middle" style="fill:${mine?'var(--text)':'var(--muted)'};font:600 10px var(--ui);pointer-events:none">${esc(c.name)}</text>`:''}
     </g>`; }).join('');
-  return `<svg viewBox="0 -6 ${w} ${h+20}" style="width:100%;height:auto;display:block"><polygon points="${outline}" fill="var(--bg2)" stroke="var(--line2)" stroke-width="1.2"/>${dots}</svg>
+  // Labels go on top of every dot; crowded Northeast and SoCal labels sit to the side.
+  const SIDE={nyc:'r', phl:'l'};
+  const labels = BE.CITIES.map(c=>{
+    const o=pres[c.id]||{}, mine=o.mine||o.building; if (!(mine||sel===c.id||c.pop>=6)) return '';
+    const [x,y]=proj(c.lat,c.lon,w,h), r=4+Math.sqrt(c.pop)*2.2, sd=SIDE[c.id];
+    const [tx,ty,an] = sd==='r'?[x+r+4,y+4,'start']: sd==='l'?[x-r-4,y+4,'end']:[x,y+r+11,'middle'];
+    return `<text x="${tx}" y="${ty}" text-anchor="${an}" style="fill:${mine?'var(--text)':'var(--muted)'};font:600 10px var(--ui);pointer-events:none;paint-order:stroke;stroke:var(--bg2);stroke-width:3px">${esc(c.name)}</text>`; }).join('');
+  return `<svg viewBox="0 -6 ${w} ${h+20}" style="width:100%;height:auto;display:block"><polygon points="${outline}" fill="var(--bg2)" stroke="var(--line2)" stroke-width="1.2"/>${dots}${labels}</svg>
     <div class="legend" style="margin-top:4px"><span><i style="background:var(--accent)"></i>Your locations</span><span><i style="background:var(--accent);opacity:.4"></i>${brand?'Selling here (brighter = better known)':'Franchised only'}</span><span><i style="background:var(--panel3)"></i>Not yet</span><span>● small dots: rival chains</span></div>`;
 }
 
@@ -6322,7 +6332,7 @@ function showReview(rv, note){
     changes = `<h4 style="margin:4px 0 8px">Your first month</h4><table><tbody>
       <tr><td>Revenue</td>${moneyCell(r.rev)}</tr><tr><td>Cost of goods</td>${moneyCell(-r.cogs)}</tr><tr><td>Payroll</td>${moneyCell(-r.payroll)}</tr>
       <tr><td>Rent</td>${moneyCell(-r.rent)}</tr><tr><td>Marketing</td>${moneyCell(-r.marketing)}</tr><tr><td>Overhead &amp; other</td>${moneyCell(-r.overhead-r.other)}</tr><tr><td>Depreciation</td>${moneyCell(-r.dep)}</tr>${r.interest?`<tr><td>Interest</td>${moneyCell(-r.interest)}</tr>`:''}${r.tax?`<tr><td>Taxes</td>${moneyCell(-r.tax)}</tr>`:''}
-      <tr class="tot"><td>Net income</td>${moneyCell(r.ni)}</tr></tbody></table><p class="hint">New cafés start slowly: few people know you yet. Awareness and the regulars build over the first months.</p>`;
+      <tr class="tot"><td>Net income</td>${moneyCell(r.ni)}</tr></tbody></table><p class="hint">A new business starts slowly: few people know you yet. Awareness and regulars build over the first months.</p>`;
   }
   const ops = `<div class="kv" style="margin-top:12px"><div class="k">Customers served</div><div class="v">${fmtNum(r.visits)} <span class="dim">of ${fmtNum(r.demand)} wanting in</span></div>
      <div class="k">Satisfaction · awareness</div><div class="v">${Math.round(r.sat)} · ${fmtPct(r.aw,1)}</div>
@@ -6831,7 +6841,7 @@ document.addEventListener('click', e=>{ if (e.target.closest('[data-tier],[data-
 document.addEventListener('change', softSave);
 window.addEventListener('beforeunload', ()=>{ if (S && !$('#setup').classList.contains('on')) saveTo('auto'); });
 window.addEventListener('resize', ()=>{ if (S && !$('#setup').classList.contains('on')) renderScreen(); });
-window.BE_UI = {get state(){return S;}, endMonth:doEndMonth, go};
+window.BE_UI = {get state(){return S;}, endMonth:doEndMonth, go, startWith(o){ S=BE.newGame(o); startPlaying(); }};
 setAccent(BE.COLORS[0]);
 showMenu();
 })();

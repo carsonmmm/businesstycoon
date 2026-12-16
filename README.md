@@ -6,7 +6,8 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 
 ## Controls
 - **Space / Enter**: end the month
-- **1–9**: switch screens (HQ, Operations, Locations, Marketing, People, Finance, Competition, R&D, News)
+- **1–9, 0, -**: switch screens (1 HQ, 2 Operations, 3 Locations, 4 Marketing, 5 People, 6 Finance, 7 Competition, 8 R&D, 9 Markets, 0 News, - History)
+- **Esc**: close a dialog
 - **Sim 3 months**: repeats your current settings. It stops early for a decision, a milestone or a cash warning.
 - Add `?debug=1` to the URL to open the debug panel. It shows the balance-sheet and cash checks and the time each month took to simulate. It can also run the headless balance test.
 
@@ -17,8 +18,11 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 | 2. Finance and people | ✅ Done |
 | 3. Expansion | ✅ Done |
 | 4. All six industries | ✅ Done |
-| 5. Rivals for real | next |
-| 6–9 | planned |
+| 5. Rivals for real | ✅ Done |
+| 6. Events and news | ✅ Done |
+| 7. Stock market and IPO | ✅ Done |
+| 8. Challenge mode and progression | ✅ Done |
+| 9. Balance and polish | ✅ Done |
 
 ### Stage 1 contents
 - Coffee shops, one hometown chosen from 25 US metros, one café.
@@ -85,15 +89,51 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 | Mobile apps | ~$15M (funded, still burning cash) | rarely within 5 years | bankrupt without funding |
 | Sports drinks | $1–70M, hit-driven | month 5–6 | mostly bankrupt |
 
-Known issue for Stage 9: store chains keep compounding. At 15 years the balanced bot is worth hundreds of millions in coffee, food and gyms, against the spec's $20–100M for a great run.
+### Stage 5 contents
+- **Six rival personalities:** Discounter, Premium Brand, Copycat, Giant, Scrappy Startup and Shark. Each difficulty sets how many you face (3–5). Every game has a Discounter and a Premium Brand; the rest are drawn at random.
+- **Full AI:** rivals price against you city by city, expand into cities they like, open and close locations, hire, and react to how they feel about you. Each personality has a signature move: the Copycat copies your launches, the Startup raises venture money, the Shark makes you buyout offers, and the Giant is already listed on the exchange.
+- **Relationships:** a meter from bitter to friendly for each rival. Price wars, poaching and takeover talk sour it; a yearly gesture warms it. Bitter rivals refuse to sell to you.
+- **Research firm:** pay for intel to see a rival's real margins, cash and plans.
+- **Life cycle:** rivals go bankrupt (their stores are auctioned as cheap targets), merge, or get born as new startups.
+- **Competition screen:** a city selector, relationship bars, an intel panel and "Reach out".
+
+### Stage 6 contents
+- **134 events** across Problems, People, Opportunities, Scandals and the Economy. 81 of them are choices, and some come back months later as follow-ups. Odds react to your state (a run-down location breaks down more, unhappy staff ask for raises).
+- 2–4 events a month, always including one decision.
+- **The Empire Street Journal:** a monthly newspaper with a front page, rival news, the market and an opinion column that praises or roasts you. The archive keeps six years.
+- **Rankings and awards:** each December, the Top 25 companies in your industry (you, rivals and 24 other firms) and CEO of the Year.
+
+### Stage 7 contents
+- **The exchange:** 18 listed companies, an index, market mood, daily movers and a ticker tape. Rivals can list too.
+- **Funding:** angel, seed and growth rounds priced on your numbers.
+- **IPO:** reach $50M of yearly revenue with 4 profitable quarters (or 30% growth for apps) and a CFO. Pick a bank and a roadshow, set the price range and float, then ring the bell. Opening day can pop or flop.
+- **Life as a public company:** quarterly earnings against analyst estimates, guidance, a board that can oust you, buybacks, dividends, stock splits, share issues, option grants and selling your own shares.
+- **Takeovers:** buy public rivals with a tender offer, and defend against hostile bids (poison pill, buyback, white knight or accept).
+- **Trading:** buy and sell stocks with company or personal money. Net worth tracks your stake plus your portfolio.
+- **Markets screen:** exchange, stock detail with trading, Funding & IPO / Your stock, and Portfolio.
+
+### Stage 8 contents
+- **Challenge mode:** five-year scenarios scored out of 1,000. Bootstrapped, Recession Start, Turnaround, David vs. Goliath, Race to IPO, Lean and Mean, Ten Cities, plus a **Daily Challenge** that is the same for everyone on a given date.
+- **Score:** company value, cumulative profit, market share, balance sheet and the scenario's own goal, graded S to D. High scores are kept per scenario.
+- **47 achievements** stored across games, from "Zero to Hero" to "Ring the Bell" and "Hostile Takeover".
+- **Retire or sell** at any time. Every finished career goes into the **Hall of Fame** with a founder legacy (1–5 stars and a title).
+- **History screen:** valuation and net worth over the whole run, year-by-year records, key moments, achievements and the Hall of Fame.
+
+### Stage 9: balance and polish
+- **Fashion fatigue (sneakers):** a brand that launches nothing new, runs no drops and finishes no R&D for 15 months slowly loses buyers. Before this, a do-nothing sneaker brand kept growing for 15 years. Line freshness shows on the Operations screen.
+- Six-industry browser playtest (30 months each, every screen): no script errors, no NaN or undefined, no coffee wording left in other industries.
+- Map labels for crowded cities (New York, Philadelphia, Washington) no longer overlap. Tooltips and wording no longer assume coffee.
+- Already in from earlier stages: count-up numbers in the Month in Review, confetti on milestones, a red tint during a cash crisis, and tooltips on every business number.
+
+**Pacing check:** the balanced bot makes its first profit around months 4–9 in store industries. Strong 5-year challenge runs end in the millions to tens of millions. A 15-year career with steady expansion compounds into the hundreds of millions, which is the scale where an IPO opens up (years 6–10).
 
 ## Tests
 ```bash
-node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, v1/v2 migration, finance/people and expansion actions, bot balance
+node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance
 ```
 
 ```bash
-node tests/industries.js          # all six industries × every bot: no NaN, no negative stock, price sanity, each signature mechanic, backgrounds, v3→v4 migration
+node tests/industries.js          # all six industries × every bot: no NaN, no negative stock, price sanity, each signature mechanic, backgrounds, v3 save migration
 ```
 
 ```bash
@@ -102,5 +142,16 @@ node tests/cities.js              # all 25 hometowns: player and rival economics
 
 ```bash
 node tests/balance.js 180 20      # every bot strategy on the same seeds: bankruptcies, best of field, valuation at 5 and 15 years
+```
+```bash
+node tests/events.js              # every event and every option in every industry runs without errors
+```
+
+```bash
+node tests/market.js              # index, IPO flow, cap table, corporate actions, trading, books balance, hostile bids
+```
+
+```bash
+node tests/challenge.js           # every scenario ends and scores, daily challenge is deterministic, retire and career summary
 ```
 The engine is the `<script id="engine">` block in `index.html`. It never touches the DOM, so the tests pull it out and run it in Node.

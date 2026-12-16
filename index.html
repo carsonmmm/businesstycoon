@@ -6536,10 +6536,15 @@ function showSaves(fromMenu){
     <p class="hint">The game autosaves every month in this browser. Export a file (or copy the save text) to move a save between browsers or keep a backup.</p></div>
     <div class="ft"><button class="btn" data-act="close">Close</button></div>`, {closable:true});
 }
+// When hosted as a Claude artifact the viewer handles downloads; opened as a local file, a plain download link works.
+let hostDownloads=null;
+try{ if (window.claude && typeof window.claude.use==='function') window.claude.use('downloads').then(d=>{ hostDownloads=d; }).catch(()=>{}); }catch(e){}
 function exportSave(){
-  const blob = new Blob([BE.serialize(S)],{type:'application/json'});
-  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
-  a.download=`business-empire-${P().name.replace(/\W+/g,'-').toLowerCase()}-${dateLabel(S).replace(' ','-')}.json`;
+  const data=BE.serialize(S), filename=`business-empire-${P().name.replace(/\W+/g,'-').toLowerCase()}-${dateLabel(S).replace(' ','-')}.json`;
+  if (hostDownloads){ hostDownloads.save({filename, data}).then(()=>toast('Save exported.'),()=>toast('Export was cancelled. You can use Copy save instead.')); return; }
+  if (window.parent!==window && window.claude){ toast('Downloads are not available here. Use Copy save instead.'); return; }
+  const blob = new Blob([data],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=filename;
   document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500);
 }
 function copySave(){

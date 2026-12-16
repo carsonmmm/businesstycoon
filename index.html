@@ -240,6 +240,22 @@ svg text{fill:var(--muted);font:10px var(--mono)}
 .kv .k{color:var(--muted)} .kv .v{text-align:right;font-family:var(--mono)}
 .rivalcard{border-left:4px solid var(--c)}
 .hint{font-size:12px;color:var(--muted)}
+  .esj{background:#f3efe6;color:#1b1b1b;border-radius:10px;padding:18px 24px 24px;font-family:Georgia,'Times New Roman',serif}
+  .esj .dim{color:#666} .esj .good{color:#1d7a3a} .esj .bad{color:#b3261e}
+  .esj-nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-family:inherit}
+  .esj-nav .btn{background:#e6e0d3;color:#222;border-color:#cfc6b3}
+  .esj-mast{border-top:3px double #222;border-bottom:3px double #222;padding:8px 0;text-align:center}
+  .esj-title{font-size:38px;font-weight:700;letter-spacing:1px;font-variant:small-caps}
+  .esj-sub{display:flex;justify-content:space-between;font-size:12px;margin-top:4px;color:#444}
+  .esj-head{font-size:30px;line-height:1.15;margin:16px 0 12px;font-weight:700}
+  .esj-cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:22px}
+  .esj-cols>div+div{border-left:1px solid #cfc6b3;padding-left:22px}
+  .esj-sec h4{font-family:Georgia,serif;text-transform:uppercase;letter-spacing:1px;font-size:12px;border-bottom:1px solid #222;padding-bottom:3px;margin:12px 0 6px;color:#222}
+  .esj-sec p{font-size:14px;line-height:1.45;margin:0 0 8px}
+  .esj-optitle{font-size:18px;font-style:italic;font-weight:700;margin-bottom:6px}
+  .esj-op.praise{background:#e7f0e3;padding:4px 10px 6px} .esj-op.roast{background:#f4e1dc;padding:4px 10px 6px}
+  .esj-t{width:100%;font-size:13px} .esj-t td{padding:3px 4px;border-bottom:1px solid #ddd5c4;color:#1b1b1b} .esj-t tr.you td{font-weight:700;background:#fbe9c6}
+  tr.you td{background:rgba(255,200,80,.08)}
   .tape{overflow:hidden;border:1px solid var(--line);border-radius:8px;background:var(--panel);margin-bottom:14px;white-space:nowrap}
   .tape .track{display:inline-block;padding:8px 0;animation:tape 90s linear infinite}
   .tape .track span{margin:0 18px;font-size:12px}
@@ -4292,6 +4308,64 @@ function recordHistory(s,m){
   return rec;
 }
 
+/* ------------------------------ EMPIRE STREET JOURNAL (stage 6) ----- */
+function ttmRev(s,c){ return c.isPlayer ? sum(s.history.months.slice(-12).map(x=>x.rev)) : sum(c.hist.slice(-12).map(x=>x.rev)); }
+// Yearly Top 25 by revenue (player, rivals, the rest of the industry) and the CEO of the Year.
+function yearlyAwards(s,ctx){
+  if (s.t%12!==11) return;
+  const p=player(s), year=s.startYear+Math.floor(s.t/12), ind=IND(s);
+  const rows = s.companies.filter(c=>c.alive).map(c=>({name:c.name, rev:ttmRev(s,c), id:c.id, you:c.isPlayer, color:c.color}))
+    .concat((s.industryCos||[]).map(c=>({name:c.name, rev:c.rev, id:null, you:false})));
+  rows.sort((a,b)=>b.rev-a.rev);
+  const top = rows.slice(0,25).map((x,i)=>Object.assign({rank:i+1},x));
+  const prevR = (s.rankings||[]).slice(-1)[0];
+  const myRank = rows.findIndex(x=>x.you)+1;
+  for (const r of top){ const pr=prevR && prevR.list.find(x=>x.name===r.name); r.prev = pr? pr.rank : null; }
+  // CEO of the Year: the best year of value creation among the founders and CEOs we can see
+  const cands = s.companies.filter(c=>c.alive).map(c=>{ const v0 = c.valYear || (c.isPlayer? (s.history.months[Math.max(0,s.history.months.length-13)]||{}).valuation : null) || c.valuation;
+    return {c, g: v0>0 ? c.valuation/v0-1 : 0, score:(v0>0? Math.log(Math.max(0.05,c.valuation/v0)) : 0) + c.rep/250 + (c.valuation>1e7?0.05:0)}; });
+  for (const c of s.companies) c.valYear = c.valuation;
+  // only companies of real size are considered: a corner shop doubling is not CEO of the Year
+  const rv=s.companies.filter(c=>!c.isPlayer&&c.alive).map(c=>c.valuation).sort((a,b)=>a-b), med=rv.length? rv[Math.floor(rv.length/2)] : 0;
+  for (let i=cands.length-1;i>=0;i--) if (cands[i].c.valuation < med*0.6 || cands[i].g<=0) cands.splice(i,1);
+  cands.sort((a,b)=>b.score-a.score);
+  const w = cands[0];
+  const ceo = w ? {name: w.c.isPlayer ? 'You' : w.c.founder, company:w.c.name, you:w.c.isPlayer, growth:w.g} : null;
+  (s.rankings ||= []).push({year, list:top, myRank, total:rows.length, ceo});
+  const text = myRank && myRank<=25 ? `${p.name} ranks #${myRank} in the ESJ's ${year} Top 25 ${ind.name} Companies${prevR&&prevR.myRank&&prevR.myRank<=25? ` (#${prevR.myRank} last year)`:''}.`
+    : `The ESJ publishes its ${year} Top 25 ${ind.name} Companies. ${p.name} is not on it yet (#${myRank} of ${rows.length}).`;
+  addNews(s,text,'player',myRank<=25); ctx.headlines.push({text,kind:'player',w:myRank<=25?5:2});
+  if (ceo){ const t2 = ceo.you ? `You are the ESJ's ${year} ${ind.name} CEO of the Year after ${p.name}'s value grew ${Math.round(ceo.growth*100)}%.`
+      : `${ceo.name} of ${ceo.company} is the ESJ's ${year} ${ind.name} CEO of the Year.`;
+    addNews(s,t2,ceo.you?'player':'rival',true); ctx.headlines.push({text:t2,kind:ceo.you?'player':'rival',w:ceo.you?7:3}); }
+}
+// The monthly paper: kept compact so the archive survives in saves.
+function makePaper(s,ctx){
+  const t=s.t, items=s.news.filter(n=>n.t===t), p=player(s), M=s.market;
+  const pickK=(k,n)=>items.filter(x=>x.kind===k).sort((a,b)=>b.important-a.important).slice(0,n).map(x=>x.text);
+  const heads = ctx.headlines.slice().sort((a,b)=>b.w-a.w);
+  const head = heads[0] ? heads[0].text : (items[0]? items[0].text : `A quiet month in ${IND(s).name.toLowerCase()}.`);
+  const paper = {t, head, headKind:heads[0]?heads[0].kind:'econ', you:pickK('player',4).concat(pickK('event',2)).filter(x=>x!==head).slice(0,4),
+    rivals:pickK('rival',4).filter(x=>x!==head), econ:pickK('econ',2), market:pickK('market',3).filter(x=>x!==head),
+    idx:M?M.index:null, idxChg:M?M.lastMove:0, movers:M?(M.movers||[]).slice(0,4):[], phase:s.economy.phase, rate:round2(s.economy.rate), conf:s.economy.confidence,
+    opinion:opinionColumn(s,ctx)};
+  (s.papers ||= []).push(paper); if (s.papers.length>72) s.papers.shift();
+}
+function opinionColumn(s,ctx){
+  const p=player(s), h=s.history.months; if (h.length<6 || !p.alive) return null;
+  const big = ctx.headlines.some(x=>x.kind==='player' && x.w>=6);
+  if (!big && s.t%4!==1) return null;
+  const v0=(h[h.length-7]||h[0]).valuation||1, v1=p.valuation, g=v1/v0-1, ni6=sum(h.slice(-6).map(x=>x.ni));
+  const writer = pick(s,['Margaret Vance','Dmitri Kole','Ruth Akande','Paul Brenner','Simone Hart']);
+  const praise = (g>0.25 && ni6>0) || (p.pub && p.pub.sat>70);
+  const roast = s.crisis || g<-0.2 || ni6<0 && s.t>18 || (p.pub && p.pub.sat<35);
+  if (praise) return {tone:'praise', writer, title:say(s,'op_p',['The {co} playbook is working','Why everyone is copying {co}','Don\'t bet against {co}'],{co:p.name}),
+    text:say(s,'op_pt',['Six months ago few people outside {city} had heard of {co}. Its value is up {g}% since then, and it is making money while it grows. Rivals should be nervous.','{co} keeps doing the boring things right: prices that hold, people who stay, and growth paid for with profits. Up {g}% in half a year.'],{co:p.name,city:CITY[p.home].name,g:Math.round(g*100)})};
+  if (roast) return {tone:'roast', writer, title:say(s,'op_r',['What is going on at {co}?','{co} has lost the plot','Someone take the keys away from {co}\'s founder'],{co:p.name}),
+    text:say(s,'op_rt',['{co} has {what}. The founder talks about vision; the numbers talk about survival. Time for fewer press releases and more discipline.','Investors were promised a rocket. What they got: {what}. {co} needs a plan, not a slogan.'],{co:p.name,what: s.crisis?'run out of cash' : ni6<0 ? `lost ${fmtMoney(-ni6)} in six months` : `shed ${Math.round(-g*100)}% of its value in six months`})};
+  return {tone:'neutral', writer, title:say(s,'op_n',['{co} at a crossroads','Steady, but is it enough?'],{co:p.name}),
+    text:say(s,'op_nt',['{co} is neither soaring nor sinking. Its value moved {g}% in six months. The next year will show whether the founder can find another gear.','A solid, unspectacular stretch for {co}. In this market, that may be the hardest thing to sell.'],{co:p.name,g:(g>=0?'+':'')+Math.round(g*100)})};
+}
 /* ------------------------------ CRISIS ------------------------------ */
 function checkCrisis(s,ctx){
   const p=player(s);
@@ -4358,6 +4432,8 @@ function endMonth(s){
   writeMonthlyNews(s,m,ctx);
   checkMilestones(s,m,ctx);
   checkCrisis(s,ctx);
+  yearlyAwards(s,ctx);
+  makePaper(s,ctx);
   if (p.alive) updateCreditLine(s,p);
   // advance modifiers and the clock
   for (const md of s.modifiers) md.months--;
@@ -4608,7 +4684,7 @@ return {
   // rivals (stage 5)
   MARKET_COS, BANKS, ROADSHOWS, founderShares, initMarket, quote, allQuotes, trade, portfolioValue, marketCap, netWorth, ipoChecks, ipoState, startIPO, ipoRoadshow,
   ipoPreview, ipoPrice, setGuidance, buyback, splitStock, issueShares, setDividend, grantOptions, sellFounderShares, quarters, growthOffer, raiseGrowth, boardOk, moodMult,
-  RIVAL_SHAPE, relLabel, rivalGesture, rivalGestureCost, intelCost, setIntel, sharedCities, sellCompany,
+  ttmRev, RIVAL_SHAPE, relLabel, rivalGesture, rivalGestureCost, intelCost, setIntel, sharedCities, sellCompany,
   // tests
   BOTS, runBotGame, balanceReport, autoDecide,
   // save
@@ -5828,7 +5904,7 @@ function renderMarkets(){
     const q = qs.find(x=>x.tk===mktSel) || qs[0]; mktSel=q.tk;
     const hh=q.hist.slice(-60), pos=(S.founder.port[q.tk]||{sh:0,cost:0}), cpos=((p.port||{})[q.tk]||{sh:0,cost:0});
     const co = q.id ? S.companies.find(c=>c.id===q.id) : null;
-    const news = S.news.filter(n=>(co && n.companyId===co.id) || n.text.includes(q.name) || n.text.includes('('+q.tk+')')).slice(0,6);
+    const news = S.news.filter(n=>(co && n.co===co.id) || n.text.includes(q.name) || n.text.includes('('+q.tk+')')).slice(0,6);
     body = `<div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap">${qs.map(x=>`<button class="btn sm ${x.tk===q.tk?'primary':''}" data-mktsel="${esc(x.tk)}">${esc(x.tk)}</button>`).join('')}</div>
       <div class="grid g12"><div class="card"><h3>${esc(q.name)} <span class="mono dim">${esc(q.tk)}</span><span class="r mono">${fmtPx(q.price)} <span class="${signCls(chg(q.hist,1))}">${fmtPct(chg(q.hist,1),1)}</span></span></h3>
         ${lineChart({series:[{name:q.tk,color:q.kind==='player'?'var(--accent)':co?co.color:'#7fa7d9',vals:hh,width:2}],labels:monthLabels(hh.length),fmt:v=>fmtPx(v),h:240,zero:false})}</div>
@@ -5914,12 +5990,48 @@ function renderPublicCo(){
 }
 
 /* ------------------------------ NEWS -------------------------------- */
+let newsTab='paper', paperIdx=null, rankIdx=null;
 function renderNews(){
-  const kinds = [['all','All'],['player','You'],['rival','Rivals'],['econ','Economy'],['event','Events'],['market','Market']];
-  const items = S.news.filter(n=>newsFilter==='all'||n.kind===newsFilter).slice(0,120);
-  return `<div class="pagehead"><div><h2>News</h2><p>The Empire Street Journal wire. A full monthly newspaper arrives with the News update.</p></div>
-    <div class="r seg">${kinds.map(([k,n])=>`<button class="${newsFilter===k?'on':''}" data-newsf="${k}">${n}</button>`).join('')}</div></div>
-    <div class="card">${newsList(items)}</div>`;
+  const tabs=[['paper','The Journal'],['wire','News wire'],['rank','Rankings & awards']];
+  let body='';
+  if (newsTab==='wire'){
+    const kinds = [['all','All'],['player','You'],['rival','Rivals'],['econ','Economy'],['event','Events'],['market','Market']];
+    const items = S.news.filter(n=>newsFilter==='all'||n.kind===newsFilter).slice(0,150);
+    body = `<div class="seg" style="display:inline-flex;margin-bottom:10px">${kinds.map(([k,n])=>`<button class="${newsFilter===k?'on':''}" data-newsf="${k}">${n}</button>`).join('')}</div><div class="card">${newsList(items)}</div>`;
+  }
+  if (newsTab==='paper') body = renderPaper();
+  if (newsTab==='rank') body = renderRankings();
+  return `<div class="pagehead"><div><h2>News</h2><p>The Empire Street Journal: the monthly paper, the wire, and the yearly rankings.</p></div>
+    <div class="r seg">${tabs.map(([k,n])=>`<button class="${newsTab===k?'on':''}" data-papertab="${k}">${n}</button>`).join('')}</div></div>${body}`;
+}
+function renderPaper(){
+  const ps=S.papers||[]; if (!ps.length) return '<div class="card"><p class="muted">The first edition comes out at the end of your first month.</p></div>';
+  if (paperIdx==null || paperIdx>=ps.length) paperIdx=ps.length-1;
+  const x=ps[paperIdx], rk=(S.rankings||[]).filter(r=>r.year<=S.startYear+Math.floor(x.t/12)).slice(-1)[0];
+  const col=(title,arr)=>arr&&arr.length?`<div class="esj-sec"><h4>${title}</h4>${arr.map(t=>`<p>${esc(t)}</p>`).join('')}</div>`:'';
+  const ph=BE.PHASES[x.phase]?BE.PHASES[x.phase].name:x.phase;
+  return `<div class="esj">
+    <div class="esj-nav"><button class="btn sm" data-paper="${paperIdx-1}" ${paperIdx<=0?'disabled':''}>◂ Older</button><span class="dim">Edition ${paperIdx+1} of ${ps.length}</span><button class="btn sm" data-paper="${paperIdx+1}" ${paperIdx>=ps.length-1?'disabled':''}>Newer ▸</button></div>
+    <div class="esj-mast"><div class="esj-title">The Empire Street Journal</div><div class="esj-sub"><span>${esc(dateLabel(S,x.t))}</span><span>Business · Markets · ${esc(IND().name)}</span><span>EMX ${x.idx!=null?x.idx.toFixed(2):'—'} <b class="${signCls(x.idxChg)}">${fmtPct(x.idxChg||0,1)}</b></span></div></div>
+    <h1 class="esj-head">${esc(x.head)}</h1>
+    <div class="esj-cols">
+      <div>${col(esc(P().name),x.you)}${col('Rivals',x.rivals)}</div>
+      <div>${col('The economy',(x.econ||[]).concat([`The economy is in ${ph.toLowerCase()}. Interest rates stand at ${x.rate}%; consumer confidence is ${x.conf}/100.`]))}
+        <div class="esj-sec"><h4>Markets</h4>${(x.market||[]).map(t=>`<p>${esc(t)}</p>`).join('')}${(x.movers||[]).length?`<table class="esj-t"><tbody>${x.movers.map(m=>`<tr><td class="mono">${esc(m.tk)}</td><td>${esc(m.name)}</td><td class="n mono ${signCls(m.chg)}">${fmtPct(m.chg,1)}</td></tr>`).join('')}</tbody></table>`:''}</div></div>
+      <div>${x.opinion?`<div class="esj-sec esj-op ${x.opinion.tone}"><h4>Opinion</h4><div class="esj-optitle">${esc(x.opinion.title)}</div><p>${esc(x.opinion.text)}</p><p class="dim">— ${esc(x.opinion.writer)}, ESJ columnist</p></div>`:''}
+        ${rk?`<div class="esj-sec"><h4>${rk.year} Top 25 · ${esc(IND().name)}</h4><table class="esj-t"><tbody>${rk.list.slice(0,10).map(r=>`<tr class="${r.you?'you':''}"><td>${r.rank}</td><td>${esc(r.name)}</td><td class="n">${fmtMoney(r.rev)}</td></tr>`).join('')}${rk.myRank>10?`<tr class="you"><td>${rk.myRank}</td><td>${esc(P().name)}</td><td></td></tr>`:''}</tbody></table></div>`:''}</div>
+    </div></div>`;
+}
+function renderRankings(){
+  const rs=S.rankings||[]; if (!rs.length) return `<div class="card"><p class="muted">The first Top 25 list and CEO of the Year award are published in December.</p></div>`;
+  if (rankIdx==null || rankIdx>=rs.length) rankIdx=rs.length-1;
+  const r=rs[rankIdx];
+  const mv=x=>x.prev==null?'<span class="pill">new</span>':x.prev>x.rank?`<span class="good">▲${x.prev-x.rank}</span>`:x.prev<x.rank?`<span class="bad">▼${x.rank-x.prev}</span>`:'<span class="dim">–</span>';
+  return `<div class="grid g12"><div class="card"><h3>${r.year} Top 25 ${esc(IND().name)} Companies<span class="r"><button class="btn sm" data-rank="${rankIdx-1}" ${rankIdx<=0?'disabled':''}>◂</button> <button class="btn sm" data-rank="${rankIdx+1}" ${rankIdx>=rs.length-1?'disabled':''}>▸</button></span></h3>
+      <table><thead><tr><th>#</th><th></th><th>Company</th><th class="n">Revenue (12 mo.)</th></tr></thead><tbody>${r.list.map(x=>`<tr class="${x.you?'you':''}"><td>${x.rank}</td><td>${mv(x)}</td><td>${x.you?'<b>':''}${esc(x.name)}${x.you?'</b> <span class="pill">you</span>':x.id?' <span class="pill warn">rival</span>':''}</td><td class="n">${fmtMoney(x.rev)}</td></tr>`).join('')}</tbody></table>
+      ${r.myRank>25?`<p class="hint">You are #${r.myRank} of ${r.total}.</p>`:''}</div>
+    <div class="card"><h3>CEO of the Year</h3>${rs.slice().reverse().map(x=>x.ceo?`<div class="row" style="justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)"><span><b>${x.year}</b> · ${esc(x.ceo.name)} <span class="dim">(${esc(x.ceo.company)})</span></span>${x.ceo.you?'<span class="pill good">you</span>':''}</div>`:'').join('')}
+      <h4 style="margin-top:14px">Your ranking by year</h4>${lineChart({series:[{name:'Rank',color:'var(--accent)',vals:rs.map(x=>-Math.min(x.myRank,40)),width:2}],labels:rs.map(x=>String(x.year)),fmt:v=>'#'+Math.round(-v),h:160,zero:false})}</div></div>`;
 }
 
 /* ------------------------------ MODALS ------------------------------ */
@@ -6212,7 +6324,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab]');
+  const t = e.target.closest('[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -6232,6 +6344,9 @@ document.addEventListener('click', e=>{
   if (d.fin){ finPeriod=d.fin; renderScreen(); return; }
   if (d.compcity){ compCity=d.compcity; renderScreen(); return; }
   if (d.mkttab){ mktTab=d.mkttab; renderScreen(); return; }
+  if (d.papertab){ newsTab=d.papertab; renderScreen(); return; }
+  if (d.paper!=null){ paperIdx=+d.paper; renderScreen(); return; }
+  if (d.rank!=null){ rankIdx=+d.rank; renderScreen(); return; }
   if (d.mktsel){ mktSel=d.mktsel; mktTab='stock'; if (screen!=='markets') go('markets'); else renderScreen(); return; }
   if (d.acct){ tradeAcct=d.acct; renderScreen(); return; }
   if (d.trade){ const r=BE.trade(S,mktSel,+d.trade,tradeAcct); afterAction(r.ok?r.msg:r.why); return; }

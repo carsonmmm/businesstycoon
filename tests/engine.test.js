@@ -37,7 +37,7 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   const pc=s.companies[0]; v1.companies[0].retained += -pc.inventory + pc.payables + pc.loans.reduce((a,l)=>a+l.balance,0) + pc.credit.drawn;
   for (let i=1;i<v1.companies.length;i++){ const c=s.companies[i]; v1.companies[i].retained += -c.inventory + c.payables; }
   const m = BE.deserialize(JSON.stringify(v1));
-  ok(m.version===4 && Array.isArray(m.pool) && Array.isArray(m.targets) && m.companies[0].cap.founder===1, 'v1 save migrates to v4');
+  ok(m.version===5 && Array.isArray(m.pool) && Array.isArray(m.targets) && m.companies[0].cap.founder===1, 'v1 save migrates to v5');
   for (let i=0;i<24 && !m.gameOver;i++){ BE.autoDecide(m,'balanced'); BE.endMonth(m); }
   ok(m.debugLog.length===0 && !/NaN|null,"rev"/.test(BE.serialize(m)), 'migrated save runs 24 months clean: '+JSON.stringify(m.debugLog.slice(0,2))); }
 
@@ -60,7 +60,7 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   BE.autoDecide(s,'balanced'); const x2=p.cash+80000; p.cash-=x2; p.retained-=x2; p.books.cashStart-=x2; p.credit.auto=false; BE.endMonth(s);
   ok(!!s.crisis, 'negative cash at close starts a crisis');
   const em=BE.emergencyOffer(s,p); ok(em && BE.takeEmergency(s,p), 'emergency loan available in crisis'); chk('emergency');
-  const ro=BE.rescueOffer(s,p); ok(ro && BE.takeRescue(s,p) && p.cap.investors.length===1, 'rescue investor dilutes'); chk('rescue');
+  const ro=BE.rescueOffer(s,p); ok(ro && BE.takeRescue(s,p) && p.cap.investors.some(x=>/Rescue/.test(x.round)), 'rescue investor dilutes'); chk('rescue');
   ok(Math.abs(p.cap.founder+p.cap.options+p.cap.investors.reduce((a,v)=>a+v.pct,0)-1)<1e-9, 'cap table sums to 100%');
   BE.autoDecide(s,'balanced'); BE.endMonth(s); chk('close2'); ok(!s.crisis, 'rescue ends the crisis at close');
   ok(gaps===0 && s.debugLog.length===0, 'balance sheet balances after every action'); }
@@ -108,7 +108,7 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   const v2=JSON.parse(BE.serialize(s)); v2.version=2; delete v2.targets; delete v2.dealState;
   for (const c of v2.companies){ for (const k of ['invStart','holding','tradeSpend']) delete c.books[k]; for (const k of ['tech','research','launched','franchises','nextFr','suppliers','franchise']) delete c[k]; c.retained-=c.goodwill||0; delete c.goodwill; delete c.books.acquisitions; delete c.books.franchiseFees; }
   const m=BE.deserialize(JSON.stringify(v2));
-  ok(m.version===4 && Array.isArray(m.targets) && BE.player(m).franchises.length===0, 'v2 save migrates to v4');
+  ok(m.version===5 && Array.isArray(m.targets) && BE.player(m).franchises.length===0, 'v2 save migrates to v5');
   for (let i=0;i<12 && !m.gameOver;i++){ BE.autoDecide(m,'balanced'); BE.endMonth(m); }
   ok(m.debugLog.length===0, 'migrated v2 save runs 12 months clean: '+JSON.stringify(m.debugLog.slice(0,2))); }
 

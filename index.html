@@ -240,6 +240,8 @@ svg text{fill:var(--muted);font:10px var(--mono)}
 .kv .k{color:var(--muted)} .kv .v{text-align:right;font-family:var(--mono)}
 .rivalcard{border-left:4px solid var(--c)}
 .hint{font-size:12px;color:var(--muted)}
+  .relbar{position:relative;width:110px;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--bad),var(--warn) 50%,var(--good));opacity:.85}
+  .relbar i{position:absolute;top:-3px;width:4px;height:12px;border-radius:2px;margin-left:-2px;box-shadow:0 0 0 2px var(--bg)}
 </style>
 </head>
 <body>
@@ -1238,12 +1240,13 @@ function newGame(opts){
   p.paidIn = p.cash + pl.equipCost;
   s.companies.push(p);
 
-  // Rivals (stage 1: a Discounter and a Premium Brand in your hometown)
-  const names = ind.rivalNames.slice();
+  // Rivals: a roster drawn from all six personalities, each with its own home city
+  const names = ind.rivalNames.filter(n=>n!==opts.name);
   const usedColors = new Set([p.color]);
-  const slots = slotsInCity(s,home);
-  if (isBrand(s)) setupBrandRivals(s,names,usedColors);
-  else ['discounter','premium'].forEach((pers,i)=>{
+  const roster = rivalRoster(s);
+  if (isBrand(s)) setupBrandRivals(s,names,usedColors,roster);
+  else roster.forEach((pers,i)=>createStoreRival(s,pers,'r'+(i+1),rivalHome(s,pers),names,usedColors));
+  if (false) [].forEach((pers,i)=>{ const slots=0;
     const P = PERSONALITIES[pers];
     const nm = names.splice(Math.floor(rnd(s)*names.length),1)[0];
     let col = pick(s,COLORS.filter(x=>!usedColors.has(x))); usedColors.add(col);
@@ -1272,8 +1275,8 @@ function newGame(opts){
   // rivals start with sensible staffing / marketing from a dry run
   let m = simulateMarket(s);
   if (isBrand(s)){ stockBrandStart(s,m); m = simulateMarket(s); }
-  for (const r of s.companies.slice(1)) { rivalStaffAndMarketing(s,r,m,true); r.people.benefits = r.personality==='premium'?2:1; }
-  if (isBrand(s)) for (const r of s.companies.slice(1)){ const out=m.co[r.id]; r.cash=Math.round(Math.max(150000,(out?out.revenue:0)*4)/1000)*1000;
+  for (const r of s.companies.slice(1)) { rivalStaffAndMarketing(s,r,m,true); r.people.benefits = r.personality==='premium'?2:r.personality==='giant'?0:1; }
+  if (isBrand(s)) for (const r of s.companies.slice(1)){ const out=m.co[r.id]; r.cash=Math.round(Math.max(150000,(out?out.revenue:0)*4)/1000)*1000 + (RIVAL_SHAPE[r.personality].vc||0);
     r.paidIn = r.cash + sum(r.locations.map(l=>l.equipCost-l.accumDep)); }
   // opening working capital: ~2 weeks of beans on the shelf, ~2 weeks of supplier bills unpaid
   for (const c of s.companies){
@@ -1289,44 +1292,119 @@ function newGame(opts){
   addNews(s, say(s,'open',[
     '{co} opens for business in {city}. Founder promises {tag}',
     'A new {kind}, {co}, launches in {city} to take on {r1} and {r2}.',
-  ],{co:p.name, city:CITY[home].name, r1:s.companies[1].name, r2:s.companies[2].name, tag:ind.words.tagline, kind:ind.short.toLowerCase()==='coffee'?'café':ind.name.toLowerCase().replace(/s$/,'')+' company'}), 'player', true);
+  ],{co:p.name, city:CITY[home].name, r1:(s.companies.find(c=>!c.isPlayer&&c.locations.some(l=>l.cityId===home))||s.companies[1]).name, r2:s.companies[2].name, tag:ind.words.tagline, kind:ind.short.toLowerCase()==='coffee'?'café':ind.name.toLowerCase().replace(/s$/,'')+' company'}), 'player', true);
   return s;
 }
+// ---- Rival roster (stage 5) ----
+const RIVAL_SHAPE = {
+  discounter:{min:3,max:24, aw:0.55, rep:46, morale:52, sat:58, skill:0.55, mgr:-2, rel:-10},
+  premium:   {min:2,max:10, aw:0.45, rep:70, morale:70, sat:74, skill:0.68, mgr:8,  rel:10},
+  copycat:   {min:2,max:12, aw:0.40, rep:50, morale:56, sat:60, skill:0.58, mgr:0,  rel:0, brand:0.55},
+  giant:     {min:4,max:26, aw:0.50, rep:52, morale:46, sat:60, skill:0.60, mgr:2,  rel:0, vc:400000, brand:1.25},
+  scrappy:   {min:1,max:3,  aw:0.22, rep:56, morale:74, sat:66, skill:0.60, mgr:4,  rel:5, vc:250000, brand:0.4},
+  shark:     {min:2,max:14, aw:0.42, rep:48, morale:52, sat:58, skill:0.56, mgr:0,  rel:-15, brand:0.8},
+};
+function rivalRoster(s){
+  const n = {easy:3, normal:4, hard:5, brutal:5}[s.difficulty] || 4;
+  const extra = ['copycat','giant','scrappy','shark'];
+  const out = ['discounter','premium'];
+  while (out.length<n) out.push(extra.splice(Math.floor(rnd(s)*extra.length),1)[0]);
+  return out;
+}
+function bigCities(){ return CITIES.slice().sort((a,b)=>b.pop-a.pop); }
+function rivalHome(s,pers){
+  const home=s.home, reg=CITY[home].region;
+  if (pers==='discounter'||pers==='premium'||pers==='scrappy') return home;
+  if (pers==='copycat'){ const near=CITIES.filter(c=>c.region===reg && c.id!==home); return (near.length? pick(s,near) : pick(s,CITIES.filter(c=>c.id!==home))).id; }
+  const big=bigCities().filter(c=>c.id!==home).slice(0,6);
+  return pick(s,big).id;
+}
+function rSites(ind,pers){ const t=PERSONALITIES[pers].tier; return ind.rivalSites[pers] || ind.rivalSites[t>=2?'premium':'discounter']; }
+function rFmt(ind,pers){ const f=ind.rivalFormat||{}; return f[pers] ?? f[PERSONALITIES[pers].tier>=2?'premium':'discounter']; }
+function rivalName(s,names){
+  const used=new Set(s.companies.map(c=>c.name));
+  const free=names.filter(n=>!used.has(n));
+  if (free.length) return names.splice(names.indexOf(pick(s,free)),1)[0];
+  const ind=IND(s); return pick(s,LAST)+' '+({coffee:'Coffee',food:'Kitchen',gym:'Fitness',sneakers:'Footwear',apps:'Labs',drinks:'Beverage'}[ind.id]||'Co.');
+}
+function rivalColor(s,usedColors){ const free=COLORS.filter(x=>!usedColors.has(x)); const col=free.length? pick(s,free) : pick(s,COLORS); usedColors.add(col); return col; }
+function addRivalLocation(s,r,cityId,shape,opts={}){
+  const ind=IND(s), pers=r.personality, P=PERSONALITIES[pers];
+  const age = opts.age ?? rint(s,14,90);
+  const site = pick(s, ind.id==='coffee' ? (P.tier>=2 ? ['downtown','street','mall'] : ['street','street','suburb','downtown','mall']) : rSites(ind,pers));
+  const loc = makeLocation(s,r,cityId,site,{open:true, ramp:1, fte:6, wage:P.wage, morale:shape.morale, sat:shape.sat, format:rFmt(ind,pers)});
+  if (ind.model==='members') loc.members = Math.round(locCapacity(s,r,loc).equipCap*(0.55+rnd(s)*0.3));
+  loc.openedT = s.t-age; loc.accumDep = Math.min(loc.equipCost*0.8, loc.equipCost/ind.site.life*age);
+  loc.skill = shape.skill;
+  loc.manager = makeManager(s, shape.mgr, cityId, {known:true}); loc.manager.hiredT = s.t-rint(s,0,Math.max(0,age));
+  r.locations.push(loc);
+  return loc;
+}
+// A store chain rival: sized to its home city, older locations, cash to match.
+function createStoreRival(s,pers,id,rhome,names,usedColors,opts={}){
+  const ind=IND(s), P=PERSONALITIES[pers], sh=RIVAL_SHAPE[pers];
+  const r = makeCompany(s,{id, name:rivalName(s,names), color:rivalColor(s,usedColors), logo:{shape:pick(s,SHAPES)},
+    founder: pick(s,FIRST)+' '+pick(s,LAST), personality:pers, home:rhome, cash:0, tier:P.tier, rep:sh.rep});
+  setCompanyPrices(s,r,P.price,rhome);
+  const slots = slotsInCity(s,rhome);
+  let n = clamp(Math.round(slots*P.size*(ind.rivalSize||1)*(0.85+rnd(s)*0.3)), sh.min, sh.max);
+  if (opts.startup) n = opts.startup;
+  for (let k=0;k<n;k++) addRivalLocation(s,r,rhome,sh, opts.startup? {age:rint(s,0,6)} : {});
+  r.brand[rhome] = {aw: opts.startup? 0.08 : sh.aw};
+  if (pers==='giant' && !opts.startup){   // a national chain: a few stores in two more big cities
+    for (const c of bigCities().filter(c=>c.id!==rhome && c.id!==s.home).slice(0,4).sort(()=>rnd(s)-0.5).slice(0,2)){
+      const k2 = clamp(Math.round(slotsInCity(s,c.id)*0.06),2,6);
+      for (let k=0;k<k2;k++) addRivalLocation(s,r,c.id,sh);
+      r.brand[c.id] = {aw:0.3};
+    }
+  }
+  for (const ch in P.mix) r.marketing[ch] = 0;
+  r.cash = Math.round(n*55000*(ind.site.buildout/220000)*(0.8+rnd(s)*0.6) + 60000 + (sh.vc||0)*(opts.startup?0.6:1));
+  r.paidIn = r.cash + sum(r.locations.map(l=>l.equipCost-l.accumDep));
+  r.rel = sh.rel; r.bornT = opts.startup ? s.t : null;
+  s.companies.push(r);
+  return r;
+}
 // National rivals for sneakers, apps and drinks: a headquarters, brand awareness everywhere, and an industry-specific footprint.
-function setupBrandRivals(s,names,usedColors){
+function setupBrandRivals(s,names,usedColors,roster){
+  roster.forEach((pers,i)=>createBrandRival(s,pers,'r'+(i+1),names,usedColors));
+}
+function createBrandRival(s,pers,id,names,usedColors,opts={}){
   const ind=IND(s), big=CITIES.slice().sort((a,b)=>b.pop-a.pop), rich=CITIES.slice().sort((a,b)=>b.income*Math.sqrt(b.pop)-a.income*Math.sqrt(a.pop));
-  ['discounter','premium'].forEach((pers,i)=>{
-    const P=PERSONALITIES[pers], prem=pers==='premium';
-    const nm=names.splice(Math.floor(rnd(s)*names.length),1)[0];
-    const col=pick(s,COLORS.filter(x=>!usedColors.has(x))); usedColors.add(col);
-    const rhome=pick(s,(prem?rich:big).slice(0,6)).id;
-    const r=makeCompany(s,{id:'r'+(i+1), name:nm, color:col, logo:{shape:pick(s,SHAPES)}, founder:pick(s,FIRST)+' '+pick(s,LAST), personality:pers, home:rhome, cash:0, tier:P.tier, rep:prem?68:48});
+  {
+    const P=PERSONALITIES[pers], prem=P.tier>=2, sz=(RIVAL_SHAPE[pers].brand||1)*(opts.startup?0.25:1);
+    const nm=rivalName(s,names);
+    const col=rivalColor(s,usedColors);
+    const rhome=pers==='copycat' ? (CITIES.filter(c=>c.region===CITY[s.home].region && c.id!==s.home)[0]||big[0]).id : pick(s,(prem?rich:big).slice(0,6)).id;
+    const r=makeCompany(s,{id, name:nm, color:col, logo:{shape:pick(s,SHAPES)}, founder:pick(s,FIRST)+' '+pick(s,LAST), personality:pers, home:rhome, cash:0, tier:P.tier, rep:prem?68:48});
     const age=rint(s,36,110);
     const hq=makeLocation(s,r,rhome,'hq',{open:true, ramp:1, fte:6, wage:P.wage, morale:prem?70:55, sat:prem?72:60});
     hq.openedT=s.t-age; hq.accumDep=Math.min(hq.equipCost*0.8, hq.equipCost/ind.site.life*age); hq.skill=prem?0.68:0.55;
     hq.manager=makeManager(s,prem?8:-2,rhome,{known:true}); hq.manager.hiredT=s.t-rint(s,2,age);
     r.locations.push(hq);
-    for (const city of CITIES) r.brand[city.id]={aw:clamp((prem?0.17:0.22)*(0.75+rnd(s)*0.5)*(city.id===rhome?1.6:1),0.04,0.6)};
+    for (const city of CITIES) r.brand[city.id]={aw:clamp((prem?0.17:0.22)*Math.sqrt(sz)*(0.75+rnd(s)*0.5)*(city.id===rhome?1.6:1),0.02,0.6)};
+    r.rel=RIVAL_SHAPE[pers].rel; r.bornT=opts.startup? s.t : null;
     if (ind.model==='goods'){
       for (const pid of (prem?['trail','apparel']:['court','kids'])) r.products[pid]=true;
-      if (prem) for (const city of rich.slice(0,3)){ const l=makeLocation(s,r,city.id,'flagship',{open:true, ramp:1, fte:4, wage:P.wage, morale:70, sat:72});
+      if (prem && !opts.startup) for (const city of rich.slice(0,pers==='premium'?3:1)){ const l=makeLocation(s,r,city.id,'flagship',{open:true, ramp:1, fte:4, wage:P.wage, morale:70, sat:72});
         l.openedT=s.t-rint(s,12,60); l.accumDep=Math.min(l.equipCost*0.6,l.equipCost/ind.site.life*(s.t-l.openedT)); l.manager=makeManager(s,6,city.id,{known:true}); l.manager.hiredT=l.openedT; r.locations.push(l); }
     }
     if (ind.model==='users'){
-      const total=prem?180000:450000; let w=0; const ws={};
+      const total=(prem?180000:450000)*sz; let w=0; const ws={};
       for (const city of CITIES){ ws[city.id]=city.pop*r.brand[city.id].aw; w+=ws[city.id]; }
       for (const id in ws) r.ucity[id]=Math.round(total*ws[id]/w);
       r.appQ=prem?1.1:0.95;
     }
     if (ind.model==='shelf'){
-      const cities = prem ? rich.slice(0,9) : big.slice(0,14);
+      const cities = (prem ? rich.slice(0,9) : big.slice(0,14)).slice(0,Math.max(2,Math.round((prem?9:14)*Math.min(1,sz))));
       for (const city of cities.concat([CITY[rhome]])) r.dist[city.id] = prem ? {grocery:0.55, gas:0.45, bigbox:0.1} : {grocery:0.5, gas:0.25, bigbox:0.7};
       if (!r.dist[s.home] && chance(s,0.7)) r.dist[s.home] = prem ? {grocery:0.4, gas:0.3, bigbox:0} : {grocery:0.35, gas:0.2, bigbox:0.5};
     }
     setCompanyPrices(s,r,P.price,rhome);
     for (const ch in P.mix) r.marketing[ch]=0;
     s.companies.push(r);
-  });
+    return r;
+  }
 }
 // After a dry run: stock the warehouses, size the co-packer contracts, seed sales forecasts.
 function stockBrandStart(s,m){
@@ -1802,7 +1880,7 @@ function industryAfterMonth(s,c,m,ctx){
   if (ind.model==='goods'){
     c.hype=(c.hype||0)*0.9;
     const sm=seasonMult(s);
-    for (const pid in out.want){ const f=c.fcast||(c.fcast={}); f[pid]= f[pid]==null ? out.want[pid]/sm : f[pid]*0.6+out.want[pid]/sm*0.4; }
+    for (const pid in out.want){ const f=c.fcast||(c.fcast={}); const w=out.want[pid]/sm; f[pid]= f[pid]==null ? w : w>f[pid] ? f[pid]*0.35+w*0.65 : f[pid]*0.6+w*0.4; }   // demand spikes are caught fast, slumps smoothed
     for (const d of out.drops||[]){ const dr=c.drops.find(x=>x.id===d.id); if (!dr) continue;
       const ratio=d.hype/Math.max(1,dr.qty);
       if (ratio>=1.3){ const k=0.03*Math.min(3,ratio-1);
@@ -2070,24 +2148,34 @@ function runRivals(s,m,ctx){
     if ((avgNI<0 && r.cash < -avgNI*9) || r.cash < monthlyCost*0.5) ai.mood='cutting';
     else if (share < share3*0.92) ai.mood='aggressive';
     else ai.mood='steady';
+    const shared = sharedCities(s,r);
+    if (ai.mood==='steady' && (r.rel??0)<-40 && shared.length && chance(s,0.5)) ai.mood='aggressive';   // grudges
+    if (ai.mood==='aggressive' && (r.rel??0)>40 && chance(s,0.5)) ai.mood='steady';                     // friends hold back
     // pricing decision (announced now, effective next month)
-    const home = r.home;
+    const home = shared.length ? shared[0] : r.home;
     let target = P.price;
     const ppi = pc.alive && pc.locations.some(l=>l.cityId===home) ? companyPriceIndex(s,pc,home) : 1;
     if (r.personality==='discounter'){
       if (ai.mood==='aggressive') target = Math.max(0.72, ai.priceMult*(1-0.05*diff.rivalAggro));
       if (ppi < ai.priceMult*1.04 && pc.alive) target = Math.max(0.72, Math.min(target, ppi*0.95));
+      if ((r.rel??0)<-40 && shared.length && pc.alive) target = Math.max(0.72, Math.min(target, ppi*0.92));   // price war on the player
       if (ai.mood==='cutting') target = Math.max(target, ai.priceMult*1.04);
     } else if (r.personality==='premium'){
       if (ai.mood==='aggressive') target = ai.priceMult*0.97;
       if (ai.mood==='cutting') target = ai.priceMult*1.03;
       if (s.economy.phase==='recession') target = Math.min(target, P.price*0.95);
+    } else if (r.personality==='copycat'){
+      if (pc.alive && shared.length) target = clamp(ppi*0.98, 0.8, 1.25);   // shadows your prices
+    } else if (r.personality==='scrappy'){
+      if (ai.mood==='aggressive') target = ai.priceMult*0.96;
+    } else if (r.personality==='giant' || r.personality==='shark'){
+      if (ai.mood==='aggressive' && s.t-ai.lastPriceT>=6) target = ai.priceMult*0.97;
     }
     // losing money while not fighting for share: pass costs on to customers
     if (ai.mood==='steady' && h.length>=3 && avgNI<0) target = Math.max(target, ai.priceMult*1.05);
     target = clamp(lerp(ai.priceMult,target,0.7) + (avgNI<0 && ai.mood!=='aggressive' ? 0 : (P.price-ai.priceMult)*0.08), 0.7, 1.45);
     const change = target/ai.priceMult - 1;
-    if (Math.abs(change) >= 0.03 && s.t-ai.lastPriceT >= 2){
+    if (Math.abs(change) >= 0.03 && s.t-ai.lastPriceT >= (r.personality==='giant'?4:2)){
       ai.pending.push({type:'price', mult:target});
       ai.lastPriceT = s.t;
       const pct = Math.round(Math.abs(change)*100);
@@ -2103,21 +2191,26 @@ function runRivals(s,m,ctx){
     }
     rivalStaffAndMarketing(s,r,m,false);
     for (const loc of r.locations) if (!loc.manager && (loc.status==='building' || s.t-(loc.mgrGoneT||-9)>=1)){
-      loc.manager = makeManager(s, r.personality==='premium'?8:-2, loc.cityId, {known:true}); loc.manager.hiredT=s.t; r.books.hiring += loc.manager.salary*0.25; }
+      loc.manager = makeManager(s, RIVAL_SHAPE[r.personality].mgr, loc.cityId, {known:true}); loc.manager.hiredT=s.t; r.books.hiring += loc.manager.salary*0.25; }
     if (isBrand(s)) rivalBrandGrowth(s,r,ctx,monthlyCost);
-    // expansion: same build costs as the player, paid from real cash
-    const rfmt=(ind.rivalFormat||{})[r.personality];
-    const build = ind.id==='coffee' ? ind.site.buildout*(0.7+0.3*CITY[home].rent)*priceLevel(s) : isBrand(s) ? 0 : siteBuildCost(s,home,ind.rivalSites[r.personality][0],rfmt,r);
+    rivalSignature(s,r,ctx,monthlyCost);
+    // expansion: same build costs as the player, paid from real cash, in the city the personality wants
+    const rfmt=rFmt(ind,r.personality);
+    const tc = isBrand(s) ? null : rivalTargetCity(s,r);
+    const build = !tc ? 0 : ind.id==='coffee' ? ind.site.buildout*(0.7+0.3*CITY[tc].rent)*priceLevel(s) : siteBuildCost(s,tc,rSites(ind,r.personality)[0],rfmt,r);
     const building = r.locations.some(l=>l.status==='building');
     const avgLocProfit = openLocs(r).length ? sum(openLocs(r).map(l=>(l.last&&l.last.profit)||0))/openLocs(r).length : 0;
-    const chainLocs = sum(s.companies.filter(c=>c.alive).map(c=>c.locations.filter(l=>l.cityId===home).length));
-    if (!isBrand(s) && !building && ai.mood!=='cutting' && r.cash > build*1.5 + monthlyCost*3 && avgLocProfit > 2500 &&
-        chainLocs < slotsInCity(s,home)*0.55 && chance(s, 0.05*P.expand*diff.rivalAggro)){
-      const site = pick(s, ind.id==='coffee' ? (r.personality==='premium'? ['downtown','street','mall'] : ['suburb','street','mall']) : ind.rivalSites[r.personality]);
-      ai.pending.push({type:'open', cityId:home, site, format:rfmt});
-      const text = say(s,'rv_open',['{co} will open another {loc} in {city}.','{co} signs a lease for a new {site} {loc} in {city}.','Expansion: {co} grows to {n} {locs} in {city}.'],
-        {co:r.name, loc:ind.loc, locs:ind.locs, city:CITY[home].name, site:ind.sites[site].name.toLowerCase(), n:r.locations.length+1});
-      addNews(s,text,'rival',false,r.id); ctx.headlines.push({text,kind:'rival',w:2});
+    const vcBurn = r.personality==='scrappy' && r.cash > 300000;   // startups expand on investors' money
+    if (tc && !building && ai.mood!=='cutting' && r.cash > build*1.5 + monthlyCost*3 && (avgLocProfit > 2500 || vcBurn) &&
+        chance(s, 0.05*P.expand*diff.rivalAggro)){
+      const site = pick(s, ind.id==='coffee' ? (P.tier>=2? ['downtown','street','mall'] : ['suburb','street','mall']) : rSites(ind,r.personality));
+      ai.pending.push({type:'open', cityId:tc, site, format:rfmt});
+      const isNew = !r.locations.some(l=>l.cityId===tc);
+      const text = isNew ? say(s,'rv_enter',['{co} is coming to {city}: its first {loc} there opens soon.','{co} expands into {city}.'],{co:r.name, loc:ind.loc, city:CITY[tc].name})
+        : say(s,'rv_open',['{co} will open another {loc} in {city}.','{co} signs a lease for a new {site} {loc} in {city}.','Expansion: {co} grows to {n} {locs}.'],
+        {co:r.name, loc:ind.loc, locs:ind.locs, city:CITY[tc].name, site:ind.sites[site].name.toLowerCase(), n:r.locations.length+1});
+      const near = pc.alive && pc.locations.some(l=>l.cityId===tc);
+      addNews(s,text,'rival',near&&isNew,r.id); ctx.headlines.push({text,kind:'rival',w:near?3:2});
     }
     // close a chronic money-loser when cash is tight
     if (ai.mood==='cutting' && openLocs(r).length>1){
@@ -2153,6 +2246,143 @@ function rivalBrandGrowth(s,r,ctx,monthlyCost){
   }
   if (chance(s,0.03)){ const p=ind.products.find(x=>!r.products[x.id] && !x.req && !x.grocery && !x.perUser);
     if (p && r.cash > 1e6){ r.products[p.id]=true; setCompanyPrices(s,r,r.ai.priceMult,r.home); } }
+}
+// Cities this rival shares with the player, busiest first.
+function sharedCities(s,r){
+  const pc=player(s); if (!pc.alive) return [];
+  if (isBrand(s)) return [pc.home];
+  const mine={}; for (const l of pc.locations) if (l.status!=='closed') mine[l.cityId]=(mine[l.cityId]||0)+1;
+  return [...new Set(r.locations.filter(l=>l.status!=='closed').map(l=>l.cityId))].filter(id=>mine[id]).sort((a,b)=>mine[b]-mine[a]);
+}
+function cityFill(s,id){ return sum(s.companies.filter(c=>c.alive).map(c=>c.locations.filter(l=>l.cityId===id&&l.status!=='closed').length)) / Math.max(1,slotsInCity(s,id)); }
+// Where a store rival wants its next location.
+function rivalTargetCity(s,r){
+  const pc=player(s), pers=r.personality, rel=r.rel??0;
+  const ok = id => cityFill(s,id) < 0.55;
+  const pcCities = pc.alive ? [...new Set(pc.locations.filter(l=>l.status==='open').map(l=>l.cityId))] : [];
+  if (pers==='giant' && pc.alive && chance(s,0.5)){   // next door to your best location
+    const best = openLocs(pc).filter(l=>l.last).sort((a,b)=>b.last.profit-a.last.profit)[0];
+    if (best && ok(best.cityId)) return best.cityId; }
+  if (pers==='copycat' && pcCities.length && chance(s,0.5)){ const c=pcCities.filter(ok).sort((a,b)=>pc.locations.filter(l=>l.cityId===b).length-pc.locations.filter(l=>l.cityId===a).length)[0]; if (c) return c; }
+  if ((pers==='discounter'||pers==='scrappy') && rel<-40 && pcCities.length && chance(s,0.5)){ const c=pick(s,pcCities); if (ok(c)) return c; }
+  const own = [...new Set(r.locations.filter(l=>l.status!=='closed').map(l=>l.cityId))].filter(ok).sort((a,b)=>cityFill(s,a)-cityFill(s,b));
+  if (r.locations.length>=6 && P_EXPAND_NEW[pers] && chance(s,P_EXPAND_NEW[pers])){
+    const have=new Set(r.locations.map(l=>l.cityId));
+    const cand = CITIES.filter(c=>!have.has(c.id) && ok(c.id)).sort((a,b)=>b.pop*b.income-a.pop*a.income).slice(0,8);
+    if (cand.length) return pick(s,cand).id;
+  }
+  return own[0] || null;
+}
+const P_EXPAND_NEW = {discounter:0.15, premium:0.2, copycat:0.25, giant:0.4, scrappy:0.3, shark:0.2};
+// Each personality's trademark move.
+function rivalSignature(s,r,ctx,monthlyCost){
+  const ind=IND(s), pc=player(s), pers=r.personality;
+  if (pers==='copycat' && pc.alive){
+    for (const pid in pc.launched||{}){ const age=s.t-pc.launched[pid];
+      if (age>=2 && age<=4 && !r.products[pid] && ind.products.some(x=>x.id===pid) && chance(s,0.45)){
+        r.products[pid]=true; setCompanyPrices(s,r,r.ai.priceMult,r.home);
+        const pr=ind.products.find(x=>x.id===pid);
+        const text=say(s,'rv_copy',['{co} launches its own {p}. Sound familiar?','Copycat alert: {co} rolls out a {p} suspiciously like {me}\'s.'],{co:r.name,p:pr.name.toLowerCase(),me:pc.name});
+        addNews(s,text,'rival',true,r.id); ctx.headlines.push({text,kind:'rival',w:3}); break; } }
+  }
+  if (pers==='scrappy' && r.cash < monthlyCost*3 && s.t-(r.vcT??-99)>=18 && (r.hist.length>=6) && chance(s,0.5)){
+    const amt=Math.round(Math.max(400000, monthlyCost*14)*priceLevel(s)/10000)*10000;
+    r.cash+=amt; r.paidIn+=amt; r.books.cashStart+=amt; r.retained+=0; r.vcT=s.t;
+    const text=say(s,'rv_vc',['{co} raises {amt} from venture investors to "blitzscale."','Startup {co} closes a {amt} round. The burn continues.'],{co:r.name,amt:fmtMoney(amt)});
+    addNews(s,text,'rival',false,r.id); ctx.headlines.push({text,kind:'rival',w:2});
+  }
+  if (pers==='shark' && pc.alive && s.t>18 && !s.gameOver && !s.pendingDecisions.some(d=>d.id==='shark_offer') && s.t-(r.offerT??-99)>=12
+      && pc.valuation>500000 && r.cash>-1e9 && chance(s,0.015*DIFFICULTY[s.difficulty].rivalAggro)){
+    r.offerT=s.t;
+    s.pendingDecisions.push({id:'shark_offer', t:s.t, data:{rid:r.id, price:Math.round(pc.valuation*(1.25+rnd(s)*0.2)/10000)*10000}});
+  }
+}
+// Relationship meters: shared cities, undercutting and acquisitions sour things; time heals.
+function updateRelations(s){
+  const pc=player(s); if (!pc.alive) return;
+  for (const r of s.companies){ if (r.isPlayer||!r.alive) continue;
+    if (r.rel==null) r.rel=RIVAL_SHAPE[r.personality].rel;
+    const rc=new Set(r.locations.map(l=>l.cityId));
+    const n = isBrand(s) ? 0 : pc.locations.filter(l=>rc.has(l.cityId)).length;
+    if (r.relShared!=null && n>r.relShared) r.rel -= 4*(n-r.relShared);
+    r.relShared=n;
+    const sc=sharedCities(s,r);
+    if (sc.length){ const ppi=companyPriceIndex(s,pc,sc[0]); if (ppi < r.ai.priceMult*0.95) r.rel-=1.5; }
+    r.rel += (RIVAL_SHAPE[r.personality].rel - r.rel)*0.04;
+    r.rel = clamp(Math.round(r.rel*10)/10,-100,100);
+  }
+}
+function relLabel(v){ return v<=-60?'Bitter':v<=-20?'Hostile':v<20?'Neutral':v<60?'Cordial':'Friendly'; }
+// A goodwill gesture (a charity co-sponsorship, a joint lobbying effort): warms one rival up, once a year.
+function rivalGestureCost(s){ return Math.round(15000*priceLevel(s)/1000)*1000; }
+function rivalGesture(s,rid){
+  const p=player(s), r=company(s,rid); if (!r||!r.alive||r.isPlayer) return {ok:false, why:'No such rival'};
+  if (s.t-(r.gestureT??-99)<12) return {ok:false, why:'You reached out this year already'};
+  const c=rivalGestureCost(s); if (p.cash<c) return {ok:false, why:'Not enough cash'};
+  payNow(p,c,'marketing','Joint sponsorship with '+r.name); r.gestureT=s.t;
+  const gain = r.personality==='shark'||r.personality==='discounter' ? 10 : 18; r.rel=clamp(r.rel+gain,-100,100);
+  return {ok:true, msg:`${r.name} appreciates the gesture. Relations improve (${relLabel(r.rel)}).`};
+}
+// The market research firm: deeper intel on every rival, for a monthly fee.
+function intelCost(s){ return Math.round(6000*priceLevel(s)/100)*100; }
+function setIntel(s,on){ const p=player(s); p.intel=!!on; return {ok:true}; }
+function bookIntel(s,p){ if (p.intel && p.alive) payNow(p,intelCost(s),'marketing','Market research firm'); }
+// Births, auctions and mergers.
+function rivalLifecycle(s,ctx){
+  const ind=IND(s), alive=s.companies.filter(c=>!c.isPlayer&&c.alive);
+  // auction: a dead store chain's leases go cheap for six months
+  for (const r of s.companies){ if (r.isPlayer||r.alive||r.auctioned||r.acquiredBy||isBrand(s)) continue;
+    r.auctioned=true; if (!r.locations.length) continue;
+    const byCity={}; for (const l of r.locations) byCity[l.cityId]=(byCity[l.cityId]||0)+1;
+    const city=Object.keys(byCity).sort((a,b)=>byCity[b]-byCity[a])[0];
+    const d=makeChainTarget(s,city,r.name+' leases');
+    d.n=Math.min(byCity[city],6); d.ask=Math.round(d.ask*0.45/10000)*10000; d.reserve=0.75; d.expires=s.t+6; d.auction=true;
+    d.ask=Math.max(d.ask, 50000);
+    s.targets.push(d);
+    const text=`Bankruptcy auction: ${d.n} former ${r.name} ${ind.locs} in ${CITY[city].name} are for sale cheap until ${dateLabel(s,s.t+6)}.`;
+    addNews(s,text,'rival',true,r.id); ctx.headlines.push({text,kind:'rival',w:4});
+  }
+  for (const d of s.targets) if (d.expires!=null && d.expires<=s.t && d.status==='open') d.status='expired';
+  // mergers: giants and sharks swallow struggling rivals
+  for (const buyer of alive.filter(c=>c.personality==='giant'||c.personality==='shark')){
+    if (!buyer.alive || buyer.cash<300000 || !chance(s,0.04)) continue;
+    const prey=alive.filter(c=>c!==buyer && c.alive && (c.ai.mood==='cutting'||c.cash<50000) && c.valuation < buyer.cash*1.5)[0];
+    if (!prey) continue;
+    const price=Math.max(100000, Math.round(prey.valuation*1.1));
+    buyer.cash-=price; buyer.books.acquisitions=(buyer.books.acquisitions||0)+price;
+    let nbv=0;
+    for (const l of prey.locations){ if (l.status==='closed') continue; if (l.hq){ nbv+=l.equipCost-l.accumDep; continue; }
+      l.id=buyer.id+'-'+(buyer.nextLoc++); nbv+=l.equipCost-l.accumDep; buyer.locations.push(l); }
+    for (const id in prey.ucity||{}) buyer.ucity[id]=(buyer.ucity[id]||0)+prey.ucity[id]*0.8;
+    for (const id in prey.dist||{}){ const ds=(buyer.dist[id] ||= {}); for (const ch in prey.dist[id]) ds[ch]=Math.max(ds[ch]||0, prey.dist[id][ch]); }
+    for (const pid in prey.products) if (prey.products[pid]) buyer.products[pid]=true;
+    for (const pid in prey.stock||{}){ const a=(buyer.stock[pid] ||= {u:0,v:0}); a.u+=prey.stock[pid].u; a.v+=prey.stock[pid].v; }
+    for (const id in prey.brand){ const br=buyer.brand[id] ||= {aw:0.02}; br.aw=clamp(br.aw+(1-br.aw)*prey.brand[id].aw*0.5,0,0.95); }
+    setCompanyPrices(s,buyer,buyer.ai.priceMult,buyer.home);
+    buyer.goodwill=(buyer.goodwill||0)+Math.max(0,price-nbv);
+    prey.locations=[]; prey.alive=false; prey.diedT=s.t; prey.acquiredBy=buyer.id;
+    const text=say(s,'rv_merge',['{b} buys {p} for {amt}.','Consolidation: {b} swallows struggling {p} ({amt}).'],{b:buyer.name,p:prey.name,amt:fmtMoney(price)});
+    addNews(s,text,'rival',true,buyer.id); ctx.headlines.push({text,kind:'rival',w:4});
+  }
+  // births: a newcomer fills the gap a dead rival leaves, or chases a hot economy
+  const nAlive=s.companies.filter(c=>!c.isPlayer&&c.alive).length, target={easy:3,normal:4,hard:5,brutal:5}[s.difficulty]||4;
+  const want = s.t>=12 && nAlive<6 && ((nAlive<target && chance(s,0.08)) || (s.economy.phase==='expansion' && s.economy.demandIndex>1.02 && chance(s,0.012)));
+  if (!want) return;
+  const pers=pick(s,['scrappy','scrappy','discounter','copycat','premium']);
+  const id='r'+(s.companies.length);
+  const names=IND(s).rivalNames.slice(), used=new Set(s.companies.map(c=>c.color));
+  const pc=player(s);
+  const r = isBrand(s) ? createBrandRival(s,pers,id,names,used,{startup:true})
+    : createStoreRival(s,pers,id, pc.alive && chance(s,0.6) ? pick(s,[...new Set(pc.locations.map(l=>l.cityId))]) : pick(s,bigCities().slice(0,12)).id, names, used, {startup:rint(s,1,2)});
+  if (isBrand(s)){ r.locations.forEach(l=>{ l.openedT=s.t; l.accumDep=0; });
+    r.cash=Math.round(Math.max(RIVAL_SHAPE[pers].vc||0,500000)*1.2*priceLevel(s)); r.paidIn=r.cash+sum(r.locations.map(l=>l.equipCost-l.accumDep));
+    if (IND(s).model==='goods'){ const pr=IND(s).products.find(x=>r.products[x.id]); if (pr){ const u=unitCostOf(s,r,pr); r.stock[pr.id]={u:2000,v:2000*u}; } }
+    if (IND(s).model==='users' && !Object.keys(r.ucity).length) r.ucity[r.home]=3000; }
+  r.people.culture=cultureParts(s,r).target; r.books=newBooks(r); r.valuation=computeValuation(s,r); r.hist=[];
+  for (const l of r.locations) l.fteStart=l.staff.fte;
+  const text=say(s,'rv_born',['New challenger: {co} ({pers}) enters the market in {city}.','{co} launches in {city}. Investors call it "{pers2}."'],
+    {co:r.name, pers:PERSONALITIES[pers].name.replace(/^The /,'').toLowerCase(), pers2:PERSONALITIES[pers].strategy.toLowerCase(), city:CITY[r.home].name});
+  addNews(s,text,'rival',true,r.id); ctx.headlines.push({text,kind:'rival',w:4});
 }
 function applyRivalMoves(s){
   const ind=IND(s);
@@ -2497,14 +2727,15 @@ function rivalDeal(s,r){
   const h=r.hist, ni3=h.slice(-3).reduce((a,x)=>a+x.ni,0);
   const distressed = r.ai.mood==='cutting' || ni3<0 || r.cash<50000;
   if (!r.alive || !distressed) return null;
+  const rel=r.rel??0; if (rel<=-70) return null;   // they would rather die than sell to you
   const nbv=sum(r.locations.map(l=>l.equipCost-l.accumDep));
   const ask=Math.round(Math.max(r.valuation*1.3, nbv*0.75, 250000)/10000)*10000;
   const st = (s.dealState||{})[r.id] || {};
   return {id:'rv-'+r.id, kind:'rival', rivalId:r.id, name:r.name, n:openLocs(r).length, cityId:r.home, ask,
-    reserve: round2(0.82+(hashSeed(s.seed+r.id+Math.floor(s.t/6))%1000)/1000*0.15), status:'open', tries:st.tries||0, cooldown:st.cooldown??-1, counter:st.counter??null};
+    reserve: round2(0.82+(hashSeed(s.seed+r.id+Math.floor(s.t/6))%1000)/1000*0.15 + (rel<-25?0.12:rel>25?-0.06:0)), status:'open', tries:st.tries||0, cooldown:st.cooldown??-1, counter:st.counter??null};
 }
 function dealList(s){
-  const out = s.targets.filter(x=>x.status==='open');
+  const out = s.targets.filter(x=>x.status==='open' && (x.expires==null || x.expires>s.t));
   for (const r of s.companies) if (!r.isPlayer){ const d=rivalDeal(s,r); if (d) out.push(d); }
   return out;
 }
@@ -2577,7 +2808,8 @@ function completeAcquisition(s,d,price){
   }
   p.goodwill = (p.goodwill||0) + (price-nbv);
   payNow(p,t.integration,'other','Integration costs');
-  if (d.kind==='rival'){ (s.dealState ||= {})[d.rivalId]={done:true}; }
+  if (d.kind==='rival'){ (s.dealState ||= {})[d.rivalId]={done:true};
+    for (const o of s.companies) if (!o.isPlayer && o.alive) o.rel=clamp((o.rel??0)-(o.personality==='shark'?15:8),-100,100); }
   else s.targets.find(x=>x.id===d.id).status='sold';
   const text = d.kind==='supplier' ? `${p.name} buys supplier ${d.name} for ${fmtMoney(price)}.`
     : d.kind==='chain' ? `${p.name} acquires ${d.short}, adding ${d.n} ${ind.locs} in ${CITY[d.cityId].name}, for ${fmtMoney(price)}.`
@@ -2910,7 +3142,8 @@ const EVENTS = [
  // ---- People drama (stage 2) ----
  {id:'poach', cat:'People', choice:true,
   weight:s=>{ const p=player(s); if (!s.companies.some(c=>!c.isPlayer&&c.alive)) return 0;
-    return p.locations.some(l=>l.manager && l.manager.trait!=='loyal' && avgR(l.manager)>55 && l.manager.salary<mgrMarketSalary(s,avgR(l.manager),l.cityId)*1.25) ? 0.5 : 0; },
+    const k = 1 + (s.companies.some(c=>!c.isPlayer&&c.alive&&(c.personality==='scrappy'||c.personality==='giant'))?0.6:0) + (s.companies.some(c=>!c.isPlayer&&c.alive&&(c.rel??0)<-40)?0.6:0);
+    return p.locations.some(l=>l.manager && l.manager.trait!=='loyal' && avgR(l.manager)>55 && l.manager.salary<mgrMarketSalary(s,avgR(l.manager),l.cityId)*1.25) ? 0.5*k : 0; },
   title:'A rival is poaching your manager', bot:1,
   data:s=>{ const p=player(s); const l=p.locations.filter(l=>l.manager&&l.manager.trait!=='loyal'&&avgR(l.manager)>55&&l.manager.salary<mgrMarketSalary(s,avgR(l.manager),l.cityId)*1.25).sort((a,b)=>avgR(b.manager)-avgR(a.manager))[0];
     const mkt=mgrMarketSalary(s,avgR(l.manager),l.cityId);
@@ -2981,9 +3214,28 @@ const EVENTS = [
     resolve:(s,d)=>{ const l=findLoc(s,d.loc); if(l&&l.manager&&l.manager.id===d.mid){ fireManager(s,player(s),l.id); l.morale=clamp(l.morale+10,0,100);} return 'They are gone. The crew is relieved.'; }},
   ]},
 
+
+ {id:'shark_offer', cat:'Opportunity', choice:true, followUp:true, bot:0,
+  weight:()=>0, title:'A buyout offer',
+  text:(s,d)=>{ const r=company(s,d.rid); return `${r?r.name:'A rival'} wants to buy ${player(s).name} outright for ${fmtMoney(d.price)} in cash, about ${Math.round(d.price/Math.max(1,player(s).valuation)*100)}% of what it is worth today. Selling ends your run as a successful exit. Turning a shark down tends to make it angry.`; },
+  options:[
+   {label:'Decline', desc:'Keep building. The Shark will remember.', cost:()=>0,
+    resolve:(s,d)=>{ const r=company(s,d.rid); if (r) r.rel=clamp((r.rel??0)-20,-100,100); return 'You say no. The Shark smiles thinly and says "we will talk again."'; }},
+   {label:'Ask for 20% more', desc:'Haggle. It might walk away.', cost:()=>0,
+    resolve:(s,d)=>{ const r=company(s,d.rid); if (r && r.alive && chance(s,0.4)){ sellCompany(s,Math.round(d.price*1.2),r.name); return `They agree to ${fmtMoney(Math.round(d.price*1.2))}. You sold your company.`; }
+      if (r) r.rel=clamp((r.rel??0)-10,-100,100); return 'They walk away from the table.'; }},
+   {label:'Sell the company', desc:'Take the money. The game ends with a successful exit.', cost:()=>0,
+    resolve:(s,d)=>{ const r=company(s,d.rid); sellCompany(s,d.price,r?r.name:'a buyer'); return `Sold for ${fmtMoney(d.price)}. Congratulations on the exit.`; }},
+  ]},
 ];
 EVENTS.push(...INDUSTRY_EVENTS().map(e=>Object.assign({cd:18},e)));   // small pools: industry events come round less often
 const EVENT = Object.fromEntries(EVENTS.map(e=>[e.id,e]));
+// Selling the company ends the game as an exit; the founder keeps their stake of the price after debt.
+function sellCompany(s,price,buyer){
+  const p=player(s), debt=debtTotal(p), net=Math.max(0,price-debt+Math.max(0,p.cash));
+  s.gameOver={reason:'sold', t:s.t, price, buyer, founderTake:Math.round(net*p.cap.founder)};
+  addNews(s,`${p.name} is sold to ${buyer} for ${fmtMoney(price)}.`,'player',true);
+}
 function harsh(s){ return DIFFICULTY[s.difficulty].harsh; }
 // a raise demand only comes from ambitious people who have waited a year and are not already overpaid
 function starAsk(s,x){ const mkt = x.loc ? mgrMarketSalary(s,avgR(x.p),x.loc.cityId) : execMarketSalary(s,x.role,x.p.skill);
@@ -3245,6 +3497,9 @@ function endMonth(s){
   // 7. rival AI turns
   runRivals(s,m,ctx);
   checkRivalHealth(s,ctx);
+  rivalLifecycle(s,ctx);
+  updateRelations(s);
+  if (p.alive) bookIntel(s,p);
   // 8. random events
   rollEvents(s,ctx);
   // 9. valuation
@@ -3503,6 +3758,8 @@ return {
   unitCostOf, leadTime, orderUnitCost, onOrder, placeOrder, reorderNeed, autoOrders, dropTerms, planDrop, setClearance, dropDemand, goodsInventory,
   fundingOffer, raiseRound, userGrowth, pitchSlots, pitchesUsed, pitchTerms, pitchRetailer, setCopack, doorsIn, shelfPriceFactor, milestonesFor,
   brandTargetGain, eventFits, EVENTS, brandScoreB,
+  // rivals (stage 5)
+  RIVAL_SHAPE, relLabel, rivalGesture, rivalGestureCost, intelCost, setIntel, sharedCities, sellCompany,
   // tests
   BOTS, runBotGame, balanceReport, autoDecide,
   // save
@@ -3723,6 +3980,7 @@ function go(id){ screen=id; $('#main').scrollTop=0; renderNav(); renderScreen();
 /* ------------------------------ ALERTS ------------------------------ */
 function alerts(){
   const out=[], p=P(), ind=IND(), r=lastRec();
+  if (S.gameOver && S.gameOver.reason!=='bankrupt') return [{cls:'good', text:'You sold the company. Look around, then start a new career from the main menu.', act:'menu', btn:'Main menu'}];
   if (S.gameOver) return [{cls:'bad', text:'The company is bankrupt. Look around, then start a new career from the main menu.', act:'menu', btn:'Main menu'}];
   if (S.pendingDecisions.length) out.push({cls:'bad', text:`${S.pendingDecisions.length} decision${S.pendingDecisions.length>1?'s':''} waiting for you.`, act:'decide', btn:'Decide'});
   if (S.crisis) out.push({cls:'bad', go:'fin', text:`Cash crisis: ${S.crisis.monthsLeft} month${S.crisis.monthsLeft===1?'':'s'} to get back above $0 or the company goes bankrupt. Cut costs, raise prices, or raise money.`, act:'crisis', btn:'Options'});
@@ -4620,15 +4878,22 @@ function renderFin(){
 }
 
 /* ------------------------------ COMPETITION ------------------------- */
+let compCity=null;
+function relBar(v){ const pct=(v+100)/2, col=v<=-20?'var(--bad)':v<20?'var(--warn)':'var(--good)';
+  return `<div class="relbar" data-tip="Relationship: ${Math.round(v)} (${BE.relLabel(v)}). Expanding into their cities, undercutting them and buying their peers sours it. Bitter rivals start price wars, poach your people and refuse to sell to you; friendly ones hold back and sell cheaper."><i style="left:${pct}%;background:${col}"></i></div><span class="dim" style="font-size:11px">${BE.relLabel(v)}</span>`; }
 function renderComp(){
-  const m = BE.simulateMarket(S), p=P(), home=p.home, cr=m.cities[home];
+  const m = BE.simulateMarket(S), p=P(), brand=IND().kind==='brand';
+  const myCities=[...new Set(p.locations.map(l=>l.cityId))];
+  if (!compCity || !m.cities[compCity]) compCity=p.home;
+  const home=compCity, cr=m.cities[home];
   const h = hist().slice(-24);
-  const cos = S.companies;
+  const cos = S.companies.filter(c=>c.isPlayer || brand || (c.alive ? c.locations.some(l=>l.cityId===home) : S.t-(c.diedT??0)<24 && c.home===home));
+  const others = S.companies.filter(c=>!c.isPlayer && !cos.includes(c) && c.alive);
   const rows = cos.map(c=>{
     const bc = cr && cr.byCompany[c.id]; const last = c.isPlayer? lastRec() : c.hist[c.hist.length-1];
     const pi = c.alive? BE.companyPriceIndex(S,c,home):null;
     return `<tr><td><div class="row" style="gap:8px">${logoSVG(c,20)}<b>${esc(c.name)}</b>${c.isPlayer?' <span class="pill">you</span>':''}${!c.alive?(c.acquiredBy?' <span class="pill">acquired</span>':' <span class="pill bad">bankrupt</span>'):''}</div></td>
-      <td class="dim">${c.isPlayer?'—':esc(BE.PERSONALITIES[c.personality].name)}</td>
+      <td class="dim">${c.isPlayer?'—':esc(BE.PERSONALITIES[c.personality].name)}${!c.isPlayer&&c.alive?` <span class="pill ${(c.rel??0)<=-20?'bad':(c.rel??0)>=20?'good':''}">${BE.relLabel(c.rel??0)}</span>`:''}</td>
       <td class="n">${BE.openLocs(c).length}${c.locations.some(l=>l.status==='building')?' <span class="dim">+1</span>':''}</td>
       <td class="n" data-tip="${c.isPlayer?'Your actual revenue.':'Estimated from public filings and foot-traffic data, rounded.'}">${last? (c.isPlayer?fmtMoney(last.rev):'~'+fmtMoney(Math.round(last.rev/5000)*5000)) :'—'}</td>
       <td class="n">${bc?fmtPct(bc.share,1):'—'}</td>
@@ -4639,9 +4904,23 @@ function renderComp(){
   }).join('');
   const shareSeries = cos.map(c=>({name:c.name, color:c.color, vals:h.map(x=>(x.shares[c.id]||0)*100), width:c.isPlayer?3:2}));
   shareSeries.push({name:'Independents', color:'#5d6b7d', vals:h.map(x=>x.indepShare*100), dash:true});
-  const rivals = cos.filter(c=>!c.isPlayer);
+  const rivals = cos.filter(c=>!c.isPlayer).concat(others);
+  const intel=!!p.intel, ic=BE.intelCost(S), gc=BE.rivalGestureCost(S);
+  const intelRow=r=>{ if (!r.alive) return '';
+    if (!intel) return `<div class="hint" style="margin-top:4px">Hire the research firm to see their cash, profit, cities and plans.</div>`;
+    const L=r.hist[r.hist.length-1]||{}, cities=[...new Set(r.locations.map(l=>l.cityId))];
+    const plans=r.ai.pending.map(x=>x.type==='price'?`price change to ${Math.round(x.mult*100)}% of market`:x.type==='open'?`new ${IND().loc} in ${BE.CITY[x.cityId].name}`:x.type==='close'?'closing a location':'').filter(Boolean);
+    return `<div class="kv" style="margin-top:6px;font-size:12px"><div class="k">Cash (est.)</div><div class="v">~${fmtMoney(Math.round(r.cash/10000)*10000)}</div>
+      <div class="k">Profit last month</div><div class="v ${signCls(L.ni||0)}">~${fmtMoney(Math.round((L.ni||0)/1000)*1000)}</div>
+      <div class="k">Valuation</div><div class="v">~${fmtMoney(r.valuation)}</div>
+      ${brand?'':`<div class="k">Cities</div><div class="v">${cities.map(c=>esc(BE.CITY[c].name)).join(', ')||'—'}</div>`}
+      <div class="k">Next month</div><div class="v">${plans.length?esc(plans.join('; ')):'nothing announced'}</div></div>`; };
+  const cityPick = !brand && myCities.length>1 ? `<div class="r seg">${myCities.map(c=>`<button class="${c===home?'on':''}" data-compcity="${c}">${esc(BE.CITY[c].name)}</button>`).join('')}</div>` : '';
   return `
-  <div class="pagehead"><div><h2>Competition</h2><p>${esc(BE.CITY[home].name)} coffee market: ${cr?fmtNum(cr.T):'—'} café visits a month this month, including ${cr?fmtPct(cr.indepShare,0):'—'} at local independents.</p></div></div>
+  <div class="pagehead"><div><h2>Competition</h2><p>${esc(BE.CITY[home].name)} market: ${cr?fmtNum(cr.T):'—'} café visits a month this month, including ${cr?fmtPct(cr.indepShare,0):'—'} at local independents.</p></div>${cityPick}</div>
+  <div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <div><b>Market research firm</b> <span class="dim">· ${fmtMoney(ic)}/month</span><div class="hint">Estimates of every rival's cash, profit, valuation, footprint and next month's announced moves.</div></div>
+    <button class="btn ${intel?'':'primary'}" data-intel="${intel?0:1}">${intel?'Cancel the contract':'Hire the firm'}</button></div></div>
   <div class="card"><h3>Market overview</h3>
     <table><thead><tr><th>Company</th><th>Personality</th><th class="n">Locations</th><th class="n">Revenue/mo</th><th class="n">${T('Share','Share of all café visits in the city, independents included. Projected for this month at current prices.')}</th><th class="n">${T('Prices vs. market','Average menu price compared with the typical local café.')}</th><th>Quality</th><th class="n">Awareness</th><th class="n">${T('Rep.','Reputation, 0 to 100.')}</th></tr></thead><tbody>${rows}</tbody></table>
   </div>
@@ -4649,9 +4928,11 @@ function renderComp(){
   <div class="grid g12">
     <div class="card"><h3>Who they are</h3>${rivals.map(r=>{ const P2=BE.PERSONALITIES[r.personality]; return `<div class="rivalcard" style="--c:${r.color};padding:6px 0 10px 12px;margin-bottom:10px">
         <div class="row" style="gap:8px">${logoSVG(r,24)}<b>${esc(r.name)}</b>${!r.alive?(r.acquiredBy?'<span class="pill">acquired by you</span>':'<span class="pill bad">bankrupt</span>'):`<span class="pill ${r.ai.mood==='aggressive'?'bad':r.ai.mood==='cutting'?'warn':''}" data-tip="How this rival is behaving right now. Aggressive: losing share and fighting back. Cutting: bleeding cash and pulling back.">${r.ai.mood}</span>`}</div>
-        <div class="hint" style="margin-top:4px">CEO ${esc(r.founder)} · ${esc(P2.name)}</div>
-        <div style="font-size:12px;margin-top:4px"><b>Plays:</b> ${esc(P2.strategy)}. ${esc(P2.moves)}.<br><b class="bad">Weakness:</b> ${esc(P2.weak)}.</div></div>`; }).join('')}
-      <p class="hint">Struggling rivals can be bought from the <a href="#" data-screen="locs" data-locstab-go="deals">Locations › Acquisitions</a> tab. Deeper intel arrives with the Rivals update.</p></div>
+        <div class="hint" style="margin-top:4px">CEO ${esc(r.founder)} · ${esc(P2.name)} · based in ${esc(BE.CITY[r.home].name)}${r.bornT!=null?' · founded '+esc(BE.dateLabel(S,r.bornT)):''}</div>
+        <div style="font-size:12px;margin-top:4px"><b>Plays:</b> ${esc(P2.strategy)}. ${esc(P2.moves)}.<br><b class="bad">Weakness:</b> ${esc(P2.weak)}.</div>
+        ${r.alive?`<div class="row" style="gap:8px;margin-top:6px;align-items:center">${relBar(r.rel??0)}<button class="btn sm" data-gesture="${r.id}" ${S.t-(r.gestureT??-99)<12||p.cash<gc?'disabled':''} data-tip="Co-sponsor a charity event or lobby together: ${fmtMoney(gc)}, once a year per rival.">Reach out</button></div>`:''}
+        ${intelRow(r)}</div>`; }).join('')}
+      <p class="hint">Struggling rivals can be bought from the <a href="#" data-screen="locs" data-locstab-go="deals">Locations › Acquisitions</a> tab. Bankrupt chains' leases are auctioned there too.</p></div>
     <div class="card"><h3>Market share over time<span class="r">% of all café visits in ${esc(BE.CITY[home].name)}</span></h3>
       ${lineChart({series:shareSeries,labels:chartLabels(h),fmt:v=>v.toFixed(1)+'%',h:240,zero:true})}
       <div class="legend" style="margin-top:6px">${shareSeries.map(s=>`<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>
@@ -4734,8 +5015,9 @@ function chooseOption(i){
 function showGameOver(){
   const p=P(), h=hist(), years=Object.values(S.history.years);
   const peak = Math.max(...h.map(x=>x.valuation||0), p.valuation);
-  openModal(`<div class="hd"><div class="k" style="color:var(--bad)">Bankruptcy</div><h2>${esc(p.name)} has closed its doors</h2></div>
-    <div class="bd"><p class="muted">After ${S.t} months the cash ran out for good. Every empire has a few of these in its past.</p>
+  const sold=S.gameOver&&S.gameOver.reason==='sold';
+  openModal(`<div class="hd"><div class="k" style="color:var(--${sold?'good':'bad'})">${sold?'Exit':'Bankruptcy'}</div><h2>${sold?`${esc(p.name)} is sold to ${esc(S.gameOver.buyer)}`:`${esc(p.name)} has closed its doors`}</h2></div>
+    <div class="bd"><p class="muted">${sold?`Sale price ${fmtMoney(S.gameOver.price)}. Your share after debts: <b>${fmtMoney(S.gameOver.founderTake)}</b>.`:`After ${S.t} months the cash ran out for good. Every empire has a few of these in its past.`}</p>
     <div class="kv"><div class="k">Months in business</div><div class="v">${S.t}</div>
     <div class="k">Total revenue</div><div class="v">${fmtMoney(p.stats.cumRevenue)}</div>
     <div class="k">Cumulative profit</div><div class="v ${signCls(p.stats.cumProfit)}">${fmtMoney(p.stats.cumProfit)}</div>
@@ -4957,7 +5239,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch]');
+  const t = e.target.closest('[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -4975,6 +5257,9 @@ document.addEventListener('click', e=>{
   if (d.save){ if (saveTo(d.save)) showSaves(); else alert('Could not save (storage full or blocked).'); return; }
   if (d.opt!=null){ chooseOption(+d.opt); return; }
   if (d.fin){ finPeriod=d.fin; renderScreen(); return; }
+  if (d.compcity){ compCity=d.compcity; renderScreen(); return; }
+  if (d.intel!=null){ BE.setIntel(S,d.intel==='1'); afterAction(d.intel==='1'?'The research firm starts reporting this month.':'Research contract cancelled.'); return; }
+  if (d.gesture){ const r=BE.rivalGesture(S,d.gesture); afterAction(r.ok?r.msg:r.why); return; }
   if (d.pp){ peopleAction(d,t); return; }
   if (d.locstab){ locsTab=d.locstab; renderScreen(); return; }
   if (d.mapcity){ mapCity=d.mapcity; if (screen!=='locs'){ locsTab='list'; go('locs'); } else renderScreen(); return; }

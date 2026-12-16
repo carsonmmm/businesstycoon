@@ -269,6 +269,17 @@ svg text{fill:var(--muted);font:10px var(--mono)}
   tr.clk{cursor:pointer} tr.clk:hover td{background:rgba(255,255,255,.03)} .clk{cursor:pointer}
   .relbar{position:relative;width:110px;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--bad),var(--warn) 50%,var(--good));opacity:.85}
   .relbar i{position:absolute;top:-3px;width:4px;height:12px;border-radius:2px;margin-left:-2px;box-shadow:0 0 0 2px var(--bg)}
+  /* Help: tour, acronyms, glossary */
+  #tour{position:fixed;inset:0;z-index:95;pointer-events:none}
+  #tour .hole{position:fixed;border-radius:10px;box-shadow:0 0 0 9999px rgba(3,6,10,.62);outline:2px solid var(--accent);transition:all .25s ease;pointer-events:none}
+  #tour .tcard{position:fixed;pointer-events:auto;background:var(--panel);border:1px solid var(--accent);border-radius:12px;padding:16px 18px;box-shadow:0 20px 60px rgba(0,0,0,.6);transition:top .25s,left .25s}
+  #tour .tk{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--accent);font-weight:700}
+  #tour h3{margin:6px 0 8px;font-size:18px}
+  #tour .tx{color:var(--text);line-height:1.55;font-size:14px}
+  abbr.ac{text-decoration:none;border-bottom:1px dotted var(--dim);cursor:help}
+  .gl-row{display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .gl-t{font-weight:700;font-family:var(--mono)} .gl-f{font-weight:600}
+  @media (prefers-reduced-motion:reduce){#tour .hole,#tour .tcard{transition:none}}
 </style>
 </head>
 <body>
@@ -277,6 +288,7 @@ svg text{fill:var(--muted);font:10px var(--mono)}
     <div id="brand"><svg width="22" height="22" viewBox="0 0 22 22"><rect x="1" y="11" width="5" height="10" fill="var(--accent)"/><rect x="8.5" y="6" width="5" height="15" fill="var(--accent)" opacity=".8"/><rect x="16" y="1" width="5" height="20" fill="var(--accent)" opacity=".6"/></svg><div><div>BUSINESS</div><div class="be">Empire</div></div></div>
     <nav id="nav"></nav>
     <div id="sidefoot">
+      <button class="btn sm" data-act="help">Help &amp; tour</button>
       <button class="btn sm" data-act="saves">Save / Load</button>
       <button class="btn sm ghost" data-act="retire">Retire / sell</button>
   <button class="btn sm ghost" data-act="menu">Main menu</button>
@@ -6589,6 +6601,7 @@ function showMenu(){
         <div class="card"><h4>Daily Challenge · ${todayStr()}</h4><p class="muted">${(()=>{ const d=BE.dailySetup(todayStr()); return `${esc(BE.INDUSTRIES[d.industry].name)} in ${esc(BE.CITY[d.city].name)} as a ${esc(BE.BACKGROUNDS[d.bg].name)}. Same for everyone today.`; })()}</p><button class="btn primary" data-setup="daily">Play today's</button></div>
         <div class="card"><h4>Saves</h4><p class="muted">Load a manual save slot or import a save file.</p><button class="btn" data-act="saves-menu">Load game</button></div>
         <div class="card"><h4>Hall of Fame</h4><p class="muted">${metaGet('hof',[]).length} finished careers · ${Object.keys(metaGet('ach',{})).length} of ${BE.ACHIEVEMENTS.length+1} achievements.</p><button class="btn" data-act="hof-menu">View</button></div>
+        <div class="card"><h4>How to play</h4><p class="muted">New here? Read the rules in one page, or look up any term in the glossary. The guided tour starts with your first game.</p><button class="btn" data-act="help">Help</button></div>
       </div>
     </div>`;
     return;
@@ -6655,7 +6668,7 @@ function startNew(){
   const daily = sc && sc.daily ? BE.dailySetup(todayStr()) : null;
   S = BE.newGame(Object.assign({name, color:setup.color, shape:setup.shape, city:setup.city, difficulty:setup.difficulty, seed:setup.seed.trim()||undefined, industry:setup.industry, bg:setup.bg},
     ch?{mode:'challenge', scenario:setup.scenario}:{}, daily||{}));
-  saveTo('auto'); startPlaying();
+  saveTo('auto'); startPlaying(); offerTour();
 }
 function startPlaying(){
   $('#setup').classList.remove('on'); $('#app').style.visibility='visible';
@@ -6766,6 +6779,11 @@ document.addEventListener('click', e=>{
     case 'saves': showSaves(false); break;
     case 'saves-menu': showSaves(true); break;
     case 'export': exportSave(); break;
+    case 'help': showHelp(); break;
+    case 'guide': showGuide(); break;
+    case 'glossary': showGlossary(); break;
+    case 'tour': startTour(); break;
+    case 'tour-no': metaSet('toured',true); closeModal(); break;
     case 'copysave': copySave(); break;
     case 'pastesave': pasteSave(); break;
     case 'pastego': pasteGo(); break;
@@ -6860,6 +6878,198 @@ document.addEventListener('click', e=>{ if (e.target.closest('[data-tier],[data-
 document.addEventListener('change', softSave);
 window.addEventListener('beforeunload', ()=>{ if (S && !$('#setup').classList.contains('on')) saveTo('auto'); });
 window.addEventListener('resize', ()=>{ if (S && !$('#setup').classList.contains('on')) renderScreen(); });
+/* ------------------------------ HELP: GLOSSARY, ACRONYMS, TOUR ------ */
+// [term, what it stands for, plain-English meaning, wrap it on screen?]
+const GLOSSARY = [
+  ['R&D','Research and development','Projects that cost money and months, and can fail. They unlock new products and sites, cut costs or raise quality.',1],
+  ['HQ','Headquarters','Your home base. The HQ screen is your dashboard; for brands and apps, HQ is also your office or warehouse.',1],
+  ['FTE','Full-time equivalent','A way to count staff: two half-time workers equal 1 FTE.',1],
+  ['CEO','Chief executive officer','The person who runs the whole company. That is you.',1],
+  ['COO','Chief operating officer','Executive in charge of day-to-day operations. Makes every location run a little better.',1],
+  ['CFO','Chief financial officer','Executive in charge of money. Better loan terms and cash management, and required before an IPO.',1],
+  ['CMO','Chief marketing officer','Executive in charge of marketing. Every marketing dollar works harder.',1],
+  ['CTO','Chief technology officer','Executive in charge of technology. Better R&D odds and a second research team.',1],
+  ['HR','Human resources','Hiring, pay and staff wellbeing. A Head of HR lifts culture and lowers turnover.',1],
+  ['IPO','Initial public offering','Selling shares on the stock exchange for the first time. Raises a lot of money; afterwards the public and a board watch every quarter.',1],
+  ['EBITDA','Earnings before interest, taxes, depreciation and amortization','Profit from running the business, before financing costs, taxes and the slow write-down of equipment. Investors use it to value companies.',1],
+  ['EPS','Earnings per share','Net profit divided by the number of shares. Analysts set an EPS estimate each quarter; beating it lifts the share price.',1],
+  ['P/E','Price-to-earnings ratio','Share price divided by yearly earnings per share. A high P/E means investors expect fast growth.',1],
+  ['TTM','Trailing twelve months','The total over the last 12 months, so seasons even out.',1],
+  ['P&L','Profit and loss statement','Another name for the income statement: revenue minus every cost gives profit.',1],
+  ['VC','Venture capital','Investors who buy part of a young, fast-growing company. Common for apps.',1],
+  ['ARPU','Average revenue per user','Monthly revenue divided by monthly users (apps).',1],
+  ['ESJ','Empire Street Journal','The in-game business newspaper. A new issue comes out every month.',1],
+  ['KPI','Key performance indicator','One of the vital-sign numbers at the top of HQ.',1],
+  ['MVP','Minimum viable product','The simplest version of an app that people will use.',1],
+  ['CRM','Customer relationship management','Software that tracks customers and keeps them coming back.',1],
+  ['API','Application programming interface','A way for other software to connect to yours.',1],
+  ['POS','Point of sale','The checkout system at the counter.',1],
+  ['HVAC','Heating, ventilation and air conditioning','',1],
+  ['HIIT','High-intensity interval training','A popular style of short, hard workout class.',1],
+  ['AI','Artificial intelligence','',1],
+  ['VR','Virtual reality','',1],
+  ['TV','Television','A marketing channel: expensive, but it reaches a lot of people.',1],
+  ['Est.','Estimated','A forecast, not a final number.',1],
+  ['YoY','Year over year','Compared with the same month a year earlier.',1],
+  ['AAA','Credit rating: best','Credit ratings run AAA, AA, A, BBB, BB, B, CCC, D. Higher ratings mean cheaper loans and a bigger credit line. BBB and above is "investment grade".',1],
+  ['AA','Credit rating: excellent','Second-best credit rating. Cheap loans.',1],
+  ['BBB','Credit rating: good','The lowest "investment grade" rating. Normal loan terms.',1],
+  ['BB','Credit rating: risky','Below investment grade. Loans cost more and banks lend less.',1],
+  ['CCC','Credit rating: very risky','Close to default. Little or no new credit.',1],
+  ['K, M, B','Thousand, million, billion','$45K is $45,000; $2.3M is $2,300,000; $1.1B is $1,100,000,000.',0],
+  ['mo','Month','"6 mo" means six months; "/mo" means per month.',0],
+  ['pts','Points','A change in a percentage or score: going from 20% to 23% is +3 pts.',0],
+];
+const ACR = {}; for (const [t,f,m,w] of GLOSSARY) if (w) ACR[t]={f,m};
+const ACR_RE = new RegExp('(?<![A-Za-z0-9&/])('+Object.keys(ACR).sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^${}()|[\]\\/&]/g,'\\$&')).join('|')+')(?![A-Za-z0-9&/])','g');
+const ACR_SKIP = /^(SCRIPT|STYLE|TEXTAREA|INPUT|SELECT|OPTION|ABBR|svg|text|tspan|CANVAS)$/;
+// Wrap every known acronym in a dotted-underlined <abbr> that explains it on hover or tap.
+function markAcronyms(root){
+  if (!root || root.nodeType!==1 || root.closest('[data-noac],#tip,#tickertrack')) return;
+  const w=document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode(n){
+    for (let el=n.parentNode; el && el!==root.parentNode; el=el.parentNode){ if (el.nodeType===1 && (ACR_SKIP.test(el.tagName) || el.hasAttribute('data-noac') || el.id==='tickertrack')) return NodeFilter.FILTER_REJECT; }
+    ACR_RE.lastIndex=0; return ACR_RE.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT; }});
+  const nodes=[]; while (w.nextNode()) nodes.push(w.currentNode);
+  for (const n of nodes){
+    const txt=n.nodeValue, frag=document.createDocumentFragment(); let last=0; ACR_RE.lastIndex=0; let m;
+    while ((m=ACR_RE.exec(txt))){
+      if (m.index>last) frag.appendChild(document.createTextNode(txt.slice(last,m.index)));
+      const a=ACR[m[1]], ab=document.createElement('abbr'); ab.className='ac'; ab.textContent=m[1];
+      ab.setAttribute('data-tip', `<b>${esc(m[1])}</b>: ${esc(a.f)}${a.m?'\n'+esc(a.m):''}`); frag.appendChild(ab); last=m.index+m[0].length; }
+    if (last<txt.length) frag.appendChild(document.createTextNode(txt.slice(last)));
+    n.parentNode.replaceChild(frag,n);
+  }
+}
+{ let pending=new Set(), queued=false;
+  const flush=()=>{ queued=false; const roots=[...pending]; pending.clear(); for (const r of roots) if (r.isConnected) markAcronyms(r); };
+  const mo=new MutationObserver(list=>{ for (const m of list){ const t=m.type==='characterData'? m.target.parentNode : m.target; if (t && t.nodeType===1 && !(t.classList&&t.classList.contains('ac'))) pending.add(t); }
+    if (!queued && pending.size){ queued=true; requestAnimationFrame(flush); } });
+  for (const id of ['app','modalbox','setup']) mo.observe(document.getElementById(id), {childList:true, subtree:true});
+}
+// Tap or click an acronym to pin its explanation (phones have no hover).
+document.addEventListener('click', e=>{
+  const ab=e.target.closest('abbr.ac'); if (!ab || ab.closest('button,[data-act],[data-screen],a,label,.opt')) return;
+  const r=ab.getBoundingClientRect(); tip.innerHTML=ab.getAttribute('data-tip'); tip.style.display='block';
+  const w=tip.offsetWidth; tip.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left))+'px'; tip.style.top=(r.bottom+8)+'px';
+  e.stopPropagation();
+}, true);
+
+function glossaryHTML(filter=''){
+  const f=filter.trim().toLowerCase();
+  const rows=GLOSSARY.filter(g=>!f || (g[0]+' '+g[1]+' '+g[2]).toLowerCase().includes(f));
+  return rows.length ? rows.map(([t,full,m])=>`<div class="gl-row"><div class="gl-t">${esc(t)}</div><div><div class="gl-f">${esc(full)}</div>${m?`<div class="muted">${esc(m)}</div>`:''}</div></div>`).join('')
+    : '<p class="muted">No match. Try another word.</p>';
+}
+function showGlossary(){
+  openModal(`<div class="hd"><div class="k">Help</div><h2>Glossary</h2></div>
+    <div class="bd" data-noac><p class="muted" style="margin-top:0">On any screen, words with a dotted underline explain themselves when you hover or tap them.</p>
+    <input id="glsearch" type="search" placeholder="Search, e.g. EBITDA or credit" style="width:100%;margin-bottom:12px;font:16px var(--ui);background:var(--bg2);color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:9px 12px">
+    <div id="gllist">${glossaryHTML()}</div></div>
+    <div class="ft"><button class="btn" data-act="help">Back</button><button class="btn primary" data-act="close">Close</button></div>`, {closable:true});
+  const inp=$('#glsearch'); inp.addEventListener('input',()=>{ $('#gllist').innerHTML=glossaryHTML(inp.value); }); setTimeout(()=>inp.focus(),30);
+}
+const GUIDE = [
+  ['The goal','Found a company and grow it from a single location into a national empire. A Career has no end: retire or sell whenever you like. A Challenge lasts five years and is scored out of 1,000.'],
+  ['One turn is one month','Set your prices, quality, staff, marketing and plans, then press <b>End Month</b> (or Space). The Month in Review shows revenue, profit, cash and exactly what changed in your profit.'],
+  ['Cash is life','Profit and cash are different: building a new location, buying stock or paying off a loan uses cash without being a cost on the income statement. If cash ends a month below $0 you have three months to fix it, or the company goes bankrupt. Keep a few months of runway.'],
+  ['Getting profitable','New businesses start slowly because few people know you. Awareness builds with marketing and word of mouth. Watch whether you are turning customers away (add staff or raise prices) or sitting empty (cut prices, market more). Most companies make their first profit within months 3 to 9.'],
+  ['Growing','Open new locations (Locations screen), launch products (R&D), franchise once you have 10 healthy locations, or buy other companies. Every new place needs a manager and takes months to ramp up, so grow when you have cash to spare.'],
+  ['People','Managers are rated on operations, people, sales and cost control. Pay, benefits and training drive morale; unhappy staff quit. Executives (COO, CFO, CMO, CTO, HR) each make one part of the company better.'],
+  ['Rivals and events','Three to five rivals with their own personalities fight you city by city. Events hit every month; some ask you to decide. Costs are shown, but outcomes are not always certain.'],
+  ['Money from investors','Banks lend against your credit rating. Investors buy part of the company in funding rounds. Big enough, profitable companies can go public with an IPO, and from then on the market and a board judge you every quarter.'],
+  ['Keyboard','<b>Space</b> or <b>Enter</b>: end the month. <b>1–9, 0, -</b>: switch screens. <b>Esc</b>: close a window. In the tour, the arrow keys move between steps.'],
+];
+function showGuide(){
+  openModal(`<div class="hd"><div class="k">Help</div><h2>How to play</h2></div>
+    <div class="bd">${GUIDE.map(([h,t])=>`<h4 style="margin:14px 0 4px">${h}</h4><p style="margin:0;color:var(--text)">${t}</p>`).join('')}</div>
+    <div class="ft"><button class="btn" data-act="help">Back</button><button class="btn" data-act="glossary">Glossary</button><button class="btn primary" data-act="close">Got it</button></div>`, {closable:true});
+}
+function showHelp(){
+  const inGame = S && !$('#setup').classList.contains('on') && !S.gameOver;
+  openModal(`<div class="hd"><div class="k">Help</div><h2>How can we help?</h2></div>
+    <div class="bd"><div class="opts">
+      <button class="opt ${inGame?'':'dis'}" ${inGame?'data-act="tour"':'disabled'}><div class="t">Take the tour</div><div class="s">${inGame?'A two-minute walk through every screen of your company.':'Start or load a game first, then take the tour from the Help button.'}</div></button>
+      <button class="opt" data-act="guide"><div class="t">How to play</div><div class="s">The rules in one page: turns, cash, growth, people, rivals and investors.</div></button>
+      <button class="opt" data-act="glossary"><div class="t">Glossary</div><div class="s">What CFO, EBITDA, IPO, P/E, AAA and every other term means.</div></button>
+    </div></div>
+    <div class="ft"><button class="btn primary" data-act="close">Close</button></div>`, {closable:true});
+}
+
+// ---- Guided tour: a spotlight walks through the real screens ----
+const IND_OPS_TIP = {
+  coffee:'Watch "customers turned away": when you are full, add baristas or raise prices.',
+  food:'Watch whether you are turning customers away at lunch: add cooks, raise prices, or later upgrade the truck to a restaurant.',
+  gym:'Members pay every month. Signups grow you; churn (members cancelling) shrinks you. January is busy, summer is slow.',
+  sneakers:'Factory orders arrive two months later. Run out of stock and you lose sales; order too much and cash sits in the warehouse.',
+  apps:'Users are everything: installs and invites add them, churn removes them. Revenue comes from ads and subscriptions; servers cost money per user.',
+  drinks:'Your co-packer contract caps how many bottles you can make. Pitch store buyers for shelf space city by city; slow sellers get pulled.',
+};
+function tourSteps(){
+  const p=P(), I=IND(), city=BE.CITY[p.home].name, loc=I.loc, brand=I.kind==='brand';
+  return [
+    {title:'Welcome to Business Empire', text:`You run <b>${esc(p.name)}</b>, a brand-new ${esc(I.name.toLowerCase())} business in ${esc(city)}. Each turn is one month: you make decisions, end the month, and see what happened. Grow from one ${esc(loc)} into a national empire, and never run out of cash. This tour takes about two minutes.`},
+    {sel:'#topbar', screen:'hq', title:'Your scoreboard', text:'<b>Cash</b> is what is in the bank: if it ends a month below $0, you have three months to fix it before bankruptcy. <b>Valuation</b> is what the company is worth, and <b>Net worth</b> is your share of it. Hover over any number in the game to see what it means.'},
+    {sel:'.endbtn', screen:'hq', title:'End the month', text:'When your plans are set, press <b>End Month</b> (or Space). <b>Sim 3 months</b> repeats your settings and stops early if anything needs you. When an event needs a decision, this button turns into <b>Decide</b>.'},
+    {sel:'#nav', screen:'hq', title:'Eleven screens', text:'Everything you control lives here. Keys <b>1–9, 0 and -</b> jump between screens. A red <b>!</b> means something on that screen needs your attention.'},
+    {sel:'.kpis', screen:'hq', title:'Your vital signs', text:'Margins, cash runway (how many months your cash lasts), growth, satisfaction and market share. Below are charts, where your money went, and a to-do list that flags problems.'},
+    {sel:'#nav [data-screen="ops"]', screen:'ops', title:'Operations: the controls', text:`Set your prices, quality level and staff here. A live estimate shows next month before you commit. ${IND_OPS_TIP[I.id]||''}`},
+    {sel:'#nav [data-screen="locs"]', screen:'locs', title:'Locations: where you grow', text: brand? 'The map shows where you sell and where rivals are strong. Grow city by city, add flagship stores or buy other companies.' : `Click a city on the map to open a new ${esc(loc)}. Building is paid up front and a new ${esc(loc)} takes about six months to ramp up, so expand when you have cash to spare. Each one needs a manager.`},
+    {sel:'#nav [data-screen="mkt"]', screen:'mkt', title:'Marketing', text:'Split a monthly budget across channels to build awareness, city by city. Awareness fades if you stop spending. Too little and nobody knows you; too much and you burn cash.'},
+    {sel:'#nav [data-screen="people"]', screen:'people', title:'People', text:'Hire managers (rated on operations, people, sales and cost control), set pay, benefits and training, and add executives. A CFO, for example, gets you better loans and is required for an IPO.'},
+    {sel:'#nav [data-screen="fin"]', screen:'fin', title:'Finance', text:'Your income statement, cash flow and balance sheet, plus loans and a credit line. Your credit rating (AAA down to D) sets how much banks lend and what it costs.'},
+    {sel:'#nav [data-screen="comp"]', screen:'comp', title:'Competition', text:'Your rivals, each with a personality: discounters cut prices, premium brands chase quality, sharks try to buy you. They announce price moves a month early, so you can react.'},
+    {sel:'#nav [data-screen="rnd"]', screen:'rnd', title:'R&D', text:'Research projects take money and months and can fail. They unlock new products and sites, cut costs or raise quality.'},
+    {sel:'#nav [data-screen="markets"]', screen:'markets', title:'Markets', text:'Raise money from investors (they get part of your company), later go public with an IPO, and trade stocks on the exchange.'},
+    {sel:'#nav [data-screen="news"]', screen:'news', title:'News and history', text:'The Empire Street Journal reports on you and your rivals every month, with yearly rankings and awards. History keeps your records, achievements and the Hall of Fame.'},
+    {title:'After every month', screen:'hq', text:'The <b>Month in Review</b> shows revenue, profit, cash and a breakdown of what changed in your profit. Events will happen: some just hit, others ask you to choose. The cost of each choice is shown, but outcomes are not always certain.'},
+    {sel:'#sidefoot', screen:'hq', title:'Help is always here', text:'Words with a dotted underline, like CFO or EBITDA, explain themselves when you hover over or tap them. The <b>Help</b> button reopens this tour, the rules and the glossary. The game saves itself every month.'},
+    {title:'Your first months', screen:'hq', text:`<ol style="margin:0;padding-left:18px;line-height:1.6"><li>Keep at least 3 months of cash runway.</li><li>Get your first ${esc(loc)} profitable before expanding${brand?'':': most turn a profit by month 3 to 9'}.</li><li>Market steadily: awareness takes months to build.</li><li>Grow when you have a cash cushion, and check the Month in Review to see why profit moved.</li></ol>`, last:true},
+  ];
+}
+let tourI=-1, tourList=[];
+function startTour(){ closeModal(); tourList=tourSteps(); tourI=0; metaSet('toured',true); drawTour(); }
+function endTour(){ tourI=-1; const el=$('#tour'); if (el) el.remove(); go('hq'); }
+function tourMove(d){ const n=tourI+d; if (n<0) return; if (n>=tourList.length){ endTour(); return; } tourI=n; drawTour(); }
+function drawTour(){
+  if (tourI<0) return;
+  const st=tourList[tourI]; let el=$('#tour');
+  if (!el){ el=document.createElement('div'); el.id='tour'; el.innerHTML='<div class="hole"></div><div class="tcard"></div>'; document.body.appendChild(el); }
+  if (st.screen && st.screen!==screen) go(st.screen);
+  const card=el.querySelector('.tcard'), hole=el.querySelector('.hole');
+  card.innerHTML=`<div class="tk">Tour · ${tourI+1} of ${tourList.length}</div><h3>${st.title}</h3><div class="tx">${st.text}</div>
+    <div class="row" style="margin-top:14px;gap:8px">${st.last?'':'<button class="btn sm ghost" data-tour="skip">Skip tour</button>'}<span style="flex:1"></span>
+    ${tourI>0?'<button class="btn sm" data-tour="back">Back</button>':''}<button class="btn sm primary" data-tour="next">${st.last?'Start playing':'Next ▸'}</button></div>`;
+  markAcronyms(card);
+  requestAnimationFrame(()=>placeTour(st,hole,card));
+}
+function placeTour(st,hole,card){
+  const t=st.sel && $(st.sel), pad=6, cw=Math.min(380,innerWidth-24); card.style.width=cw+'px';
+  if (!t){ hole.style.cssText=`left:${innerWidth/2}px;top:${innerHeight/2}px;width:0;height:0;outline:none`;
+    card.style.left=(innerWidth-cw)/2+'px'; card.style.top=Math.max(12,(innerHeight-card.offsetHeight)/2)+'px'; return; }
+  const r=t.getBoundingClientRect(), x=r.left-pad, y=r.top-pad, w=r.width+pad*2, h=Math.min(r.height+pad*2, innerHeight-y-8);
+  hole.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+  const ch=card.offsetHeight, gap=14; let L, Tp;
+  if (x+w+gap+cw<=innerWidth-12){ L=x+w+gap; Tp=y; }              // right of target
+  else if (y+h+gap+ch<=innerHeight-12){ L=x; Tp=y+h+gap; }          // below
+  else if (x-gap-cw>=12){ L=x-gap-cw; Tp=y; }                       // left
+  else { L=x; Tp=y-gap-ch; }                                        // above
+  card.style.left=Math.max(12,Math.min(innerWidth-cw-12,L))+'px'; card.style.top=Math.max(12,Math.min(innerHeight-ch-12,Tp))+'px';
+}
+addEventListener('resize',()=>{ if (tourI>=0) drawTour(); });
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-tour]'); if (!b) return; const a=b.dataset.tour;
+  if (a==='next') tourMove(1); else if (a==='back') tourMove(-1); else endTour(); });
+document.addEventListener('keydown', e=>{ if (tourI<0) return;
+  if (e.key==='ArrowRight'||e.key==='Enter'||e.key===' '){ e.preventDefault(); tourMove(1); }
+  else if (e.key==='ArrowLeft'){ e.preventDefault(); tourMove(-1); }
+  else if (e.key==='Escape') endTour();
+  e.stopImmediatePropagation(); }, true);
+function offerTour(){
+  if (metaGet('toured',false) || modalOpen() || S.gameOver) return;
+  openModal(`<div class="hd"><div class="k">Welcome</div><h2>New to Business Empire?</h2></div>
+    <div class="bd"><p style="margin-top:0">A quick tour shows you every screen and how a month works. It takes about two minutes, and you can reopen it any time from the <b>Help</b> button.</p></div>
+    <div class="ft"><button class="btn" data-act="tour-no">No thanks</button><button class="btn primary" data-act="tour">Take the tour</button></div>`);
+}
+
 window.BE_UI = {get state(){return S;}, endMonth:doEndMonth, go, startWith(o){ S=BE.newGame(o); startPlaying(); }};
 setAccent(BE.COLORS[0]);
 showMenu();

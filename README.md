@@ -8,6 +8,8 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 - **Space / Enter**: end the month
 - **1–9, 0, -**: switch screens (1 HQ, 2 Operations, 3 Locations, 4 Marketing, 5 People, 6 Finance, 7 Competition, 8 R&D, 9 Markets, 0 News, - History)
 - **Esc**: close a dialog
+- **Help & tour** (sidebar, or the How to play card on the menu): a guided tour of every screen, a one-page guide to the rules, and a searchable glossary. New players are offered the tour when they start their first game.
+- **Acronyms** such as CFO, EBITDA, IPO, P/E or AAA have a dotted underline on every screen. Hover over one (or tap it on a touch screen) to see what it means.
 - **Sim 3 months**: repeats your current settings. It stops early for a decision, a milestone or a cash warning.
 - Add `?debug=1` to the URL to open the debug panel. It shows the balance-sheet and cash checks and the time each month took to simulate. It can also run the headless balance test.
 

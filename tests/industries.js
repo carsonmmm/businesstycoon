@@ -97,7 +97,7 @@ for (const ind of BE.INDUSTRY_IDS){
   for (const c of v3.companies){ for (const k of ['bg','stock','orders','autoOrder','drops','clearance','fcast','hype','cover','ucity','appQ','dist','copack','pitchLog','pitchCd','lowVel','lastVel']) delete c[k];
     for (const k of ['invStart','holding','tradeSpend']) delete c.books[k]; }
   const m=BE.deserialize(JSON.stringify(v3));
-  ok(m.version===4 && Array.isArray(BE.player(m).orders), 'v3 save migrates to v4');
+  ok(m.version===5 && Array.isArray(BE.player(m).orders), 'v3 save migrates to current version');
   for (let i=0;i<12;i++){ BE.autoDecide(m,'first'); BE.endMonth(m); }
   ok(m.debugLog.length===0, 'migrated v3 save runs clean: '+JSON.stringify(m.debugLog.slice(0,2))); }
 

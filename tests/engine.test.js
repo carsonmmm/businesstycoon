@@ -112,6 +112,25 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   for (let i=0;i<12 && !m.gameOver;i++){ BE.autoDecide(m,'balanced'); BE.endMonth(m); }
   ok(m.debugLog.length===0, 'migrated v2 save runs 12 months clean: '+JSON.stringify(m.debugLog.slice(0,2))); }
 
+// 7b. Regional directors: need 3 locations in a region, coach managers, book salary, survive a save round trip
+{ const s=BE.newGame({seed:'dirtest',industry:'coffee'}), p=BE.player(s);
+  for (let i=0;i<6;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  p.cash+=3e6; p.paidIn+=3e6; p.books.cashStart+=3e6;
+  const home=BE.CITY[p.home].region;
+  ok(!BE.directorSearch(s,home).ok || BE.regionInfo(s,p).find(r=>r.region===home).eligible, 'director search refused below 3 locations');
+  for (const id of BE.regionInfo(s,p).find(r=>r.region===home).cities){ if (BE.regionInfo(s,p).find(r=>r.region===home).eligible) break; const o=BE.siteOptions(s,p,id).filter(x=>!x.why); if (o[0]) BE.openLocation(s,id,o[0].key); }
+  ok(BE.regionInfo(s,p).find(r=>r.region===home).eligible, 'home region eligible after opening 3 locations');
+  ok(BE.directorSearch(s,home).ok && p.dirCands.length===3, 'director search gives 3 candidates');
+  const loc=p.locations.find(l=>!l.hq && BE.CITY[l.cityId].region===home), r0=BE.effRatings(s,p,loc).ops;
+  ok(BE.hireDirector(s,p.dirCands[0].id) && BE.dirOf(p,home), 'director hired');
+  ok(BE.effRatings(s,p,loc).ops>r0, 'director lifts location ratings');
+  BE.autoDecide(s,'balanced'); BE.endMonth(s);
+  const d=BE.dirOf(p,home); ok(s.history.months.slice(-1)[0].salaries>=d.salary, 'director salary booked');
+  ok(BE.allPeople(p).some(x=>x.region===home), 'director listed among people');
+  const s2=BE.deserialize(BE.serialize(s)); for (let i=0;i<12 && !s2.gameOver;i++){ BE.autoDecide(s2,'balanced'); BE.endMonth(s2); }
+  ok(s2.debugLog.length===0, 'director game runs clean: '+JSON.stringify(s2.debugLog.slice(0,2)));
+  const ap=BE.newGame({seed:'dirapps',industry:'apps'}); ok(!BE.regionsOn(ap), 'apps have no regional directors'); }
+
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

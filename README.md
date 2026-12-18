@@ -176,7 +176,7 @@ Ten industries now. The four new ones:
 - **Clearer alerts.** The "Turning customers away" alert used to put a red ! on Operations almost every month in food, grocery and hotels, with no explanation on that screen. Now a short-staffed location is a warning (urgent only when a lot of demand is lost, and informational when your COO runs staffing). A location that is simply full is a note pointing to Locations. Each screen lists its own alerts at the top, and hovering over a ! on the menu shows why it is there.
 
 ### Update 1 of the expansion plan: executive reviews and seasons
-This is the first of several planned steps. Still to come: regional managers, real suppliers, international expansion, customer segments, multiple divisions and a legacy mode.
+This is the first of several planned steps. Still to come: real suppliers, international expansion, customer segments, multiple divisions and a legacy mode.
 
 **Annual executive reviews.** Every December, each executive who has been on the job for six months gets a review of one to five stars, with the reasons spelled out.
 - **What counts:** results in their area:
@@ -201,6 +201,24 @@ This is the first of several planned steps. Still to come: regional managers, re
 - **Delegated jobs plan for the season:** the COO now staffs for the coming month instead of the month that just ended (a bug fix), and the CMO adds a pre-season marketing push before busy months and spends less before quiet ones.
 
 **Fix.** Paying off a loan could leave a few cents that vanished without being paid, which slowly unbalanced the balance sheet. A delegated CFO's repeated prepayments made this show up. Fixed.
+
+### Update 2 of the expansion plan: regional directors and the organization chart
+**Regional directors.** The US is split into four regions: Northeast, West, Midwest and South.
+- **When:** once you run three locations in a region, a search firm can find you three director candidates for it.
+- **What a director does for a chain:**
+  - Coaches every manager in the region: higher ratings and better morale.
+  - Steps in where a location has no manager, so shift leads perform better.
+  - Slows equipment wear in the region.
+- **Jobs you can hand over:** a director can hire managers and handle manager raises for their region. They take that region off your Head of HR's plate, and HR keeps the rest.
+- **Brands:** sneakers, clothing and drinks get regional sales directors instead. Once you sell in three cities of a region, one makes marketing there up to 25% more effective. Apps sell everywhere at once, so they have no regions.
+- **Like executives:** directors are paid like executives, want raises, grow a little each year and may quit if unhappy.
+- **New events:** a rival tries to poach your director, and your director pitches a regional push.
+- **Advisor:** the HQ advisor suggests hiring a director, and handing over the region's jobs, when it makes sense.
+
+**Organization chart.** The People screen now opens with a chart of who reports to whom:
+- You.
+- The executive team, with vacant seats shown.
+- The regional directors, with each region's locations and managers.
 
 ## Tests
 ```bash

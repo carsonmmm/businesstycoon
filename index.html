@@ -286,6 +286,19 @@ svg text{fill:var(--muted);font:10px var(--mono)}
 .dlg.off{opacity:.45;cursor:not-allowed}
 .dlgrow{display:flex;gap:6px 14px;align-items:baseline;flex-wrap:wrap;padding:3px 0}
 .dlgrow .dlg{min-width:170px}
+.org{display:flex;flex-direction:column;align-items:center;gap:0;padding:4px 0}
+.org-row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.org-line{width:2px;height:14px;background:var(--line2)}
+.org-lab{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+.org-box{min-width:132px;max-width:170px;padding:7px 10px;border:1px solid var(--line2);border-radius:var(--r);background:var(--panel2);text-align:center}
+.org-box.ceo{border-color:var(--accent);background:var(--panel3)}
+.org-box.dir{border-color:var(--info)}
+.org-box.vacant{border-style:dashed;background:transparent;color:var(--dim)}
+.org-box.warnbox{border-color:var(--warn)}
+.org-t{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.org-n{font-weight:600}
+.org-s{font-size:12px;color:var(--muted)}
+.org-foot{margin-top:10px;font-size:12px;color:var(--muted);text-align:center}
 .dlgst{font-size:12px;line-height:1.4;flex:1;min-width:200px} .dlgst.good{color:var(--text)} .dlgst.good b{color:var(--good)}
 .sbars{display:flex;gap:6px;align-items:flex-end;height:112px}
 .sbar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;font-size:11px}
@@ -1230,6 +1243,7 @@ function effRatings(s,c,loc){
     if (t==='pincher') r.cost+=15; if (t==='hype') r.sales+=15; if (t==='hothead') r.ops+=10; if (t==='perfectionist') r.cost-=5;
     const mf=0.85+0.15*m.morale/100; for (const k in r) r[k]*=mf; }
   const coo=c.execs&&c.execs.coo; if (coo) r.ops += coo.skill/4;
+  const db=dirBoost(dirForLoc(c,loc)); if (db.mgr||db.lead){ const add = m ? db.mgr : (loc.fr ? 0 : db.lead); for (const k in r) r[k]+=add; }
   for (const k in r) r[k]=clamp(r[k],0,100);
   return r;
 }
@@ -1261,7 +1275,8 @@ function quitRate(c,loc){
 function benefitCost(s,c,loc){ return loc.staff.fte*(BENEFITS[c.people.benefits].cost + c.people.training)*priceLevel(s); }
 function allPeople(c){
   const out=[]; for (const l of c.locations) if (l.manager) out.push({p:l.manager, loc:l});
-  for (const r of EXEC_IDS) if (c.execs[r]) out.push({p:c.execs[r], role:r}); return out;
+  for (const r of EXEC_IDS) if (c.execs[r]) out.push({p:c.execs[r], role:r});
+  if (c.regions) for (const reg in c.regions) if (c.regions[reg]) out.push({p:c.regions[reg], region:reg}); return out;
 }
 function findPerson(c,id){ return allPeople(c).find(x=>x.p.id===id) || null; }
 
@@ -1271,7 +1286,7 @@ function updateStaffPeople(s,c,ctx){
   for (const loc of c.locations){
     const m=loc.manager; if (!m) continue;
     const mkt=mgrMarketSalary(s,avgR(m),loc.cityId);
-    let target = 62 + (m.salary/mkt-1)*150 + (c.people.culture-50)/4;
+    let target = 62 + (m.salary/mkt-1)*150 + (c.people.culture-50)/4 + dirBoost(dirForLoc(c,loc)).morale;
     if (m.ambition>65 && s.t-(m.lastRaiseT ?? m.hiredT ?? 0) > 15) target -= 12;
     if (m.trait==='loyal') target=Math.max(target,50);
     m.morale = clamp(m.morale + (target-m.morale)*(m.trait==='steady'?0.12:0.25), 0, 100);
@@ -1294,6 +1309,19 @@ function updateStaffPeople(s,c,ctx){
     if (x.morale<28 && chance(s,0.12)){
       fireExec(s,c,role,true);
       if (c.isPlayer){ const text=`${x.name} resigns as ${EXEC_ROLES[role].name} of ${c.name}.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:4}); }
+    }
+  }
+  if (c.dirCands) c.dirCands=c.dirCands.filter(x=>x.expires>s.t);
+  if (c.regions) for (const reg in c.regions){
+    const d=c.regions[reg]; if (!d) continue;
+    const mkt=dirMarketSalary(s,d.skill);
+    const target = 64 + (d.salary/mkt-1)*150 + (c.people.culture-50)/5 - (d.ambition>70 && s.t-(d.lastRaiseT??d.hiredT??0)>15 ? 10:0) + (d.trait==='loyal'?6:0);
+    d.morale = clamp(d.morale+(target-d.morale)*0.2,0,100);
+    if (s.t%12===11) d.age++;
+    if (s.t%12===11 && d.skill<92 && chance(s,0.5)) d.skill++;   // a year running a region teaches something
+    if (d.morale<28 && chance(s,d.trait==='loyal'?0.04:0.12)){
+      fireDirector(s,c,reg,true);
+      if (c.isPlayer){ const text=`${d.name} resigns as ${reg} regional director of ${c.name}.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:4}); }
     }
   }
 }
@@ -1367,6 +1395,77 @@ function giveRaise(s,personId,pct){
   f.p.salary=Math.round(f.p.salary*(1+pct)/50)*50; f.p.morale=clamp(f.p.morale+pct*120,0,100); f.p.lastRaiseT=s.t; return true;
 }
 function salaryTotal(c){ return sum(allPeople(c).map(x=>x.p.salary)); }
+
+/* ------------------------------ REGIONAL DIRECTORS ------------------- */
+// Once a chain has three or more locations in one region, a regional director can coach that region's managers,
+// keep them happy and (if you let them) hire and pay managers there. Brands get a regional sales director instead,
+// who makes marketing in that region's cities work harder. Directors sit between the executives and the managers.
+const REGIONS = [...new Set(CITIES.map(c=>c.region))];
+const DIR_MIN = 3;
+function regionsOn(s){ return IND(s).model!=='users'; }   // apps sell everywhere at once: no regions to run
+function dirMarketSalary(s,skill){ return 9000*(0.6+0.8*skill/100)*priceLevel(s); }
+function dirSearchCost(s){ return Math.round(12000*priceLevel(s)); }
+function dirOf(c,region){ return c.regions ? c.regions[region]||null : null; }
+function dirForLoc(c,loc){ return loc && CITY[loc.cityId] ? dirOf(c,CITY[loc.cityId].region) : null; }
+// What each region looks like for this company: how many locations (stores) or markets with real awareness (brands).
+function regionInfo(s,c){
+  const brand=isBrand(s), out=[];
+  for (const reg of REGIONS){
+    const cities=CITIES.filter(x=>x.region===reg).map(x=>x.id);
+    const locs = brand ? [] : c.locations.filter(l=>!l.hq && !l.fr && l.status!=='closed' && cities.includes(l.cityId));
+    const mkts = brand ? cities.filter(id=>c.brand[id] && c.brand[id].aw>=0.05) : [...new Set(locs.map(l=>l.cityId))];
+    const n = brand ? mkts.length : locs.length;
+    out.push({region:reg, cities, locs, mkts, n, need:DIR_MIN, eligible:regionsOn(s) && n>=DIR_MIN, dir:dirOf(c,reg),
+      managed: locs.filter(l=>l.manager).length});
+  }
+  return out;
+}
+function makeDirector(s,region,quality,opts={}){
+  const skill = clamp(Math.round(55+quality+gauss(s)*11),22,96);
+  const trait = pick(s,TRAIT_IDS);
+  const ask = dirMarketSalary(s,skill)*(0.92+rnd(s)*0.16)*(trait==='climber'?1.06:1);
+  const w = opts.narrow?rint(s,3,6):rint(s,9,15), off=rint(s,-(w-2),w-2);
+  return {id:'d'+(s.nextPid++), kind:'director', region, name:personName(s), age:rint(s,30,60), skill, trait,
+    ambition:clamp(Math.round(48+gauss(s)*20+(trait==='climber'?20:0)),5,99), salary:Math.round(ask/100)*100, morale:68,
+    hiredT:null, lastRaiseT:null, known:!!opts.narrow, est:{skill:[clamp(skill+off-w,1,99),clamp(skill+off+w,1,99)]},
+    auto:{managers:false, mgrpay:false}, acts:0};
+}
+// A search firm finds three candidates for one region. They wait three months.
+function directorSearch(s,region){
+  const p=player(s), info=regionInfo(s,p).find(r=>r.region===region);
+  if (!info || !info.eligible) return {ok:false, why:`You need ${DIR_MIN} ${isBrand(s)?'markets':'locations'} in the ${region} first.`};
+  payNow(p,dirSearchCost(s),'hiring',`${region} director search`);
+  const q=poolQuality(s,p)+6;
+  p.dirCands = (p.dirCands||[]).filter(x=>x.region!==region && x.expires>s.t);
+  for (let i=0;i<3;i++) p.dirCands.push(Object.assign(makeDirector(s,region,q+gauss(s)*5,{narrow:true}),{expires:s.t+3}));
+  return {ok:true};
+}
+function hireDirector(s,candId){
+  const p=player(s), cs=p.dirCands||[], i=cs.findIndex(x=>x.id===candId); if (i<0) return false;
+  const d=cs[i]; p.regions ||= {};
+  if (p.regions[d.region]) fireDirector(s,p,d.region);
+  cs.splice(i,1); p.dirCands=cs.filter(x=>x.region!==d.region);   // the other finalists move on
+  delete d.expires; d.hiredT=s.t; d.known=true; p.regions[d.region]=d;
+  payNow(p,Math.round(d.salary*0.5),'hiring');
+  addNews(s,`${p.name} names ${d.name} its ${d.region} regional director.`,'player',false);
+  return true;
+}
+function fireDirector(s,c,region,resigned){
+  const d=dirOf(c,region); if (!d) return 0;
+  const sev = resigned?0:Math.round(d.salary*3);
+  if (sev){ if (c.isPlayer) payNow(c,sev,'hiring','Director severance'); else c.books.hiring+=sev; }
+  c.regions[region]=null; return sev;
+}
+function setDirectorAuto(s,region,task,on){
+  const d=dirOf(player(s),region); if (!d) return {ok:false, why:'No director in that region'};
+  if (isBrand(s)) return {ok:false, why:'Brands have no store managers to hire'};
+  if (!['managers','mgrpay'].includes(task)) return {ok:false, why:'Unknown task'};
+  (d.auto ||= {})[task]=!!on; return {ok:true};
+}
+// How much a director lifts a managed location's ratings, and how much they coach shift leads where there is no manager.
+function dirBoost(d){ if (!d) return {mgr:0, lead:0, morale:0, wear:1, mkt:1};
+  const k=d.skill/100*(0.85+0.15*d.morale/100);
+  return {mgr:Math.round(k*10*(d.trait==='mentor'?1.3:1)), lead:Math.round(k*16), morale:Math.round(k*8), wear:1-0.25*k, mkt:1+0.25*k}; }
 
 /* ------------------------------ FINANCING --------------------------- */
 function debtTotal(c){ return sum(c.loans.map(l=>l.balance)) + c.credit.drawn; }
@@ -2118,6 +2217,7 @@ function bookMonth(s,c,m){
   }
   if (b.holding) b.overhead += b.holding;
   for (const r of EXEC_IDS) if (c.execs[r]) b.salaries += c.execs[r].salary;
+  if (c.regions) for (const reg in c.regions) if (c.regions[reg]) b.salaries += c.regions[reg].salary;
   b.payroll = b.wages + b.hiring + b.benefits + b.salaries;
   b.opex = b.payroll + b.rent + b.marketing + b.rnd + b.overhead + b.other;
   b.gross = b.revenue - b.cogs;
@@ -2205,7 +2305,7 @@ function updatePeople(s,c,m){
     r.satParts = {quality, service, value, morale:loc.morale/100};
     // ramp-up, wear, rent escalation
     if (loc.ramp<1) loc.ramp = Math.min(1, loc.ramp+(IND(s).rampStep||0.05));   // hotels take longer to fill
-    loc.condition = Math.max(0.5, loc.condition-0.0015*(c.execs.coo?1-c.execs.coo.skill/200:1)*techFx(s,c).wear);
+    loc.condition = Math.max(0.5, loc.condition-0.0015*(c.execs.coo?1-c.execs.coo.skill/200:1)*techFx(s,c).wear*dirBoost(dirForLoc(c,loc)).wear);
     const age = s.t - loc.openedT;
     if (age>0 && age%12===0 && s.t>loc.rentLockUntil) loc.rent = Math.round(loc.rent*1.03);
   }
@@ -2417,7 +2517,7 @@ function updateBrand(s,c,m){
     const brandKind=isBrand(s), br = c.brand[cityId] ||= {aw:brandKind?0.0015:0.02};
     const ad = c.adstock[cityId] ||= {};
     let gain=0, rep=0;
-    const cmo = c.execs.cmo ? 1+0.4*c.execs.cmo.skill/100 : 1;
+    const cmo = (c.execs.cmo ? 1+0.4*c.execs.cmo.skill/100 : 1)*(brandKind && CITY[cityId] ? dirBoost(dirOf(c,CITY[cityId].region)).mkt : 1);
     for (const ch of CHANNELS){
       ad[ch.id] = (ad[ch.id]||0)*ch.carry + (c.marketing[ch.id]||0)*w[cityId]*cmo*eff;
       const g = channelGain(s,ch,ad[ch.id],cityId);
@@ -2439,7 +2539,7 @@ function avgSatIn(c,cityId){ const ls=openLocs(c).filter(l=>l.cityId===cityId); 
 function estAwarenessGain(s,c,cityId,marketingOverride){
   // marginal preview for the marketing screen: next-month paid gain per channel
   const w = cityWeights(c,s)[cityId]||1, ad=c.adstock[cityId]||{}, aw=(c.brand[cityId]||{aw:0}).aw, mk=marketingOverride||c.marketing;
-  const out={}; let tot=0; const cmo = (c.execs.cmo ? 1+0.4*c.execs.cmo.skill/100 : 1)*(IND(s).mktEff||1)*(c.bg==='sales'?1.2:1);
+  const out={}; let tot=0; const cmo = (c.execs.cmo ? 1+0.4*c.execs.cmo.skill/100 : 1)*(IND(s).mktEff||1)*(c.bg==='sales'?1.2:1)*(isBrand(s) && CITY[cityId] ? dirBoost(dirOf(c,CITY[cityId].region)).mkt : 1);
   for (const ch of CHANNELS){ const a=(ad[ch.id]||0)*ch.carry + (mk[ch.id]||0)*w*cmo; const g=channelGain(s,ch,a,cityId)*(1-aw); out[ch.id]=g; tot+=g; }
   out.total=tot; out.decay = aw*0.035; return out;
 }
@@ -3797,6 +3897,36 @@ const EVENTS = [
    {label:'Refuse', desc:'Hold the line on pay.', cost:()=>0,
     resolve:(s,d)=>{ if (chance(s,0.6)){ leavePerson(s,d.pid); return `${d.name} resigns.`; } const f=findPerson(player(s),d.pid); if(f) f.p.morale=clamp(f.p.morale-20,0,100); return `${d.name} stays, but their heart is not in it.`; }},
   ]},
+ {id:'dir_poach', cat:'People', choice:true, cd:18,
+  weight:s=>{ const p=player(s); return p.regions && Object.values(p.regions).some(d=>d && d.skill>=55 && s.t-d.hiredT>=6) ? 0.45 : 0; },
+  title:'A rival wants your regional director',
+  data:s=>{ const p=player(s), d=Object.values(p.regions).filter(d=>d && d.skill>=55 && s.t-d.hiredT>=6).sort((a,b)=>b.skill-a.skill)[0];
+    const r=s.companies.filter(c=>!c.isPlayer&&c.alive)[0]; return {pid:d.id, name:d.name, region:d.region, salary:d.salary, rival:r?r.name:'A rival chain'}; },
+  text:(s,d)=>`${d.rival} has offered ${d.name}, your ${d.region} director, a bigger job. ${d.name.split(' ')[0]} is tempted and asks what you can do.`,
+  options:[
+   {label:'Counter with 20%', desc:(s,d)=>`Salary rises to ${fmtMoney(d.salary*1.2)} a month. They stay, happier than before.`, cost:()=>0,
+    resolve:(s,d)=>{ if (!findPerson(player(s),d.pid)) return 'They had already made up their mind.'; giveRaise(s,d.pid,0.2); return `${d.name} stays and tells ${d.rival} no.`; }},
+   {label:'Retention bonus', desc:(s,d)=>`A one-time ${fmtMoney(d.salary*3)} bonus. Usually enough, not always.`, cost:(s,d)=>Math.round(d.salary*3),
+    resolve:(s,d)=>{ const f=findPerson(player(s),d.pid); if (!f) return 'They had already made up their mind.';
+      if (chance(s,0.7)){ f.p.morale=clamp(f.p.morale+15,0,100); return `${d.name} takes the bonus and stays.`; } leavePerson(s,d.pid); return `${d.name} takes the money and leaves anyway.`; }},
+   {label:'Let them go', desc:'Wish them well. The region goes without a director until you hire one.', cost:()=>0,
+    resolve:(s,d)=>{ leavePerson(s,d.pid); return `${d.name} joins ${d.rival}.`; }},
+  ]},
+ {id:'dir_push', cat:'People', choice:true, cd:14,
+  weight:s=>{ const p=player(s); return p.regions && Object.values(p.regions).some(d=>d && d.skill>=50) ? 0.35 : 0; },
+  title:'Your regional director has a plan',
+  data:s=>{ const p=player(s), d=Object.values(p.regions).filter(d=>d && d.skill>=50)[0], amt=Math.round(25000*priceLevel(s)*(1+sizeTier(s)*0.5)/1000)*1000;
+    return {pid:d.id, name:d.name, region:d.region, amt, ok:chance(s,0.35+d.skill/200)}; },
+  text:(s,d)=>`${d.name} wants ${fmtMoney(d.amt)} for a ${d.region} push: local partnerships, events and a sharper presence in every city of the region.`,
+  options:[
+   {label:'Fund it', desc:(s,d)=>`Pay ${fmtMoney(d.amt)}. A skilled director usually delivers.`, cost:(s,d)=>d.amt,
+    resolve:(s,d)=>{ const p=player(s); const f=findPerson(p,d.pid); if (f) f.p.morale=clamp(f.p.morale+8,0,100);
+      const gain = d.ok ? 0.06 : 0.015;
+      for (const city of CITIES) if (city.region===d.region){ const br=p.brand[city.id] ||= {aw:entryAwareness(p,city.id)}; br.aw=clamp(br.aw+(1-br.aw)*gain,0,0.95); }
+      return d.ok ? `The ${d.region} push lands: awareness rises across the region.` : `The push is fine but forgettable. A small bump in the ${d.region}.`; }},
+   {label:'Not now', desc:'Keep the money. Your director is a little deflated.', cost:()=>0,
+    resolve:(s,d)=>{ const f=findPerson(player(s),d.pid); if (f) f.p.morale=clamp(f.p.morale-6,0,100); return 'Maybe next year.'; }},
+  ]},
  {id:'hothead', cat:'People', choice:true,
   weight:s=>player(s).locations.some(l=>l.manager&&l.manager.trait==='hothead') ? 0.6 : 0,
   title:'Your manager blew up at the team',
@@ -4322,7 +4452,7 @@ function sellCompany(s,price,buyer){
 }
 function harsh(s){ return DIFFICULTY[s.difficulty].harsh; }
 // a raise demand only comes from ambitious people who have waited a year and are not already overpaid
-function starAsk(s,x){ const mkt = x.loc ? mgrMarketSalary(s,avgR(x.p),x.loc.cityId) : execMarketSalary(s,x.role,x.p.skill);
+function starAsk(s,x){ const mkt = x.loc ? mgrMarketSalary(s,avgR(x.p),x.loc.cityId) : x.region ? dirMarketSalary(s,x.p.skill) : execMarketSalary(s,x.role,x.p.skill);
   return x.p.ambition>65 && s.t-(x.p.lastRaiseT??x.p.hiredT??0)>=12 && x.p.salary < mkt*1.2; }
 function poachTo(s,loc,rivalId){
   const m=loc.manager; loc.manager=null; loc.mgrGoneT=s.t; loc.morale=clamp(loc.morale-4,0,100);
@@ -4332,7 +4462,7 @@ function poachTo(s,loc,rivalId){
 }
 function leavePerson(s,pid){
   const p=player(s), f=findPerson(p,pid); if (!f) return;
-  if (f.loc){ f.loc.manager=null; f.loc.mgrGoneT=s.t; } else fireExec(s,p,f.role,true);
+  if (f.loc){ f.loc.manager=null; f.loc.mgrGoneT=s.t; } else if (f.region) fireDirector(s,p,f.region,true); else fireExec(s,p,f.role,true);
 }
 function findLoc(s,id){ for (const c of s.companies) for (const l of c.locations) if (l.id===id) return l; return null; }
 function addMod(s,m){ if (m.months>0) s.modifiers.push(Object.assign({cityId:null,companyId:null,locId:null},m)); }
@@ -4398,6 +4528,7 @@ function decisionStale(s,dec){
   const ev=EVENT[dec.id]; if (!ev) return true;
   const d=dec.data||{};
   if (d.loc!=null && !findLoc(s,d.loc)) return true;
+  if (d.pid!=null && dec.id.startsWith('dir_') && !findPerson(player(s),d.pid)) return true;
   try { ev.text(s,d); for (const o of ev.options) o.cost(s,d); return false; } catch(e){ return true; }
 }
 function pruneDecisions(s){ const before=s.pendingDecisions.length; s.pendingDecisions=s.pendingDecisions.filter(d=>!decisionStale(s,d)); return before-s.pendingDecisions.length; }
@@ -5284,7 +5415,8 @@ function projectedGross(s,c){ const m=simulateMarket(s); let v=0;
   const o=m.co&&m.co[c.id]; if (o && o.revenue!=null && !c.locations.some(l=>m.locs[l.id] && m.locs[l.id].revenue!=null)) v+=o.revenue-(o.cogs||0);
   return v; }
 function runDelegation(s,ctx){
-  const p=player(s); if (!p.alive || !p.delegate) return [];
+  const p=player(s); if (!p.alive) return [];
+  if (!p.delegate){ if (!(p.regions && Object.values(p.regions).some(d=>d && d.auto && (d.auto.managers||d.auto.mgrpay)))) return []; p.delegate={}; }
   const notes=[], ind=IND(s), h=s.history.months, last=h[h.length-1]; if (!last) return notes;
   const costs=costBase(s), q=r=>p.execs[r]? p.execs[r].skill/100 : 0, nm=r=>`${EXEC_ROLES[r].name} ${p.execs[r].name.split(' ')[0]}`;
   const status=(p.delegate.status ||= {});
@@ -5394,35 +5526,50 @@ function runDelegation(s,ctx){
       if (st.length) for (const n of st) rep('cto','launches',`launched ${n}.`,true);
       else rep('cto','launches', info.why ? `Not launching: ${info.why}.` : 'No new products are ready. R&D unlocks them.'); }
   }
-  // --- HR ---
-  if (on('hr','managers')){
-    const need=openLocs(p).concat(p.locations.filter(l=>l.status==='building')).filter(l=>!l.manager && !l.hq).sort((a,b)=>(a.id===p.founderLoc)-(b.id===p.founderLoc));   /* the founder's own location last: you run it at a 45 rating */
-    if (!need.length){ p.delegate.hrWaitFrom=null; rep('hr','managers','Every location has a manager.'); }
-    else if (tight) rep('hr','managers',tightWhy);
-    else { if (p.delegate.hrWaitFrom==null) p.delegate.hrWaitFrom=s.t;
-      /* the longer a location goes without a manager, the more HR is willing to settle */
-      const l=need[0], bar=Math.max(46, 58+8*q('hr')-4*(s.t-p.delegate.hrWaitFrom));
-      let c=s.pool.filter(x=>x.kind==='manager'&&!x.rejected).sort((a,b)=>sum(Object.values(b.est).map(e=>e[0]+e[1]))-sum(Object.values(a.est).map(e=>e[0]+e[1])))[0];
-      /* nobody worth interviewing: after two empty months, pay a recruiting firm for a shortlist */
-      if (!c && s.t-(p.delegate.hrSearchT??-99)>=2 && p.cash>costs*1.5){ recruitSearch(s,'manager'); p.delegate.hrSearchT=s.t; c=s.pool.filter(x=>x.kind==='manager'&&!x.rejected).slice(-1)[0]; }
-      if (!c) rep('hr','managers',`Looking for a manager for ${ln(l)}: no candidates this month.`);
-      else if (p.cash < c.salary*6 + costs) rep('hr','managers',`Found a candidate for ${ln(l)} but is keeping six months of their pay in the bank first.`);
-      else { if (!c.known) interview(s,c.id);
-        if (avgR(c)>=bar){ if (hireManager(s,c.id,l.id)) rep('hr','managers',`hired ${c.name} to run ${ln(l)}${l.id===p.founderLoc?', so you no longer run it yourself':''}.`,true); else rep('hr','managers',`Could not hire ${c.name}.`); }
-        else { c.rejected=true; rep('hr','managers',`Interviewed ${c.name} for ${ln(l)} (rated ${Math.round(avgR(c))}, needs ${Math.round(bar)}) and kept looking.`); } } }
-  }
-  if (on('hr','mgrpay')){
+  // --- HR and regional directors ---
+  /* hiring managers and keeping them paid: a regional director with the job handles their own region, HR covers the rest */
+  const dirTask=(l,k)=>{ const d=dirForLoc(p,l); return d && d.auto && d.auto[k] ? d : null; };
+  const doManagers=(locs, qv, w, say)=>{
+    const need=locs.filter(l=>(l.status==='open'||l.status==='building') && !l.manager && !l.hq).sort((a,b)=>(a.id===p.founderLoc)-(b.id===p.founderLoc));   /* the founder's own location last: you run it at a 45 rating */
+    if (!need.length){ w.waitFrom=null; return say('Every location has a manager.'); }
+    if (tight) return say(tightWhy);
+    if (w.waitFrom==null) w.waitFrom=s.t;
+    /* the longer a location goes without a manager, the more they are willing to settle */
+    const l=need[0], bar=Math.max(46, 58+8*qv-4*(s.t-w.waitFrom));
+    let c=s.pool.filter(x=>x.kind==='manager'&&!x.rejected).sort((a,b)=>sum(Object.values(b.est).map(e=>e[0]+e[1]))-sum(Object.values(a.est).map(e=>e[0]+e[1])))[0];
+    /* nobody worth interviewing: after two empty months, pay a recruiting firm for a shortlist */
+    if (!c && s.t-(w.searchT??-99)>=2 && p.cash>costs*1.5){ recruitSearch(s,'manager'); w.searchT=s.t; c=s.pool.filter(x=>x.kind==='manager'&&!x.rejected).slice(-1)[0]; }
+    if (!c) return say(`Looking for a manager for ${ln(l)}: no candidates this month.`);
+    if (p.cash < c.salary*6 + costs) return say(`Found a candidate for ${ln(l)} but is keeping six months of their pay in the bank first.`);
+    if (!c.known) interview(s,c.id);
+    if (avgR(c)>=bar){ if (hireManager(s,c.id,l.id)){ return say(`hired ${c.name} to run ${ln(l)}${l.id===p.founderLoc?', so you no longer run it yourself':''}.`,true); } return say(`Could not hire ${c.name}.`); }
+    c.rejected=true; say(`Interviewed ${c.name} for ${ln(l)} (rated ${Math.round(avgR(c))}, needs ${Math.round(bar)}) and kept looking.`);
+  };
+  const doMgrPay=(locs, qv, say)=>{
     /* keep managers at or a little above market pay, and don't let ambitious ones go 15 months without a raise */
-    const tgt=1.02+0.04*q('hr'), given=[]; let low=null;
-    for (const l of p.locations){ const m=l.manager; if (!m) continue; const mkt=mgrMarketSalary(s,avgR(m),l.cityId), ratio=m.salary/mkt, since=s.t-(m.lastRaiseT??m.hiredT??0);
+    const tgt=1.02+0.04*qv, given=[]; let low=null;
+    for (const l of locs){ const m=l.manager; if (!m) continue; const mkt=mgrMarketSalary(s,avgR(m),l.cityId), ratio=m.salary/mkt, since=s.t-(m.lastRaiseT??m.hiredT??0);
       if (!low || m.morale<low.morale) low=m;
       const want = ratio<tgt-0.03 || m.morale<55 || (m.ambition>65 && since>=13);
       const gap = since>=6 || (m.morale<40 && since>=1) || (since>=2 && (m.morale<48 || ratio<0.9));   /* about to quit, or clearly underpaid: act sooner */
       if (!want || !gap || p.cash < m.salary*3) continue;
       const pct=clamp(tgt/ratio-1, 0.03, 0.12); giveRaise(s,m.id,pct); given.push([m.name,fmtPct(pct,0)]); }
-    if (given.length) rep('hr','mgrpay', given.length===1 ? `gave ${given[0][0]} a ${given[0][1]} raise to keep their pay at market.` : `gave raises to ${given.length>2 ? given.length+' managers' : given.map(g=>`${g[0]} (${g[1]})`).join(' and ')} to keep pay at market.`,true);
-    else rep('hr','mgrpay', low ? `Managers are paid fairly (lowest morale ${Math.round(low.morale)}).` : 'No managers on the payroll yet.');
+    if (given.length) say(given.length===1 ? `gave ${given[0][0]} a ${given[0][1]} raise to keep their pay at market.` : `gave raises to ${given.length>2 ? given.length+' managers' : given.map(g=>`${g[0]} (${g[1]})`).join(' and ')} to keep pay at market.`,true);
+    else say(low ? `Managers are paid fairly (lowest morale ${Math.round(low.morale)}).` : 'No managers on the payroll yet.');
+  };
+  if (!isBrand(s) && p.regions) for (const reg of REGIONS){
+    const d=p.regions[reg]; if (!d || !d.auto) continue;
+    const locs=p.locations.filter(l=>CITY[l.cityId].region===reg && !l.fr), first=d.name.split(' ')[0];
+    const dsay=k=>(text,did)=>{ status['dir:'+reg+':'+k]={t:s.t, text, did:!!did}; if (did){ notes.push({role:'dir', task:k, text:`${reg} director ${first} ${text}`}); d.acts=(d.acts||0)+1; } };
+    if (d.auto.managers) doManagers(locs, d.skill/100, (d.hw ||= {}), dsay('managers'));
+    if (d.auto.mgrpay) doMgrPay(locs, d.skill/100, dsay('mgrpay'));
   }
+  const byDir = k => p.locations.some(l=>dirTask(l,k)), dirNote = k => byDir(k) ? ' (regions with a director on this job are theirs)' : '';
+  if (on('hr','managers')){
+    const w=(p.delegate.hrw ||= {waitFrom:p.delegate.hrWaitFrom??null, searchT:p.delegate.hrSearchT??null});
+    doManagers(p.locations.filter(l=>!dirTask(l,'managers')), q('hr'), w, (text,did)=>rep('hr','managers', did ? text : text.replace(/\.$/,'')+dirNote('managers')+'.', did));
+  }
+  if (on('hr','mgrpay')) doMgrPay(p.locations.filter(l=>!dirTask(l,'mgrpay')), q('hr'), (text,did)=>rep('hr','mgrpay', did ? text : text.replace(/\.$/,'')+dirNote('mgrpay')+'.', did));
   if (on('hr','retention')){ let did=false; const mgrs=on('hr','mgrpay');
     for (const f of allPeople(p)){ const x=f.p; if (mgrs && f.loc) continue;
       if (x.morale<38 && s.t-(x.lastRaiseT??x.hiredT??0)>=6 && p.cash>x.salary*3){ giveRaise(s,x.id,0.06); rep('hr','retention',`gave ${x.name} a 6% raise to keep them.`,true); did=true; break; } }
@@ -5586,6 +5733,16 @@ function adviceAll(s){
     add({id:'hire-'+r, pri:54, icon:'🧑‍💼', area:'People', title:`Hire a ${EXEC_ROLES[r].name}`, text:`At your size, a ${EXEC_ROLES[r].title} pays off: they ${why}. Expect about ${fmtMoney(sal)} a month.`, go:'people'}); break; }
   for (const r of EXEC_IDS){ const x=p.execs[r], ts=delegateTasks(s,r); if (!x || !ts.length || ts.some(t=>isDelegated(p,r,t.id))) continue;
     add({id:'delegate-'+r, pri:48, icon:'📋', area:'People', title:`Delegate to your ${EXEC_ROLES[r].name}`, text:`${x.name} could run ${ts.map(t=>t.name.toLowerCase()).join(' and ')} for you every month.`, btn:'Delegate all', ok:true, run:()=>{ for (const t of ts) setDelegate(s,r,t.id,true); return {ok:true}; }}); break; }
+  // regional directors
+  if (regionsOn(s)){ const ri=regionInfo(s,p).filter(r=>r.eligible && !r.dir).sort((a,b)=>b.n-a.n)[0], dsal=dirMarketSalary(s,60);
+    if (ri && (ri.n>=DIR_MIN+1 || z>=2) && last.gross>dsal*6)
+      add({id:'dir-'+ri.region, pri:46, icon:'🗺️', area:'People', title:`Hire a ${ri.region} regional director`, text: isBrand(s)
+        ? `You sell in ${ri.n} ${ri.region} markets. A regional sales director makes marketing there work up to 25% harder. About ${fmtMoney(dsal)} a month.`
+        : `You run ${ri.n} locations in the ${ri.region}. A regional director coaches every manager there, lifts shift leads where there is no manager and can hire and pay managers for you. About ${fmtMoney(dsal)} a month.`, go:'people'});
+    if (!isBrand(s)) for (const r of regionInfo(s,p)){ const d=r.dir; if (!d || (d.auto && (d.auto.managers||d.auto.mgrpay))) continue;
+      add({id:'dirauto-'+r.region, pri:40, icon:'📋', area:'People', title:`Let ${d.name.split(' ')[0]} run the ${r.region}`, text:`Your ${r.region} director could hire managers and handle their raises across the region.`, btn:'Hand it over', ok:true,
+        run:()=>{ setDirectorAuto(s,r.region,'managers',true); setDirectorAuto(s,r.region,'mgrpay',true); return {ok:true}; }}); break; }
+  }
   // goods brands: stock
   if (ind.model==='goods' && (last.stockout||0)>0.12) add({id:'stock', pri:72, icon:'📦', area:'Operations', title:'You are running out of stock', text:`${fmtPct(last.stockout,0)} of buyers found nothing to buy last month. Order more, or let automatic reorders cover more months.`, go:'ops'});
   const hidden=s.adviceHidden||{};
@@ -5831,6 +5988,7 @@ return {
   // people & finance
   TRAITS, RATING_KEYS, RATING_NAMES, EXEC_ROLES, EXEC_IDS, BENEFITS, RATINGS, avgR, mgrFx, effRatings, cultureParts, quitRate,
   benefitCost, mgrMarketSalary, execMarketSalary, interview, recruitSearch, hireManager, hireExec, fireManager, fireExec, giveRaise,
+  REGIONS, DIR_MIN, regionsOn, regionInfo, dirOf, dirForLoc, dirBoost, dirMarketSalary, dirSearchCost, directorSearch, hireDirector, fireDirector, setDirectorAuto,
   candidateCost, salaryTotal, allPeople, debtTotal, creditScore, creditTerms, takeLoan, prepayLoan, drawCredit, repayCredit,
   emergencyOffer, takeEmergency, rescueOffer, takeRescue, annuity,
   // expansion
@@ -6937,6 +7095,8 @@ function renderPeople(){
         <tr class="sub"><td>Share of revenue</td><td class="n">${r.rev?fmtPct(r.payroll/r.rev,1):'—'}</td></tr></tbody></table>`:'<p class="muted">No months closed yet.</p>'}</div>
   </div>
   <div class="sp"></div>
+  ${orgChartCard()}
+  <div class="sp"></div>
   <div class="card"><h3>Location managers<span class="r">ratings: operations · people · sales · cost control</span></h3>
     <div class="tbl-scroll"><table><thead><tr><th>Location</th><th>Manager</th><th>${T('Ops','Operations: throughput and speed of service.')}</th><th>${T('People','Frontline morale, turnover and culture.')}</th><th>${T('Sales','Upselling and local hustle: more customers choose you.')}</th><th>${T('Cost','Cost control: waste, overtime, supplies.')}</th><th class="n">Salary</th><th class="n">Morale</th><th></th></tr></thead><tbody>${mgrRows}</tbody></table></div>
     <p class="hint" style="margin-bottom:0">Without a manager, you run your first ${esc(ind.loc)} yourself at a 45 rating in everything. Any others fall to shift leads (30). A good manager pays for themselves as you grow.</p></div>
@@ -6944,6 +7104,7 @@ function renderPeople(){
   <div class="card"><h3>Executive team</h3>
     <table><thead><tr><th>Role</th><th>Executive</th><th class="n">Skill</th><th class="n">Salary</th><th class="n">Morale</th><th></th></tr></thead><tbody>${execRows}</tbody></table>
     <p class="hint" style="margin-bottom:0">Executives cost real money and stock options from your own stake. Worth it once you run several ${esc(ind.loc)}s; a stretch with one.</p></div>
+  ${BE.regionsOn(S)?`<div class="sp"></div>${directorsCard()}`:''}
   <div class="sp"></div>
   ${delegationCard()}<div class="sp"></div>${execReviewCard()}
   <div class="sp"></div>
@@ -7500,6 +7661,56 @@ function delegStatus(role,task){ const p=P(), st=((p.delegate||{}).status||{})[r
   if (!BE.isDelegated(p,role,task)) return null;
   if (!st) return {cls:'dim', icon:'…', text:'Starts at the end of this month.'};
   return {cls:st.did?'good':'dim', icon:st.did?'✓':'·', text:(st.did?`${BE.EXEC_ROLES[role].name} `:'')+st.text, when:dateLabel(S,st.t)}; }
+// Regional directors: one per region once you have enough there. Stores: coach managers, can hire and pay them. Brands: marketing lift.
+function dirStatus(region,task){ const p=P(), d=BE.dirOf(p,region); if (!d || !d.auto || !d.auto[task]) return null;
+  const st=((p.delegate||{}).status||{})['dir:'+region+':'+task];
+  if (!st) return {cls:'dim', icon:'…', text:'Starts at the end of this month.'};
+  return {cls:st.did?'good':'dim', icon:st.did?'✓':'·', text:(st.did?`${d.name.split(' ')[0]} `:'')+st.text, when:dateLabel(S,st.t)}; }
+function directorsCard(){
+  const p=P(), ind=IND(), brand=BE.isBrand(S), pl=BE.priceLevel(S);
+  if (!BE.regionsOn(S)) return '';
+  const info=BE.regionInfo(S,p), unit=brand?'markets':ind.loc+'s';
+  const rows=info.map(r=>{
+    const d=r.dir, cands=(p.dirCands||[]).filter(x=>x.region===r.region && x.expires>S.t);
+    const where = brand ? `${r.n} of ${r.cities.length} cities with real awareness` : `${r.n} ${r.n===1?ind.loc:unit}${r.n?` · ${r.managed} managed`:''}`;
+    let body;
+    if (d){ const b=BE.dirBoost(d), mkt=BE.dirMarketSalary(S,d.skill);
+      const fx = brand ? `Marketing in the ${r.region} works ${Math.round((b.mkt-1)*100)}% harder.` : `Managers +${b.mgr} on every rating, shift leads +${b.lead} where there is no manager, manager morale +${b.morale}, equipment wears ${Math.round((1-b.wear)*100)}% slower.`;
+      const auto = brand ? '' : ['managers','mgrpay'].map(k=>{ const on=!!(d.auto&&d.auto[k]), st=dirStatus(r.region,k), nm=k==='managers'?'Hires managers':'Handles manager raises';
+        return `<div class="dlgrow"><label class="dlg" data-tip="${k==='managers'?'Interviews and hires managers for this region\'s locations that have none.':'Keeps this region\'s managers paid at or a little above market rate.'} Takes over from your Head of HR in this region."><input type="checkbox" data-dirauto="${r.region}:${k}" ${on?'checked':''}> ${nm}</label>
+          ${st?`<span class="dlgst ${st.cls}"><b>${st.icon}</b> ${st.when?`<span class="dim">${esc(st.when)}:</span> `:''}${esc(st.text)}</span>`:`<span class="dlgst dim">${k==='managers'?'You (or HR) hire here.':'You (or HR) handle raises here.'}</span>`}</div>`; }).join('');
+      body=`<td><b>${esc(d.name)}</b>, ${d.age} ${traitPill(d.trait)}<div class="hint">${fx}</div>${auto}</td>
+        <td class="n" data-tip="Skill 0–100 scales everything the director does. Grows a little each year.">${d.skill}</td>
+        <td class="n" data-tip="Market rate: ${fmtFull(mkt)}/mo">${fmtMoney(d.salary)}/mo <span class="dim">${Math.round(d.salary/mkt*100)}%</span></td>
+        <td class="n" data-tip="Below ~30 they may resign. Pay vs. market and culture move it.">${moralePill(d.morale)}</td>
+        <td class="n" style="white-space:nowrap"><button class="btn sm" data-pp="raise" data-id="${d.id}" data-pct="0.05">+5%</button> <button class="btn sm danger" data-pp="firedir" data-region="${r.region}" data-tip="Three months' salary as severance.">Fire</button></td>`;
+    } else if (r.eligible){
+      body=`<td colspan="4"><span class="warn">No director.</span> <span class="hint">${brand?'A regional sales director makes marketing here work up to 25% harder.':'A director coaches every manager here and can hire and pay them for you.'}</span>
+        ${cands.length?`<table style="margin-top:6px"><tbody>${cands.map(c=>`<tr><td><b>${esc(c.name)}</b>, ${c.age} ${traitPill(c.trait)}</td><td>${rbar(c.skill,null,true)}</td><td class="n">${fmtMoney(c.salary)}/mo</td><td class="n dim">${c.expires-S.t<=1?'<span class="warn">this month</span>':(c.expires-S.t)+' mo'}</td>
+          <td class="n"><button class="btn sm primary" data-pp="hiredir" data-id="${c.id}" data-tip="Signing bonus: ${fmtMoney(c.salary*0.5)} now.">Hire</button></td></tr>`).join('')}</tbody></table>`:''}</td>
+        <td class="n">${cands.length?'':`<button class="btn sm" data-pp="dirsearch" data-region="${r.region}" data-tip="A search firm finds three candidates with known skill.">Search · ${fmtMoney(BE.dirSearchCost(S))}</button>`}</td>`;
+    } else body=`<td colspan="5" class="dim">Needs ${r.need} ${unit} in the ${r.region} (you have ${r.n}).</td>`;
+    return `<tr><td style="vertical-align:top"><b>${r.region}</b><div class="hint">${where}</div></td>${body}</tr>`; }).join('');
+  return `<div class="card"><h3>Regional directors<span class="r">${T('How it works',brand?'Once you sell in three cities of a region, a regional sales director can run marketing there. Their pay counts as a salary.':'Once you have three '+unit+' in a region, a director can run it: they coach managers (higher ratings and morale), cover for missing managers and, if you let them, hire managers and give raises in their region instead of your Head of HR.')}</span></h3>
+    <div class="tbl-scroll"><table><thead><tr><th>Region</th><th>Director</th><th class="n">Skill</th><th class="n">Salary</th><th class="n">Morale</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+// Who reports to whom: you, the executive team, regional directors and the managers under them.
+function orgChartCard(){
+  const p=P(), ind=IND(), brand=BE.isBrand(S), regions=BE.regionsOn(S) ? BE.regionInfo(S,p) : [];
+  const box=(cls,title,name,sub,tip)=>`<div class="org-box ${cls}"${tip?` data-tip="${esc(tip)}"`:''}><div class="org-t">${title}</div><div class="org-n">${name}</div>${sub?`<div class="org-s">${sub}</div>`:''}</div>`;
+  const ceo = box('ceo','CEO',esc(p.founder||'You'),esc(p.name));
+  const execs = BE.EXEC_IDS.map(r=>{ const x=p.execs[r], R=BE.EXEC_ROLES[r];
+    return x ? box('',R.name,esc(x.name),`skill ${x.skill} · ${moraleWord(x.morale)}`) : box('vacant',R.name,'Vacant','',R.desc); }).join('');
+  const regs = regions.filter(r=>r.n>0 || r.dir).map(r=>{ const d=r.dir;
+    const sub = brand ? `${r.n} markets` : `${r.n} ${r.n===1?ind.loc:ind.loc+'s'} · ${r.managed} managers`;
+    return d ? box('dir',r.region,esc(d.name),`${sub}<br>skill ${d.skill} · ${moraleWord(d.morale)}`) : box(r.eligible?'vacant warnbox':'vacant',r.region,r.eligible?'No director':'Too small for a director',sub, r.eligible?'Hire a director in the Regional directors card below.':`Needs ${r.need} to qualify.`); }).join('');
+  const mgrs = brand ? '' : (()=>{ const ls=p.locations.filter(l=>!l.hq); const m=ls.filter(l=>l.manager).length;
+    return `<div class="org-foot">${m} of ${ls.length} ${ind.loc}s have a manager${p.founderLoc&&ls.some(l=>l.id===p.founderLoc&&!l.manager)?' · you run one yourself':''}. ${regions.some(r=>r.dir)?'Managers in a region with a director report to them; the rest report to your COO, or to you.':'Managers report to your COO, or to you if there is none.'}</div>`; })();
+  return `<div class="card"><h3>Organization chart</h3>
+    <div class="org"><div class="org-row">${ceo}</div><div class="org-line"></div><div class="org-row">${execs}</div>
+    ${regs?`<div class="org-line"></div><div class="org-lab">${brand?'Regional sales directors':'Regional directors'}</div><div class="org-row">${regs}</div>`:''}</div>${mgrs}</div>`;
+}
+function moraleWord(m){ return m>=70?'happy':m>=50?'content':m>=30?'unhappy':'about to quit'; }
 function delegationCard(){
   const p=P(), dl=p.delegate||{}, log=(p.delegateLog||[]);
   const rows=BE.EXEC_IDS.map(role=>{ const R=BE.EXEC_ROLES[role], x=p.execs[role], tasks=BE.delegateTasks(S,role); if (!tasks.length) return '';
@@ -7537,6 +7748,11 @@ function peopleAction(d,el){
       askConfirm(`Give ${f.p.name} a ${Math.round(pct*100)}% raise?`,`Salary goes from ${fmtMoney(f.p.salary)} to ${fmtMoney(f.p.salary*(1+pct))} a month. Morale rises right away; ambitious people stay content for another year or so.`,()=>{ BE.giveRaise(S,d.id,pct); afterAction('Raise given.'); },'Give raise'); break; }
     case 'firemgr': { const loc=p.locations.find(l=>l.id===d.loc); if(!loc||!loc.manager) return;
       askConfirm(`Fire ${loc.manager.name}?`,`Two months' severance (${fmtMoney(loc.manager.salary*2)}) is paid now and staff morale dips. ${p.founderLoc===loc.id?'You will run the location yourself again.':'Shift leads will cover until you hire someone.'}`,()=>{ BE.fireManager(S,p,d.loc); afterAction('Manager let go.'); },'Fire'); break; }
+    case 'dirsearch': askConfirm(`Search for a ${d.region} director?`,`Pay ${fmtMoney(BE.dirSearchCost(S))} now for three candidates with known skill. They wait three months.`,()=>{ const r=BE.directorSearch(S,d.region); if (!r.ok) return toast(r.why); afterAction('Three director candidates found.'); },'Pay and search'); break;
+    case 'hiredir': { const c=(p.dirCands||[]).find(x=>x.id===d.id); if(!c) return; const cur=BE.dirOf(p,c.region);
+      askConfirm(`Hire ${c.name} as ${c.region} director?`,`${fmtMoney(c.salary)}/month and a ${fmtMoney(c.salary*0.5)} signing bonus now.${cur?` Replaces ${esc(cur.name)} (3 months severance).`:''}`,()=>{ BE.hireDirector(S,c.id); afterAction(`${c.name} now runs the ${c.region}.`); },'Hire'); break; }
+    case 'firedir': { const x=BE.dirOf(p,d.region); if(!x) return;
+      askConfirm(`Fire ${x.name}?`,`Three months' severance (${fmtMoney(x.salary*3)}) is paid now. The ${esc(d.region)} goes without a director.`,()=>{ BE.fireDirector(S,p,d.region); afterAction(`${x.name} is out.`); },'Fire'); break; }
     case 'fireexec': { const x=p.execs[d.role]; if(!x) return;
       askConfirm(`Fire ${x.name}?`,`Three months' severance (${fmtMoney(x.salary*3)}) is paid now.${S.t-x.hiredT<12?' Their unvested options return to you.':''}`,()=>{ BE.fireExec(S,p,d.role); afterAction(`${x.name} is out.`); },'Fire'); break; }
   }
@@ -7918,6 +8134,7 @@ document.addEventListener('change', e=>{
   if (t.dataset.relocsite!=null){ relocSite=t.value; renderScreen(); }
   if (t.dataset.campaign!=null){ campaignOn=t.checked; renderScreen(); }
   if (t.dataset.frOn!=null){ P().franchise.on=t.checked; renderScreen(); }
+  if (t.dataset.dirauto!=null){ const [r,k]=t.dataset.dirauto.split(':'); const res=BE.setDirectorAuto(S,r,k,t.checked); if (!res.ok) toast(res.why); softSave(); renderScreen(); }
   if (t.dataset.dlg!=null){ const [r,k]=t.dataset.dlg.split(':'); const res=BE.setDelegate(S,r,k,t.checked); if (!res.ok) toast(res.why); softSave(); renderScreen(); }
   if (t.dataset.autoorder){ const p=P(); (p.autoOrder ||= {})[t.dataset.autoorder]=t.checked; }
   if (t.dataset.orderqty){ orderUI[t.dataset.orderqty]=Math.max(0,Math.round((+t.value||0)/50)*50); renderScreen(); }
@@ -8071,6 +8288,7 @@ const GUIDE = [
   ['Growing','Open new locations (Locations screen), launch products (R&D), franchise once you have 10 healthy locations, or buy other companies. Every new place needs a manager and takes months to ramp up, so grow when you have cash to spare.'],
   ['People','Managers are rated on operations, people, sales and cost control. Pay, benefits and training drive morale; unhappy staff quit. Executives (COO, CFO, CMO, CTO, HR) each make one part of the company better.'],
   ['Delegating','Once you hire an executive, switch on the jobs you want them to run under <b>People → Delegate to your executives</b>: the CMO can set the marketing budget and prices, the COO staffing, upkeep and expansion, the CFO supplier deals and debt, the CTO R&D and launches, and Head of HR manager hiring and retention. They act every month after the books close and report in the Month in Review. Skilled executives make better calls. Executives are expensive, so a small company cannot carry a full team.'],
+  ['Regional directors','Once you have three locations in one region (Northeast, West, Midwest or South), you can hire a regional director there through a search firm. A director coaches every manager in their region (higher ratings and morale), lifts shift leads at locations with no manager, slows equipment wear and, if you switch it on, hires managers and handles their raises in that region instead of your Head of HR. Brands get regional sales directors instead, who make marketing in the region\'s cities up to 25% more effective once you sell in three of them. Directors are paid like executives, want raises, can be poached and may quit if unhappy. The organization chart on the People screen shows who reports to whom.'],
   ['Annual reviews','Every December, each executive who has been on the job for six months gets a review: one to five stars, from their area\'s results (satisfaction and growth for the COO, awareness for the CMO, interest costs and cash for the CFO, finished R&D for the CTO, morale and manager quits for HR), the delegated jobs they ran, and their skill. You choose a bonus, a raise, keep, a warning or letting them go. Rewards lift morale and help them grow; unrewarded stars sulk; warnings can make a weak executive step up or quit. If you are public, the board watches what you do with poor performers.'],
   ['Seasons','Every industry has busy and quiet months, shown in <b>Season ahead</b> on the HQ. Staff up (and order stock) before peaks and trim before quiet months. Seasonal opportunities such as a fall menu, a summer festival, a New Year promotion or holiday pop-ups arrive in their month. A delegated COO staffs for the coming month and a delegated CMO times the budget to the season.'],
   ['Growing up','Your company moves through five stages, from Startup to Corporation, by revenue (and, for chains, number of locations). Each stage brings different decisions: family loans and local awards early on; consultants, supplier deals and poached executives in the middle; arena deals, activist investors, regulators and senators at the top. The HQ shows your stage.'],

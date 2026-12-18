@@ -25,6 +25,7 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 | 7. Stock market and IPO | ✅ Done |
 | 8. Challenge mode and progression | ✅ Done |
 | 9. Balance and polish | ✅ Done |
+| 10. Four new industries and bug fixes | ✅ Done |
 
 ### Stage 1 contents
 - Coffee shops, one hometown chosen from 25 US metros, one café.
@@ -127,6 +128,22 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 - Map labels for crowded cities (New York, Philadelphia, Washington) no longer overlap. Tooltips and wording no longer assume coffee.
 - Already in from earlier stages: count-up numbers in the Month in Review, confetti on milestones, a red tint during a cash crisis, and tooltips on every business number.
 
+### Update: four new industries
+Ten industries now. The four new ones:
+- **Car dealerships:** start with a used-car lot. Each car is a big sale with a thin margin, and buyers compare prices, so a few percent too high empties the lot. Service, financing and parts pay the bills. Win a manufacturer franchise in R&D to sell new cars, then add EVs, certified pre-owned and nationwide online sales.
+- **Grocery stores:** start with a neighborhood market. Very high volume on margins of a few percent. Shoppers are price-sensitive, so the money is in fresh food, the bakery, the store brand and the pharmacy. Delivery sells nationwide once you research it. Superstores come later.
+- **Hotels:** start with a roadside motel. Hotels are expensive to build and cheap to run, and a new hotel takes about a year to fill. Booking sites take a commission until you build your own direct booking site. You can expand into inns, airport and downtown hotels, resorts and convention hotels, and you can sell franchises.
+- **Clothing brand:** start with an online store and one collection. Like sneakers, but factory orders take three months, styles go stale faster, and there are more lines to launch: hoodies, denim, activewear, outerwear, dresses and a designer capsule. Limited drops work here too.
+- Each new industry has its own sites, R&D tree, suppliers, rivals, wording, events and achievements. The 5-year goals in the bootstrapped and lean challenges scale with each industry's size.
+
+**Bug fixes in this update:**
+- A pending decision about a location you had closed or sold (for example, a rival poaching that location's manager) could crash the decision dialog. Pending decisions are now checked and dropped once they no longer apply.
+- Buying a rival brand counted its headquarters and ignored its inventory, so the balance sheet no longer balanced. Fixed.
+- The price **–/+** buttons always moved by 5¢, and typed prices were capped at $99. The step now scales with the price ($100 steps for cars), and the cap scales with the product.
+- The Operations price row for online grocery sales only showed in coffee. It now shows for every industry that has an online channel.
+- Industry achievements (like "100,000 pairs") could unlock in the wrong industry. They now unlock only in their own industry.
+- Big tickets show as dollars, not dollars and cents, in the monthly estimate.
+
 **Pacing check:** the balanced bot makes its first profit around months 4–9 in store industries. Strong 5-year challenge runs end in the millions to tens of millions. A 15-year career with steady expansion compounds into the hundreds of millions, which is the scale where an IPO opens up (years 6–10).
 
 ## Tests
@@ -135,7 +152,7 @@ node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save roun
 ```
 
 ```bash
-node tests/industries.js          # all six industries × every bot: no NaN, no negative stock, price sanity, each signature mechanic, backgrounds, v3 save migration
+node tests/industries.js          # all ten industries × every bot: no NaN, no negative stock, price sanity, each signature mechanic, backgrounds, v3 save migration
 ```
 
 ```bash

@@ -176,7 +176,7 @@ Ten industries now. The four new ones:
 - **Clearer alerts.** The "Turning customers away" alert used to put a red ! on Operations almost every month in food, grocery and hotels, with no explanation on that screen. Now a short-staffed location is a warning (urgent only when a lot of demand is lost, and informational when your COO runs staffing). A location that is simply full is a note pointing to Locations. Each screen lists its own alerts at the top, and hovering over a ! on the menu shows why it is there.
 
 ### Update 1 of the expansion plan: executive reviews and seasons
-This is the first of several planned steps. Still to come: real suppliers, international expansion, customer segments, multiple divisions and a legacy mode.
+This is the first of several planned steps. Still to come: international expansion, customer segments, multiple divisions and a legacy mode.
 
 **Annual executive reviews.** Every December, each executive who has been on the job for six months gets a review of one to five stars, with the reasons spelled out.
 - **What counts:** results in their area:
@@ -219,6 +219,28 @@ This is the first of several planned steps. Still to come: real suppliers, inter
 - You.
 - The executive team, with vacant seats shown.
 - The regional directors, with each region's locations and managers.
+
+### Update 3 of the expansion plan: suppliers and the supply chain
+**Choosing a supplier.** Every company buys its main goods from one named supplier, chosen from three per industry on a new Supply chain card at the bottom of the Operations screen:
+- **Budget:** about 7% cheaper. Misses deliveries often, and customers notice the quality.
+- **Standard:** fair prices and dependable deliveries.
+- **Premium:** about 7% dearer. Almost never misses a delivery, and quality lifts satisfaction.
+
+In thin-margin industries the price gaps are smaller (cars, grocery, clothing, sneakers, hotels), so one choice does not sink or make the business. Switching suppliers costs a setup fee.
+
+**Contracts.**
+- **Spot prices:** pay the market's commodity price each month.
+- **Fixed for 1 or 2 years:** lock today's price for a 2–3% premium. Breaking a fixed contract early costs a fee.
+
+**Shortages.** A supplier can miss deliveries. The next month then costs more (rush orders) and loses some customers.
+- Startups barely notice a shortage. They bite from the Growing stage on.
+- A backup supplier costs about 1.5% more on goods and takes most of the sting out.
+- Owning a supplier, bought from Deals as before, halves the risk.
+
+**Delegation, events and advice.**
+- A delegated CFO now also locks in fixed prices when commodity prices are normal or low.
+- New events: your supplier raises prices (accept, push back or lock a 2-year deal), and a budget supplier goes bust.
+- The advisor suggests a backup supplier after repeated shortages, and a fixed contract when prices are low.
 
 ## Tests
 ```bash

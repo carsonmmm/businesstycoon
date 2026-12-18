@@ -131,6 +131,17 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   ok(s2.debugLog.length===0, 'director game runs clean: '+JSON.stringify(s2.debugLog.slice(0,2)));
   const ap=BE.newGame({seed:'dirapps',industry:'apps'}); ok(!BE.regionsOn(ap), 'apps have no regional directors'); }
 
+// 7c. Supply chain: fixed contracts lock the commodity price, switching vendors costs money, shortages stay gentle for startups
+{ const s=BE.newGame({seed:'suptest',industry:'coffee'}), p=BE.player(s); BE.supplyOf(p);
+  s.economy.commodity=0.9; ok(BE.setContract(s,'fixed12').ok && BE.commod(s,p)===0.9, 'fixed contract locks commodity');
+  s.economy.commodity=1.4; ok(BE.commod(s,p)===0.9, 'locked price holds when the market spikes');
+  ok(!BE.setContract(s,'fixed24').ok, 'cannot sign a second contract while one runs');
+  const c0=p.cash; ok(BE.setVendor(s,'premium').ok && p.cash<c0 && !BE.contractLive(s,p), 'switching vendor costs money and ends the contract');
+  ok(BE.shortageOdds(s,p)<0.01, 'premium startup shortage odds are small');
+  BE.supplyOf(p).vendor='budget'; ok(BE.shortageOdds(s,p)>BE.VENDOR_TIERS.premium.risk, 'budget vendor riskier');
+  const g=BE.newGame({seed:'supcars',industry:'cars'}); const gp=BE.player(g); BE.supplyOf(gp).vendor='premium';
+  ok(BE.supplyCostMult(g,gp)<1.02, 'thin-margin industries feel smaller vendor price gaps'); }
+
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

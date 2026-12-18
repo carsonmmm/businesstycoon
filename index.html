@@ -1963,7 +1963,7 @@ function simulateStores(s){
         if (p.formats && !p.formats.includes(loc.format)) continue;
         const ref = refPrice(s,p,cityId)*F.price, price=c.prices[p.id]*F.price, att=p.attach*(1-Math.min(0.6,cn[p.id]||0));
         const u = served*Math.min(att*(p.maxAtt||2.2), att*Math.pow(ref/price,p.elast));
-        const unitCost = p.cost*priceLevel(s)*IND(s).tiers[c.quality].cost*(1+p.beans*(s.economy.commodity-1))*modMult(s,'cogs',null,c.id,null)*en.fx.cost*scale*cogsMult(techFx(s,c),p);
+        const unitCost = p.cost*priceLevel(s)*IND(s).tiers[c.quality].cost*(1+p.beans*(commod(s,c)-1))*modMult(s,'cogs',null,c.id,null)*en.fx.cost*scale*cogsMult(techFx(s,c),p);
         units[p.id]=u; revBy[p.id]=u*price; revenue+=u*price; cogs+=u*unitCost;
       }
       const r = {cityId, demand, served, lost, util, load,
@@ -2009,7 +2009,7 @@ function totalUsers(c){ let u=0; for (const k in (c.ucity||{})) u+=c.ucity[k]; r
 function freshness(s,c){ const ind=IND(s); if (ind.model!=='goods' || !c.isPlayer) return 1; const since=s.t-(c.freshT??0); return clamp(1-(ind.fatigue||0.015)*Math.max(0,since-(ind.freshMonths||15)),0.3,1); }
 function stockOf(c,pid){ return (c.stock||{})[pid] || {u:0,v:0}; }
 function unitCostOf(s,c,p,fx){ const ind=IND(s);
-  return p.cost*priceLevel(s)*ind.tiers[c.quality].cost*(1+(p.beans||0)*(s.economy.commodity-1))*modMult(s,'cogs',null,c.id,null)*cogsMult(fx||techFx(s,c),p); }
+  return p.cost*priceLevel(s)*ind.tiers[c.quality].cost*(1+(p.beans||0)*(commod(s,c)-1))*modMult(s,'cogs',null,c.id,null)*cogsMult(fx||techFx(s,c),p); }
 function simulateBrand(s){
   const ind=IND(s), E=ind.exps, model=ind.model;
   const res={cities:{}, locs:{}, co:{}};
@@ -2406,7 +2406,7 @@ function autoOrders(s,c){
   return done;
 }
 function dropTerms(s,c,qty,price){
-  const ind=IND(s), D=dropCfg(s), base=ind.products[0], unit=D.unit*priceLevel(s)*ind.tiers[c.quality].cost*(1+0.4*(s.economy.commodity-1))*cogsMult(techFx(s,c),base);
+  const ind=IND(s), D=dropCfg(s), base=ind.products[0], unit=D.unit*priceLevel(s)*ind.tiers[c.quality].cost*(1+0.4*(commod(s,c)-1))*cogsMult(techFx(s,c),base);
   return {unit, cost:Math.round(qty*unit), design:Math.round(D.design*priceLevel(s)), ref:Math.round(D.ref*priceLevel(s)), lead:leadTime(s,c),
     expect: dropDemand(s,c,{id:'preview', price}) };
 }
@@ -2874,7 +2874,7 @@ function hasTech(c,id){ return !!c.tech && c.tech[id]!=null; }
 const FX_ADD = new Set(['sat','morale','cardFee','quality','reach','pitch','lead','netShare']);
 const FXC = new WeakMap();
 function techFx(s,c){
-  const key = s.t+'|'+Object.keys(c.tech||{}).length+'|'+Object.keys(c.suppliers||{}).length+'|'+(c.bg||'')+'|'+s.industry;
+  const sp=c.supply, key = s.t+'|'+Object.keys(c.tech||{}).length+'|'+Object.keys(c.suppliers||{}).length+'|'+(c.bg||'')+'|'+s.industry+'|'+(sp?sp.vendor+(sp.backup?'b':'')+sp.contract.kind+(sp.contract.until||''):'');
   const hit = FXC.get(c); if (hit && hit.key===key) return hit.fx;
   const ind=IND(s), fx={demand:1,prod:1,overhead:1,wear:1,churn:1,viral:1,userCost:1,arpu:1,holding:1,hype:1,capacity:1,velocity:1,build:1,breach:1,copackFee:1,
     sat:0,morale:0,cardFee:0,quality:0,reach:0,pitch:0,lead:0,netShare:0,cogs:[]};
@@ -2883,10 +2883,83 @@ function techFx(s,c){
   if (c.tech) for (const p of ind.rnd) if (p.fx && c.tech[p.id]) add(p.fx);
   if (c.suppliers) for (const sp of ind.suppliers||[]) if (sp.fx && c.suppliers[sp.key]) add(sp.fx);
   if (c.bg==='hustler'){ fx.overhead*=0.85; fx.build*=0.9; }
+  if (sp){ const m=supplyCostMult(s,c); fx.cogs.push(()=>m); if (s.industry==='apps') fx.userCost*=m; fx.sat+=supplySat(c); }
   FXC.set(c,{key,fx});
   return fx;
 }
 function cogsMult(fx,p){ let m=1; for (const f of fx.cogs) m*=f(p); return m; }
+
+/* ------------------------------ SUPPLY CHAIN ------------------------- */
+// Who you buy from, on what terms. Three vendors per industry trade price against reliability and quality.
+// A fixed-price contract locks today's commodity price (for a small premium); spot pays whatever the market charges.
+// Shortages hit harder as you grow: a startup barely notices one, a national chain loses sales and pays for rush orders.
+const VENDOR_TIERS = {
+  budget:  {name:'Budget',   cost:0.93, risk:0.075, sat:-2, desc:'Cheapest, but late deliveries are common and customers notice the quality.'},
+  standard:{name:'Standard', cost:1.00, risk:0.035, sat:0,  desc:'Fair prices and dependable deliveries.'},
+  premium: {name:'Premium',  cost:1.07, risk:0.012, sat:3,  desc:'Costs more, almost never misses a delivery, and customers notice the quality.'},
+};
+const VENDOR_IDS = Object.keys(VENDOR_TIERS);
+const SUPPLY_NAMES = {
+  coffee:  {good:'coffee, milk and baked goods',   v:['Andes Direct Imports','Bluebird Coffee Traders','Highland Reserve Roasters']},
+  food:    {good:'produce, meat and dry goods',    v:['QuickServe Wholesale','Harvest Table Foods','Greenfield Organics']},
+  gym:     {good:'equipment, towels and supplements', v:['FitBulk Supply','IronWorks Commercial','Apex Performance Gear']},
+  sneakers:{good:'rubber, mesh and leather',       v:['Rapid Sole Materials','Meridian Textiles','Alpine Leather & Knit']},
+  apps:    {good:'cloud hosting',                  v:['ValueCloud','Stratus Cloud','Titan Enterprise Cloud']},
+  drinks:  {good:'sugar, electrolytes and bottles',v:['BulkSweet Ingredients','ClearSpring Ingredients','PureSource Naturals']},
+  cars:    {good:'new-car allocation and parts',   v:['Discount Auto Wholesale','Interstate Auto Distributors','Premier Factory Direct']},
+  grocery: {good:'groceries and fresh produce',    v:['ValueLine Distributors','Heartland Grocers Supply','Fresh Fields Co-op']},
+  hotels:  {good:'linens, toiletries and food',    v:['BudgetStay Supply','Hospitality Partners','Grand Amenities Co.']},
+  clothing:{good:'fabric and trims',               v:['QuickCut Fabrics','Loom & Thread Mills','Heritage Organic Cotton']},
+};
+const CONTRACTS = {
+  spot:   {name:'Spot prices',      months:0,  prem:0,    desc:'Pay the market price each month: cheaper when prices fall, painful when they spike.'},
+  fixed12:{name:'Fixed for 1 year', months:12, prem:0.02, desc:'Lock today\'s commodity price for 12 months, for a 2% premium.'},
+  fixed24:{name:'Fixed for 2 years',months:24, prem:0.03, desc:'Lock today\'s commodity price for 24 months, for a 3% premium.'},
+};
+const SHORT_SIZE = [0.3,0.6,1,1.2,1.4];   // shortage odds by company size: gentle for startups, real from the Growing stage
+function supplyOf(c){ return c.supply ||= {vendor:'standard', contract:{kind:'spot'}, backup:false, shortages:[], since:0}; }
+function vendorInfo(s,id){ const t=VENDOR_TIERS[id], n=SUPPLY_NAMES[s.industry]||{good:'supplies',v:['Budget Supply Co.','Standard Supply Co.','Premium Supply Co.']};
+  return Object.assign({id, vendor:n.v[VENDOR_IDS.indexOf(id)], good:n.good}, t); }
+function contractLive(s,c){ const k=c.supply&&c.supply.contract; return !!(k && k.kind!=='spot' && s.t<k.until); }
+// The commodity price this company actually pays: locked by a fixed contract, else the market.
+function commod(s,c){ return c && contractLive(s,c) ? c.supply.contract.lock : s.economy.commodity; }
+// Thin-margin industries (cars, grocery) feel a 1% change in goods costs far more than a café does, so vendor price gaps shrink there.
+const SUPPLY_SCALE = {cars:0.22, grocery:0.3, clothing:0.25, sneakers:0.35, hotels:0.5};
+function supplyScale(s){ return SUPPLY_SCALE[s.industry] ?? 1; }
+function supplyCostMult(s,c){ if (!c || !c.supply) return 1; const sp=c.supply, k=contractLive(s,c)?CONTRACTS[sp.contract.kind]:null, sc=supplyScale(s);
+  return (1+(VENDOR_TIERS[sp.vendor].cost-1)*sc)*(sp.backup?1+0.015*sc:1)*(k?1+k.prem*sc:1); }
+function supplySat(c){ return c && c.supply ? VENDOR_TIERS[c.supply.vendor].sat : 0; }
+function switchVendorCost(s,c){ return Math.round(4000*priceLevel(s)*(1+sizeTier(s))/500)*500; }
+function breakCost(s,c){ if (!contractLive(s,c)) return 0; const left=c.supply.contract.until-s.t, last=(s.history.months.slice(-1)[0]||{}).cogs||0;
+  return Math.round(left*last*0.03/100)*100; }
+function shortageOdds(s,c){ const sp=supplyOf(c), z=sizeTier(s);
+  return VENDOR_TIERS[sp.vendor].risk*SHORT_SIZE[z]*(Object.keys(c.suppliers||{}).length?0.5:1)*(s.economy.commodity>1.15?1.5:1); }
+function setVendor(s,id){ const p=player(s), sp=supplyOf(p); if (!VENDOR_TIERS[id]) return {ok:false, why:'Unknown vendor'};
+  if (sp.vendor===id) return {ok:false, why:'Already your vendor'};
+  const fee=switchVendorCost(s,p)+breakCost(s,p);
+  payNow(p,fee,'other','Switching suppliers');
+  if (contractLive(s,p)) sp.contract={kind:'spot'};   // a new vendor means a new contract
+  sp.vendor=id; sp.since=s.t; addNews(s,`${p.name} switches to ${vendorInfo(s,id).vendor} for its ${vendorInfo(s,id).good}.`,'player',false);
+  return {ok:true, fee}; }
+function setContract(s,kind){ const p=player(s), sp=supplyOf(p), K=CONTRACTS[kind]; if (!K) return {ok:false, why:'Unknown contract'};
+  if (kind==='spot'){ if (!contractLive(s,p)) return {ok:false, why:'You already pay spot prices'}; const fee=breakCost(s,p); payNow(p,fee,'other','Contract break fee'); sp.contract={kind:'spot'}; return {ok:true, fee}; }
+  if (contractLive(s,p)) return {ok:false, why:`Your contract runs until ${dateLabel(s,sp.contract.until)}`};
+  sp.contract={kind, lock:round2(s.economy.commodity), until:s.t+K.months, signedT:s.t}; return {ok:true}; }
+function setBackup(s,on){ const sp=supplyOf(player(s)); sp.backup=!!on; return {ok:true}; }
+// Once a month, after the books close: contracts expire, and a vendor may miss deliveries next month.
+function supplyMonth(s,ctx){
+  const p=player(s); if (!p.alive) return; const sp=supplyOf(p), v=vendorInfo(s,sp.vendor);
+  if (sp.contract.kind!=='spot' && s.t+1>=sp.contract.until){ sp.contract={kind:'spot'};
+    if (!isDelegated(p,'cfo','suppliers')) addNews(s,`Your fixed-price deal with ${v.vendor} ends: you pay spot prices from next month.`,'player',false); }
+  sp.shortages=(sp.shortages||[]).filter(t=>s.t-t<24);
+  if (s.t<3 || !chance(s,shortageOdds(s,p))) return;
+  const z=sizeTier(s), bk=sp.backup, hit=[0.4,0.6,1,1.15,1.3][z];
+  pMod(s,'cogs',1+(bk?0.025:0.09)*hit,1,'Supply shortage');
+  pMod(s,'attract',1-(bk?0.01:0.06)*hit,1,'Supply shortage');
+  sp.shortages.push(s.t);
+  const text = bk ? `${v.vendor} misses deliveries, but your backup supplier covers most of the gap.` : `${v.vendor} misses deliveries of ${v.good}: shelves run thin and rush orders cost extra next month.`;
+  addNews(s,text,'player',z>=2); if (ctx) ctx.headlines.push({text,kind:'player',w:z>=2?3:2});
+}
 // Location formats (food: truck, fast-casual, sit-down). Industries without formats use neutral multipliers.
 const NOFMT = {cap:1, perFTE:1, minCrew:null, rent:1, build:1, overhead:1, price:1, q:1, traffic:1, season:1};
 function fmtOf(s,loc){ const f=IND(s).formats; return (f && loc && loc.format && f[loc.format]) || NOFMT; }
@@ -3057,7 +3130,7 @@ function groceryDemand(s,c,m){
   units *= Math.pow(ref/price,p.elast)*clamp(0.6+c.rep/125,0.6,1.4)*seasonMult(s)*econMult(s);
   const age = s.t-((c.launched||{})[p.id] ?? s.t-12);
   units *= Math.min(1, 0.3+age*0.07);   // shelf placement builds over months
-  const unitCost = p.cost*priceLevel(s)*(1+(p.beans||0)*(s.economy.commodity-1))*cogsMult(techFx(s,c),p);
+  const unitCost = p.cost*priceLevel(s)*(1+(p.beans||0)*(commod(s,c)-1))*cogsMult(techFx(s,c),p);
   return {units, revenue:units*price, cogs:units*unitCost};
 }
 
@@ -3896,6 +3969,29 @@ const EVENTS = [
     resolve:(s,d)=>{ if (chance(s,0.55)){ giveRaise(s,d.pid,0.07); return `${d.name} accepts, a little reluctantly.`; } leavePerson(s,d.pid); return `${d.name} turns it down and resigns.`; }},
    {label:'Refuse', desc:'Hold the line on pay.', cost:()=>0,
     resolve:(s,d)=>{ if (chance(s,0.6)){ leavePerson(s,d.pid); return `${d.name} resigns.`; } const f=findPerson(player(s),d.pid); if(f) f.p.morale=clamp(f.p.morale-20,0,100); return `${d.name} stays, but their heart is not in it.`; }},
+  ]},
+ {id:'vendor_hike', cat:'Problem', choice:true, size:[1,4], cd:18,
+  weight:s=>contractLive(s,player(s)) ? 0 : 0.22,
+  title:'Your supplier raises prices',
+  data:s=>{ const v=vendorInfo(s,supplyOf(player(s)).vendor); return {vendor:v.vendor, good:v.good, pct:rint(s,4,8), win:chance(s,0.45)}; },
+  text:(s,d)=>`${d.vendor} says the cost of ${d.good} is up ${d.pct}% starting next month, citing fuel and labor.`,
+  options:[
+   {label:'Accept it', desc:(s,d)=>`Costs of goods +${d.pct}% for a year.`, cost:()=>0, resolve:(s,d)=>{ pMod(s,'cogs',1+d.pct/100,12,'Supplier price rise'); return 'You sign the new price sheet.'; }},
+   {label:'Push back', desc:'Threaten to take your business elsewhere. They may blink.', cost:()=>0,
+    resolve:(s,d)=>{ if (d.win){ pMod(s,'cogs',1.015,12,'Supplier price rise'); return 'They settle for a much smaller increase.'; } pMod(s,'cogs',1+d.pct/100,12,'Supplier price rise'); return 'They call your bluff. The full increase stands.'; }},
+   {label:'Lock a 2-year deal', desc:'Agree to a 2-year fixed-price contract: the increase shrinks to 2%, but you give up spot prices.', cost:()=>0,
+    resolve:(s,d)=>{ const r=setContract(s,'fixed24'); pMod(s,'cogs',1.02,12,'Supplier price rise'); return r.ok ? 'Signed: prices are fixed for two years.' : 'Signed.'; }},
+  ]},
+ {id:'vendor_fails', cat:'Problem', choice:true, size:[1,4], cd:36,
+  weight:s=>supplyOf(player(s)).vendor==='budget' ? 0.14 : 0,
+  title:'Your supplier goes bust',
+  data:s=>{ const v=vendorInfo(s,'budget'); return {vendor:v.vendor, good:v.good}; },
+  text:(s,d)=>`${d.vendor}, your discount supplier of ${d.good}, has filed for bankruptcy. Trucks stopped coming this morning.`,
+  options:[
+   {label:'Move to a standard supplier', desc:(s,d)=>`${vendorInfo(s,'standard').vendor}: fair prices, dependable. A rough month while they ramp up.`, cost:()=>0,
+    resolve:s=>{ const sp=supplyOf(player(s)); sp.vendor='standard'; sp.since=s.t; sp.contract={kind:'spot'}; pMod(s,'cogs',1.06,1,'Supplier collapse'); pMod(s,'attract',0.96,1,'Supplier collapse'); return `${vendorInfo(s,'standard').vendor} takes over from next month.`; }},
+   {label:'Move to a premium supplier', desc:(s,d)=>`${vendorInfo(s,'premium').vendor}: dearer, but rock solid and better quality.`, cost:()=>0,
+    resolve:s=>{ const sp=supplyOf(player(s)); sp.vendor='premium'; sp.since=s.t; sp.contract={kind:'spot'}; pMod(s,'cogs',1.06,1,'Supplier collapse'); pMod(s,'attract',0.97,1,'Supplier collapse'); return `${vendorInfo(s,'premium').vendor} takes over from next month.`; }},
   ]},
  {id:'dir_poach', cat:'People', choice:true, cd:18,
   weight:s=>{ const p=player(s); return p.regions && Object.values(p.regions).some(d=>d && d.skill>=55 && s.t-d.hiredT>=6) ? 0.45 : 0; },
@@ -5327,6 +5423,7 @@ function endMonth(s){
   for (const c of s.companies) if (c.alive){ c.books = newBooks(c); for (const l of c.locations) l.fteStart=l.staff.fte; }
   for (const c of s.companies) if (c.alive) industryOps(s,c);
   if (p.alive) runDelegation(s,ctx);   // executives' delegated jobs land in next month's books
+  if (p.alive) supplyMonth(s,ctx);   // contracts expire; a vendor may miss next month's deliveries
   if (p.alive && s.t%12===11) startExecReview(s,ctx);   // December closes the year: time for executive reviews
   // 7. rival AI turns
   runRivals(s,m,ctx);
@@ -5395,7 +5492,7 @@ const DELEGATE_TASKS = {
         {id:'upkeep',   name:'Upkeep',           desc:'Renovates locations when the equipment wears down.', kinds:['store']},
         {id:'expansion',name:'Expansion',        desc:'Opens new locations when the chain is healthy and the cash is there.', kinds:['store']},
         {id:'shelf',    name:'Retail pitches',   desc:'Pitches grocery, gas and big-box buyers for shelf space while the co-packer has room.', models:['shelf']} ],
-  cfo:[ {id:'suppliers',name:'Supplier negotiations', desc:'Renegotiates supplier contracts once a year: lower unit costs for the next 12 months.'},
+  cfo:[ {id:'suppliers',name:'Supplier negotiations', desc:'Renegotiates supplier contracts once a year for lower unit costs, and locks in fixed prices when commodity prices are normal or low.'},
         {id:'debt',     name:'Debt management',  desc:'Pays down expensive debt and the credit line when cash piles up; keeps the credit line ready for emergencies.'} ],
   cto:[ {id:'research', name:'R&D pipeline',     desc:'Starts the next R&D project whenever a team is free and cash allows.'},
         {id:'launches', name:'Product launches', desc:'Launches products once R&D unlocks them and cash allows.'} ],
@@ -5495,11 +5592,15 @@ function runDelegation(s,ctx){
       else rep('coo','shelf',`No new shelf deals this month (on shelves in ${n1} ${plural(n1,'city','cities')}).`); }
   }
   // --- CFO ---
-  if (on('cfo','suppliers')){ const since=s.t-(p.delegate.cfoDealT??-99);
+  if (on('cfo','suppliers')){ const since=s.t-(p.delegate.cfoDealT??-99), sp=supplyOf(p), cm=s.economy.commodity;
+    /* lock prices when they are at or below normal; ride spot while they are high and likely to fall back */
+    let locked='';
+    if (!contractLive(s,p) && cm<=1.04+0.03*q('cfo')){ setContract(s, cm<0.96?'fixed24':'fixed12'); locked=` and locked ${IND(s).commodity||'supply'} prices at ${Math.round(cm*100)} for ${CONTRACTS[sp.contract.kind].months} months`; }
     if (since>=12){ p.delegate.cfoDealT=s.t; const cut=0.01+0.025*q('cfo')*noise('cfo',0.4);
       addMod(s,{kind:'cogs',companyId:p.id,mult:1-cut,months:12,label:'Supplier contract'});
-      rep('cfo','suppliers',`renegotiated supplier contracts: unit costs ${fmtPct(cut,1)} lower for the next 12 months.`,true); }
-    else rep('cfo','suppliers',`Current supplier deal runs another ${12-since} ${plural(12-since,'month','months')}, then it gets renegotiated.`);
+      rep('cfo','suppliers',`renegotiated supplier contracts: unit costs ${fmtPct(cut,1)} lower for the next 12 months${locked}.`,true); }
+    else if (locked) rep('cfo','suppliers',locked.slice(5)+'.',true);
+    else rep('cfo','suppliers',`Current supplier deal runs another ${12-since} ${plural(12-since,'month','months')}, then it gets renegotiated.${contractLive(s,p)?` Prices are fixed until ${dateLabel(s,sp.contract.until)}.`:cm>1.04?` Paying spot while prices are high (${Math.round(cm*100)}).`:''}`);
   }
   if (on('cfo','debt')){ let did=false;
     p.credit.auto=true;
@@ -5733,6 +5834,11 @@ function adviceAll(s){
     add({id:'hire-'+r, pri:54, icon:'🧑‍💼', area:'People', title:`Hire a ${EXEC_ROLES[r].name}`, text:`At your size, a ${EXEC_ROLES[r].title} pays off: they ${why}. Expect about ${fmtMoney(sal)} a month.`, go:'people'}); break; }
   for (const r of EXEC_IDS){ const x=p.execs[r], ts=delegateTasks(s,r); if (!x || !ts.length || ts.some(t=>isDelegated(p,r,t.id))) continue;
     add({id:'delegate-'+r, pri:48, icon:'📋', area:'People', title:`Delegate to your ${EXEC_ROLES[r].name}`, text:`${x.name} could run ${ts.map(t=>t.name.toLowerCase()).join(' and ')} for you every month.`, btn:'Delegate all', ok:true, run:()=>{ for (const t of ts) setDelegate(s,r,t.id,true); return {ok:true}; }}); break; }
+  // supply chain
+  { const sp=supplyOf(p), recent=(sp.shortages||[]).filter(t=>s.t-t<12).length, cm=s.economy.commodity, ivn=vendorInfo(s,sp.vendor);
+    if (recent>=2 && !sp.backup) add({id:'sup-backup', pri:58, icon:'🚚', area:'Operations', title:'Line up a backup supplier', text:`${ivn.vendor} missed deliveries ${recent} times this year. A backup supplier costs about 1.5% more on goods and takes most of the sting out of shortages.`, btn:'Add a backup', ok:true, run:()=>setBackup(s,true)});
+    else if (recent>=2 && sp.vendor==='budget') add({id:'sup-upgrade', pri:52, icon:'🚚', area:'Operations', title:'Your cheap supplier keeps letting you down', text:`${recent} shortages this year. A standard supplier costs about 7% more on goods but misses deliveries half as often.`, go:'ops'});
+    if (!contractLive(s,p) && IND(s).commodity && cm<0.95 && z>=1) add({id:'sup-lock', pri:44, icon:'🔒', area:'Operations', title:`${IND(s).commodity[0].toUpperCase()+IND(s).commodity.slice(1)} prices are low`, text:`The commodity index is at ${Math.round(cm*100)}. A fixed-price contract locks that in for a year, for a 2% premium.`, btn:'Lock for 1 year', ok:true, run:()=>setContract(s,'fixed12')}); }
   // regional directors
   if (regionsOn(s)){ const ri=regionInfo(s,p).filter(r=>r.eligible && !r.dir).sort((a,b)=>b.n-a.n)[0], dsal=dirMarketSalary(s,60);
     if (ri && (ri.n>=DIR_MIN+1 || z>=2) && last.gross>dsal*6)
@@ -5988,6 +6094,7 @@ return {
   // people & finance
   TRAITS, RATING_KEYS, RATING_NAMES, EXEC_ROLES, EXEC_IDS, BENEFITS, RATINGS, avgR, mgrFx, effRatings, cultureParts, quitRate,
   benefitCost, mgrMarketSalary, execMarketSalary, interview, recruitSearch, hireManager, hireExec, fireManager, fireExec, giveRaise,
+  VENDOR_TIERS, VENDOR_IDS, CONTRACTS, supplyScale, supplyOf, vendorInfo, contractLive, commod, supplyCostMult, switchVendorCost, breakCost, shortageOdds, setVendor, setContract, setBackup,
   REGIONS, DIR_MIN, regionsOn, regionInfo, dirOf, dirForLoc, dirBoost, dirMarketSalary, dirSearchCost, directorSearch, hireDirector, fireDirector, setDirectorAuto,
   candidateCost, salaryTotal, allPeople, debtTotal, creditScore, creditTerms, takeLoan, prepayLoan, drawCredit, repayCredit,
   emergencyOffer, takeEmergency, rescueOffer, takeRescue, annuity,
@@ -6493,6 +6600,26 @@ function priceStep(pid){ const r=priceRef(pid); return r<10?0.05 : r<50?0.25 : r
 function pxStr(v,pid){ return priceStep(pid)>=1 ? String(Math.round(v)) : v.toFixed(2); }
 function priceInput(pid){ const st=priceStep(pid);
   return `<div class="row" style="justify-content:flex-end;gap:4px"><button class="btn sm" data-price="${pid}" data-d="-1" data-tip="Lower by $${st}">−</button><input type="number" step="${st}" min="0.25" value="${pxStr(P().prices[pid],pid)}" data-priceinput="${pid}" style="width:${st>=100?86:st>=1?66:62}px"><button class="btn sm" data-price="${pid}" data-d="1" data-tip="Raise by $${st}">+</button></div>`; }
+// Who supplies you and on what terms: vendor, contract, backup, recent shortages.
+function supplyCard(){
+  const p=P(), sp=BE.supplyOf(p), cur=BE.vendorInfo(S,sp.vendor), live=BE.contractLive(S,p), cm=S.economy.commodity, k=sp.contract;
+  const odds=BE.shortageOdds(S,p), recent=(sp.shortages||[]).filter(t=>S.t-t<12).length, fee=BE.switchVendorCost(S,p), brk=BE.breakCost(S,p);
+  const vend=BE.VENDOR_IDS.map(id=>{ const v=BE.vendorInfo(S,id), on=sp.vendor===id;
+    return `<div class="tier ${on?'on':''}" ${on?'':`data-vendor="${id}"`} data-tip="${esc(v.desc)}">
+      <div class="nm">${esc(v.vendor)}</div><div class="hint" style="margin:2px 0">${v.name}</div>
+      <div class="mono" style="font-size:12px">cost ×${(1+(v.cost-1)*BE.supplyScale(S)).toFixed(3).replace(/0$/,'')} · ${v.sat>0?'+':''}${v.sat} satisfaction</div>
+      <div class="hint" style="margin:2px 0 0">misses deliveries ${v.risk>=0.06?'often':v.risk>=0.03?'sometimes':'rarely'}</div>${on?'<div class="pill good" style="margin-top:4px">current</div>':''}</div>`; }).join('');
+  const contr=Object.entries(BE.CONTRACTS).map(([id,K])=>{ const on = id==='spot' ? !live : (live && k.kind===id);
+    const dis = id!=='spot' && live && !on;
+    return `<button class="btn sm ${on?'primary':''}" ${on||dis?'disabled':''} data-contract="${id}" data-tip="${esc(K.desc)}${id==='spot'&&live&&brk?` Breaking your contract costs ${fmtFull(brk)}.`:''}">${K.name}</button>`; }).join(' ');
+  const owned=Object.keys(p.suppliers||{}).map(key=>(IND().suppliers||[]).find(x=>x.key===key)).filter(Boolean);
+  return `<div class="card"><h3>Supply chain<span class="r">${T('How it works',`You buy ${cur.good} from one main supplier. Cheaper suppliers miss more deliveries; a shortage raises next month's costs (rush orders) and costs you some customers. Shortages matter more as you grow. A backup supplier softens them; owning a supplier (Deals) halves the risk. Fixed contracts lock today's commodity price.`)}</span></h3>
+    <div class="tiers" style="grid-template-columns:repeat(3,1fr)">${vend}</div>
+    <p class="hint">Switching costs ${fmtMoney(fee)} in setup${live?` plus ${fmtMoney(brk)} to break your current contract`:''}.</p>
+    <div class="row between" style="margin-top:10px;flex-wrap:wrap;gap:8px"><span>${T('Contract',`The commodity index (${IND().commodity||'input'} prices) is ${Math.round(cm*100)} today, where 100 is normal.`)}: ${live?`<b>${BE.CONTRACTS[k.kind].name}</b> at ${Math.round(k.lock*100)}, until ${esc(dateLabel(S,k.until))}`:`<b>spot</b> at ${Math.round(cm*100)}`}</span><span>${contr}</span></div>
+    <div class="row between" style="margin-top:10px"><label class="dlg" data-tip="A second supplier on standby. About 1.5% more on goods; shortages hurt far less."><input type="checkbox" data-backup ${sp.backup?'checked':''}> Backup supplier</label>
+      <span class="hint" style="margin:0">Shortage risk ${fmtPct(odds,1)} a month · ${recent} in the last year${owned.length?` · you own ${owned.map(o=>esc(o.name)).join(', ')}`:''}</span></div></div>`;
+}
 function renderOps(){
   const p=P(), ind=IND();
   const l = opsL();
@@ -6536,7 +6663,8 @@ function renderOps(){
       <p class="hint" style="margin-bottom:0">Cutting headcount costs about ${fmtMoney(BE.cityWage(S,l.cityId)*ind.staff.hours*l.staff.wage*0.5)} per FTE in severance (two weeks' pay), and deep cuts hurt morale.</p>
     </div>
     <div class="card"><h3>Location health</h3><div id="loc-health"></div></div>
-  </div>`;
+  </div>
+  <div class="sp"></div>${delegNote('cfo','suppliers','supplier contracts')}${supplyCard()}`;
 }
 /* ---- industry signature panels ---- */
 function renderSignature(){
@@ -8134,6 +8262,7 @@ document.addEventListener('change', e=>{
   if (t.dataset.relocsite!=null){ relocSite=t.value; renderScreen(); }
   if (t.dataset.campaign!=null){ campaignOn=t.checked; renderScreen(); }
   if (t.dataset.frOn!=null){ P().franchise.on=t.checked; renderScreen(); }
+  if (t.dataset.backup!=null){ BE.setBackup(S,t.checked); softSave(); renderScreen(); toast(t.checked?'Backup supplier on standby.':'Backup supplier dropped.'); }
   if (t.dataset.dirauto!=null){ const [r,k]=t.dataset.dirauto.split(':'); const res=BE.setDirectorAuto(S,r,k,t.checked); if (!res.ok) toast(res.why); softSave(); renderScreen(); }
   if (t.dataset.dlg!=null){ const [r,k]=t.dataset.dlg.split(':'); const res=BE.setDelegate(S,r,k,t.checked); if (!res.ok) toast(res.why); softSave(); renderScreen(); }
   if (t.dataset.autoorder){ const p=P(); (p.autoOrder ||= {})[t.dataset.autoorder]=t.checked; }
@@ -8183,6 +8312,13 @@ document.addEventListener('click', e=>{ const b=e.target.closest('[data-adv],[da
   if (b.dataset.advhide){ BE.adviceHide(S,b.dataset.advhide); softSave(); renderScreen(); return; }
   const r=BE.adviceAct(S,b.dataset.adv); afterAction(r.ok? r.msg : r.why); });
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-rvc]'); if (!b) return; const [r,k]=b.dataset.rvc.split(':'); rvChoice[r]=k; showExecReview(); });
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-vendor],[data-contract]'); if (!b || b.disabled) return; const p=P();
+  if (b.dataset.vendor){ const id=b.dataset.vendor, v=BE.vendorInfo(S,id), fee=BE.switchVendorCost(S,p)+BE.breakCost(S,p);
+    askConfirm(`Switch to ${v.vendor}?`,`${esc(v.desc)} Costs ${fmtMoney(fee)} now${BE.contractLive(S,p)?', including breaking your current contract':''}.`,()=>{ const r=BE.setVendor(S,id); if (!r.ok) return toast(r.why); afterAction(`${v.vendor} supplies you from next month.`); },'Switch'); return; }
+  const kind=b.dataset.contract, K=BE.CONTRACTS[kind];
+  if (kind==='spot') askConfirm('Break your contract?',`You pay ${fmtMoney(BE.breakCost(S,p))} now and go back to spot prices.`,()=>{ const r=BE.setContract(S,'spot'); if (!r.ok) return toast(r.why); afterAction('Back on spot prices.'); },'Break it');
+  else askConfirm(`Sign: ${K.name}?`,`${esc(K.desc)} The commodity index is ${Math.round(S.economy.commodity*100)} today.`,()=>{ const r=BE.setContract(S,kind); if (!r.ok) return toast(r.why); afterAction('Contract signed.'); },'Sign');
+});
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-dlgoff]'); if (!b) return; const [r,k]=b.dataset.dlgoff.split(':'); BE.setDelegate(S,r,k,false); softSave(); renderScreen(); toast('You run it yourself again.'); });
 document.addEventListener('click', e=>{ if (e.target.closest('[data-tier],[data-price],[data-pricemult],[data-fte],[data-mkpreset]')) softSave(); });
 document.addEventListener('change', softSave);

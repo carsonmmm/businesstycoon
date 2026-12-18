@@ -172,6 +172,27 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   p.targetT=-99; BE.setTarget(s,null); ok(BE.segAttract(s,p,p.home)===1, 'targeting everyone is neutral');
   for (let i=0;i<6;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); } ok(s.debugLog.length===0, 'segment game runs clean'); }
 
+// 7f. Divisions and legacy: buy, start, fund and sell divisions with balanced books; hand the company to a successor
+{ const s=BE.newGame({seed:'divtest',industry:'coffee'}), p=BE.player(s);
+  for (let i=0;i<12;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  ok(!BE.holdingsOn(s) && !BE.startDivision(s,'gym').ok, 'holdings locked for a small company');
+  s.unlockHoldings=true; p.cash+=2e7; p.paidIn+=2e7; p.books.cashStart+=2e7;
+  ok(BE.buyDivision(s,BE.divTargets(s)[0].id).ok, 'buy a division');
+  ok(BE.startDivision(s,'gym').ok && !BE.startDivision(s,'gym').ok && !BE.startDivision(s,'coffee').ok, 'start a division once per industry, never your own');
+  const d=p.divisions[1]; BE.presCands(s,d.id); ok(BE.hirePresident(s,d.id,0).ok && d.pres, 'hire a division president');
+  const v0=p.valuation; for (let i=0;i<24;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  ok(s.debugLog.length===0, 'division books reconcile: '+JSON.stringify(s.debugLog.slice(0,2)));
+  ok(BE.divisionsValue(s,p)>0, 'divisions have value');
+  ok(BE.fundDivision(s,d.id,100000).ok, 'fund a division');
+  const r=BE.sellDivision(s,p.divisions[0].id); ok(r.ok && p.divisions.length===1, 'sell a division');
+  for (let i=0;i<2;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  ok(s.debugLog.length===0, 'books reconcile after a sale: '+JSON.stringify(s.debugLog.slice(0,2)));
+  const c=BE.ceoOf(s); ok(!BE.successionReady(s) || c.age>=55, 'succession not ready for a young founder');
+  c.age=66; ok(BE.successionReady(s), 'succession ready at 66');
+  const o=BE.successionOptions(s).find(x=>x.kind==='heir'); ok(BE.handOver(s,o.id).ok && BE.ceoOf(s).gen===2 && s.dynasty.length===1, 'hand over to an heir');
+  for (let i=0;i<6;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); } ok(s.debugLog.length===0, 'second generation runs clean');
+  const s2=BE.deserialize(BE.serialize(s)); ok(BE.ceoOf(s2).gen===2 && BE.player(s2).divisions.length===p.divisions.length, 'divisions and dynasty survive a save'); }
+
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

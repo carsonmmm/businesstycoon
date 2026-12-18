@@ -176,7 +176,7 @@ Ten industries now. The four new ones:
 - **Clearer alerts.** The "Turning customers away" alert used to put a red ! on Operations almost every month in food, grocery and hotels, with no explanation on that screen. Now a short-staffed location is a warning (urgent only when a lot of demand is lost, and informational when your COO runs staffing). A location that is simply full is a note pointing to Locations. Each screen lists its own alerts at the top, and hovering over a ! on the menu shows why it is there.
 
 ### Update 1 of the expansion plan: executive reviews and seasons
-This is the first of several planned steps. Still to come: multiple divisions and a legacy mode.
+This is the first of six steps; all six are now in the game.
 
 **Annual executive reviews.** Every December, each executive who has been on the job for six months gets a review of one to five stars, with the reasons spelled out.
 - **What counts:** results in their area:
@@ -289,6 +289,22 @@ Richer cities have more premium buyers, poorer ones more budget buyers, and big 
 **Events and advice.**
 - Each target brings its own events: a corporate account (business), a luxury magazine feature (premium), and a rival's price war (budget).
 - The advisor points out a group you already suit, and warns when you are aiming at the wrong one.
+
+### Update 6 of the expansion plan: divisions and legacy
+**Holdings.** Once your company reaches the third size stage, a Holdings screen appears. From it you can own other businesses as separate divisions.
+- **Start one** in any industry you are not already in. You put in seed money, and it loses money for a year or two while it grows.
+- **Buy one:** a fresh list of businesses for sale appears each year. Each comes with its own president and some cash.
+- **Presidents:** every division needs one. Hire from three candidates, or replace one later. A division without a president drifts.
+- **Strategy:** set each division to grow (reinvest everything), balanced, or harvest (send most of the profit up to you).
+- **Money:** you can invest more or sell a division. Dividends and sale gains show on your P&L as "Division dividends & gains", and division value counts toward your company's worth.
+- **Events:** buyout offers for a division, and a division in trouble.
+
+**Legacy and succession.** You now have an age and a leadership style.
+- **When:** from age 55 (or after 20 years in charge) you can hand the company to a successor.
+- **Who:** one of two family heirs, a sitting executive, or an outside CEO from a search firm (reliable, but costly).
+- **What changes:** you keep playing as the new CEO, whose skill and style nudge sales and costs. Heirs keep the family stake, minus 20% estate tax on personal wealth.
+- **The clock:** a health scare can force the question, and by 75 succession is due.
+- **Your record:** the career summary counts generations and divisions.
 
 ## Tests
 ```bash

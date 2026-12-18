@@ -1250,10 +1250,11 @@ function effRatings(s,c,loc){
 // How a location's manager (or lack of one) and the exec team change its numbers.
 function mgrFx(s,c,loc){
   const r=effRatings(s,c,loc), t=loc.manager&&loc.manager.trait, cto=c.execs&&c.execs.cto, fx=techFx(s,c);
+  const cf=ceoFx(s,c);
   return {
-    sales: 0.82+0.36*r.sales/100,
+    sales: (0.82+0.36*r.sales/100)*cf.sales,
     prod: (0.85+0.3*r.ops/100)*(0.8+0.4*(loc.skill??0.5))*(cto?1+0.06*cto.skill/100:1)*fx.prod,
-    cost: 1.10-0.2*r.cost/100,
+    cost: (1.10-0.2*r.cost/100)*cf.cost,
     morale: (r.people-50)/2.5 + (t==='mentor'?8:0) - (t==='hothead'?12:0) - (t==='pincher'?5:0) + fx.morale,
     sat: (t==='perfectionist'?4:0) + fx.sat, r,
   };
@@ -2208,6 +2209,7 @@ function bookMonth(s,c,m){
   const gr = m.grocery && m.grocery[c.id];
   if (gr){ b.revenue+=gr.revenue; b.cogs+=gr.cogs; b.revByProduct.grocery=(b.revByProduct.grocery||0)+gr.revenue; c.lastGrocery=gr; }
   if (c.isPlayer && c.intl) bookIntl(s,c,b);   // international markets
+  if (c.isPlayer && c.divisions && c.divisions.length) bookDivisions(s,c,b);   // other businesses you own
   // one-off revenue (catering etc.)
   if (b.extraRevenue){ b.revenue+=b.extraRevenue; b.revByProduct.other=(b.revByProduct.other||0)+b.extraRevenue; b.cogs+=b.extraCogs; }
   b.marketing += marketingSpend(c);
@@ -2224,7 +2226,7 @@ function bookMonth(s,c,m){
   b.gross = b.revenue - b.cogs;
   b.ebitda = b.gross - b.opex;
   serviceDebt(s,c);
-  b.pti = b.ebitda - b.dep - b.writeoff - b.interest;
+  b.pti = b.ebitda - b.dep - b.writeoff - b.interest + (b.divIncome||0);   // division dividends and gains: non-operating
   // taxes with loss carry-forward
   if (b.pti < 0){ c.nol += -b.pti; b.tax = 0; }
   else { const use=Math.min(c.nol,b.pti); c.nol-=use; b.tax = 0.25*(b.pti-use); }
@@ -2268,7 +2270,7 @@ function copackFee(s,c){ const ind=IND(s); return ind.copack ? ind.copack[(c.cop
 function balanceSheet(s,c,closed){
   const ppe = sum(c.locations.map(l=>l.equipCost-l.accumDep));
   const goodwill = c.goodwill||0;
-  const assets = c.cash + c.inventory + ppe + goodwill + (c.investCost||0);
+  const assets = c.cash + c.inventory + ppe + goodwill + (c.investCost||0) + (c.divCost||0);
   const loans = sum(c.loans.map(l=>l.balance)), credit = c.credit.drawn;
   const liabilities = c.payables + loans + credit;
   const open = !closed && c.books;
@@ -2889,6 +2891,123 @@ function techFx(s,c){
   return fx;
 }
 function cogsMult(fx,p){ let m=1; for (const f of fx.cogs) m*=f(p); return m; }
+
+/* ------------------------------ DIVISIONS (HOLDING COMPANY) ---------- */
+// Once you are a national company you can own businesses in other industries. You don't run them day to day:
+// a division president does. You pick the president and the strategy, fund it and collect what it sends up.
+// A division's value counts toward your company's valuation; selling one books a gain or loss.
+const DIV_ECON = {coffee:{m:0.12,g:0.08}, food:{m:0.08,g:0.07}, gym:{m:0.15,g:0.07}, sneakers:{m:0.12,g:0.10}, apps:{m:0.18,g:0.18},
+  drinks:{m:0.10,g:0.09}, cars:{m:0.035,g:0.04}, grocery:{m:0.03,g:0.04}, hotels:{m:0.18,g:0.06}, clothing:{m:0.10,g:0.08}};
+const DIV_STRATS = {
+  grow:    {name:'Grow',     g:0.004,  m:-0.03,  up:0,   desc:'Reinvest everything: faster growth, thinner margins, nothing sent up.'},
+  balanced:{name:'Balanced', g:0,      m:0,      up:0.5, desc:'Send half the profit up and reinvest the rest.'},
+  harvest: {name:'Harvest',  g:-0.004, m:0.025,  up:0.9, desc:'Cut investment and send almost all profit up. Growth slows.'},
+};
+function holdingsOn(s){ return !!s.unlockHoldings || sizeTier(s)>=3 || (player(s).divisions||[]).length>0; }   // unlockHoldings: tests only
+function divSeed(s){ return Math.round(2500000*priceLevel(s)/100000)*100000; }
+function makePresident(s,q){ const skill=clamp(Math.round(55+(q||0)+gauss(s)*12),25,95);
+  return {name:personName(s), age:rint(s,38,60), skill, trait:pick(s,TRAIT_IDS), salary:Math.round(14000*(0.6+0.8*skill/100)*priceLevel(s)/100)*100}; }
+function divValue(s,d){ const ind=INDUSTRIES[d.ind], h=d.hist||[], n=h.length;
+  const g = n>=13 ? h[n-1].rev/Math.max(1,h[n-13].rev)-1 : (DIV_ECON[d.ind].g);
+  return Math.max(0, d.rev*12*ind.valuation.revMult*clamp(1+g*1.5,0.6,2) + d.cash); }
+function divisionsValue(s,c){ return sum((c.divisions||[]).map(d=>divValue(s,d))); }
+// Targets to buy: businesses in other industries, sized against your own. Refreshed once a year.
+function divTargets(s){
+  const p=player(s); if (!s.divTargets || s.t-(s.divTargetsT??-99)>=12){
+    const last=(s.history.months.slice(-1)[0]||{}).rev||100000, ids=Object.keys(INDUSTRIES).filter(id=>id!==s.industry);
+    s.divTargets=[]; s.divTargetsT=s.t;
+    for (let i=0;i<3;i++){ const ind=ids.splice(Math.floor(rnd(s)*ids.length),1)[0], I=INDUSTRIES[ind];
+      const names=(I.chainNames||I.rivalNames||['Holdings']), rev=Math.round(last*(0.12+rnd(s)*0.35)/1000)*1000;
+      const d={id:'dt'+(s.nextPid++), ind, name:pick(s,names), rev, cash:rev*0.5, hist:[]};
+      d.price=Math.round(divValue(s,d)*(1.1+rnd(s)*0.2)/10000)*10000; s.divTargets.push(d); } }
+  return s.divTargets; }
+function newDivision(s,o){ const p=player(s), d=Object.assign({id:'v'+(s.nextPid++), since:s.t, strategy:'balanced', hist:[], last:null, pres:null, upTotal:0}, o);
+  (p.divisions ||= []).push(d); p.divCost=(p.divCost||0)+d.cost; return d; }
+function buyDivision(s,targetId){ const p=player(s), t=(s.divTargets||[]).find(x=>x.id===targetId);
+  if (!holdingsOn(s)) return {ok:false, why:'Grow into a national company first'}; if (!t) return {ok:false, why:'That business is no longer for sale'};
+  if (p.cash<t.price) return {ok:false, why:'Not enough cash'};
+  p.cash-=t.price; p.books.acquisitions+=t.price; s.divTargets=s.divTargets.filter(x=>x!==t);
+  const d=newDivision(s,{ind:t.ind, name:t.name, origin:'bought', rev:t.rev, cash:t.cash, cost:t.price, pres:makePresident(s,0)});
+  addNews(s,`${p.name} buys ${t.name}, moving into ${INDUSTRIES[t.ind].name.toLowerCase()}.`,'player',true); return {ok:true, id:d.id}; }
+function startDivision(s,ind){ const p=player(s), seed=divSeed(s);
+  if (!holdingsOn(s)) return {ok:false, why:'Grow into a national company first'}; if (!INDUSTRIES[ind] || ind===s.industry) return {ok:false, why:'Pick a different industry'};
+  if ((p.divisions||[]).some(d=>d.ind===ind)) return {ok:false, why:'You already have a division there'};
+  if (p.cash<seed) return {ok:false, why:'Not enough cash'};
+  p.cash-=seed; p.books.acquisitions+=seed;
+  const nm=p.name.split(' ')[0]+' '+({coffee:'Coffee',food:'Kitchen',gym:'Fitness',sneakers:'Footwear',apps:'Labs',drinks:'Beverage',cars:'Motors',grocery:'Market',hotels:'Hotels',clothing:'Apparel'}[ind]||'Ventures');
+  const d=newDivision(s,{ind, name:nm, origin:'started', rev:Math.round(seed*0.03), cash:seed, cost:seed, pres:null});
+  addNews(s,`${p.name} launches ${nm}, a new ${INDUSTRIES[ind].name.toLowerCase()} business.`,'player',true); return {ok:true, id:d.id}; }
+function divOf(s,id){ return (player(s).divisions||[]).find(d=>d.id===id)||null; }
+function presCands(s,id){ const d=divOf(s,id); if (!d) return []; if (!d.cands || s.t-(d.candT??-99)>=3){ d.cands=[0,1,2].map(()=>makePresident(s,4)); d.candT=s.t; } return d.cands; }
+function hirePresident(s,id,i){ const d=divOf(s,id); if (!d || !d.cands || !d.cands[i]) return {ok:false, why:'No such candidate'};
+  const sev = d.pres ? d.pres.salary*3 : 0; d.cash-=sev+d.cands[i].salary*0.5; d.pres=d.cands[i]; d.pres.since=s.t; d.cands=null;
+  addNews(s,`${d.pres.name} takes over as president of ${d.name}.`,'player',false); return {ok:true}; }
+function setDivStrategy(s,id,k){ const d=divOf(s,id); if (!d || !DIV_STRATS[k]) return {ok:false, why:'Unknown'}; d.strategy=k; return {ok:true}; }
+function fundDivision(s,id,amt){ const p=player(s), d=divOf(s,id); amt=Math.round(amt); if (!d || !(amt>0)) return {ok:false, why:'Nothing to fund'};
+  if (p.cash<amt) return {ok:false, why:'Not enough cash'};
+  p.cash-=amt; p.books.acquisitions+=amt; p.divCost=(p.divCost||0)+amt; d.cost+=amt; d.cash+=amt; return {ok:true}; }
+function sellDivision(s,id,price){ const p=player(s), d=divOf(s,id); if (!d) return {ok:false, why:'No such division'};
+  const proceeds=Math.round(price ?? divValue(s,d)*(0.9+rnd(s)*0.12)), gain=proceeds-d.cost;
+  p.cash+=proceeds; p.books.acquisitions-=d.cost; p.divCost=Math.max(0,(p.divCost||0)-d.cost); p.books.divIncome=(p.books.divIncome||0)+gain; p.books.paidNow-=gain;
+  p.divisions=p.divisions.filter(x=>x!==d);
+  addNews(s,`${p.name} sells ${d.name} for ${fmtMoney(proceeds)}.`,'player',true); return {ok:true, proceeds, gain}; }
+// Each month: the division grows (or not), earns, sends cash up, or asks headquarters for money. Called from bookMonth.
+function bookDivisions(s,c,b){
+  for (const d of c.divisions||[]){ const E=DIV_ECON[d.ind], st=DIV_STRATS[d.strategy]||DIV_STRATS.balanced, age=s.t-d.since, I=INDUSTRIES[d.ind];
+    const k = d.pres ? (d.pres.skill-55)/45 : -0.5, young = d.origin==='started' ? Math.max(0,1-age/24) : 0;
+    const g = E.g/12 + st.g + k*0.003 + (s.economy.demandIndex-1)*(I.cyclicality||1)*0.03 + young*0.05 + gauss(s)*0.008;
+    d.rev = Math.max(1000, d.rev*(1+g));
+    const margin = E.m + st.m + k*0.02 - young*0.3;
+    let profit = d.rev*margin - (d.pres?Math.min(d.pres.salary,d.rev*0.04):0);   // the president's pay scales with the business
+    d.cash += profit;
+    let up = profit>0 ? profit*st.up : 0;
+    up=Math.min(up,Math.max(0,d.cash)); d.cash-=up; d.upTotal+=up; b.divIncome=(b.divIncome||0)+up;
+    /* idle cash goes back to headquarters once the business stands on its own: a return of capital, not income */
+    if (d.strategy!=='grow' && !young && profit>0 && d.cash>d.rev*3){ const back=Math.min((d.cash-d.rev*3)*0.1, d.cost);
+      if (back>0){ d.cash-=back; d.cost-=back; c.divCost=Math.max(0,(c.divCost||0)-back); b.acquisitions-=back; d.upTotal+=back; } }
+    let fund=0;
+    if (d.cash<0){ fund=Math.round(-d.cash+d.rev*0.5); d.cash+=fund; d.cost+=fund; c.divCost=(c.divCost||0)+fund; b.acquisitions+=fund;
+      if (c.isPlayer) addNews(s,`${d.name} needs ${fmtMoney(fund)} from headquarters to cover its losses.`,'player',false); }
+    d.last={rev:d.rev, profit, up, fund}; d.hist.push({t:s.t, rev:d.rev, profit}); if (d.hist.length>36) d.hist.shift();
+    if (d.pres && s.t%12===11) d.pres.age++;
+  }
+}
+
+/* ------------------------------ LEGACY ------------------------------- */
+// The founder ages. Somewhere past sixty, health and family start asking who comes next. Hand the company to an heir,
+// promote an executive, or hire an outside CEO, and keep playing as the next generation.
+const CEO_TRAITS = {
+  founder:  {name:'Founder',  sales:1,    cost:1,    desc:'Started it all.'},
+  builder:  {name:'Builder',  sales:1.02, cost:1,    desc:'Opens doors and wins customers: sales +2%.'},
+  operator: {name:'Operator', sales:1,    cost:0.98, desc:'Runs a tight ship: location costs −2%.'},
+  visionary:{name:'Visionary',sales:1.03, cost:1.01, desc:'Big ideas, bigger bills: sales +3%, costs +1%.'},
+  steady:   {name:'Steady',   sales:1.01, cost:0.99, desc:'No drama, small gains everywhere.'},
+};
+function ceoOf(s){ const p=player(s); return s.ceo ||= {name:p.founder&&p.founder!=='You'?p.founder:'You', age:p.bg==='veteran'?46:34, gen:1, since:0, trait:'founder', skill:60, kind:'founder'}; }
+function ceoFx(s,c){ if (!c.isPlayer || !s.ceo) return {sales:1, cost:1}; const t=CEO_TRAITS[s.ceo.trait]||CEO_TRAITS.founder, k=(s.ceo.skill-60)/400;
+  return {sales:t.sales*(1+k), cost:t.cost*(1-k*0.5)}; }
+function successionReady(s){ const c=ceoOf(s); return c.age>=55 || s.t-c.since>=240; }
+function successionOptions(s){
+  const p=player(s), c=ceoOf(s);
+  if (!s.heirs || s.heirsT!==c.gen){ s.heirsT=c.gen; const last=(c.name==='You'?LAST[0]:c.name.split(' ').slice(-1)[0]);
+    s.heirs=[0,1].map(()=>({name:pick(s,FIRST)+' '+last, age:rint(s,27,40), skill:clamp(Math.round(52+gauss(s)*14),25,92), trait:pick(s,['builder','operator','visionary','steady'])})); }
+  const out=s.heirs.map((h,i)=>({id:'heir'+i, kind:'heir', name:h.name, age:h.age, skill:h.skill, trait:h.trait, cost:0, note:'Family. Keeps your stake in the family; skill is a gamble.'}));
+  for (const r of EXEC_IDS){ const x=p.execs[r]; if (x) out.push({id:'exec-'+r, kind:'exec', role:r, name:x.name, age:x.age, skill:x.skill, trait:x.skill>=70?'operator':'steady', cost:0, note:`Your ${EXEC_ROLES[r].name}. Knows the business; leaves their seat empty.`}); }
+  out.push({id:'outside', kind:'outside', name:s.outsideCeo ? s.outsideCeo.name : (s.outsideCeo=makePresident(s,10)).name, age:s.outsideCeo.age, skill:s.outsideCeo.skill, trait:'builder', cost:Math.round(250000*priceLevel(s)), note:'An outside CEO from a search firm. Reliable skill, but expensive.'});
+  return out; }
+function handOver(s,optId){
+  const p=player(s), c=ceoOf(s), o=successionOptions(s).find(x=>x.id===optId); if (!o) return {ok:false, why:'No such successor'};
+  if (!successionReady(s)) return {ok:false, why:'It is too early to hand over'};
+  if (o.cost){ if (p.cash<o.cost) return {ok:false, why:'Not enough cash for the search'}; payNow(p,o.cost,'hiring','CEO search'); }
+  if (o.kind==='exec') fireExec(s,p,o.role,true);
+  (s.dynasty ||= []).push({gen:c.gen, name:c.name, from:c.since, to:s.t, valuation:p.valuation, trait:c.trait});
+  if (o.kind==='heir' && s.founder){ const tax=Math.round(Math.max(0,s.founder.cash)*0.2); s.founder.cash-=tax; s.estateTax=(s.estateTax||0)+tax; }
+  s.ceo={name:o.name, age:o.age, gen:c.gen+1, since:s.t, trait:o.trait, skill:o.skill, kind:o.kind};
+  s.heirs=null; s.outsideCeo=null; s.successionDue=false;
+  addNews(s,`${c.name==='You'?'The founder':c.name} hands ${p.name} to ${o.name}${o.kind==='heir'?', the next generation of the family':o.kind==='exec'?', promoted from within':', an outside hire'}.`,'player',true);
+  return {ok:true}; }
+function legacyMonth(s){ const c=ceoOf(s); if (s.t%12===11) c.age++;
+  if (c.age>=75 && !s.successionDue){ s.successionDue=true; addNews(s,`At ${c.age}, ${c.name==='You'?'you are':c.name+' is'} being pressed to name a successor.`,'player',true); } }
 
 /* ------------------------------ CUSTOMER SEGMENTS -------------------- */
 // Every city has a mix of budget, mainstream, premium and business customers, set by its incomes and size.
@@ -4111,6 +4230,38 @@ const EVENTS = [
    {label:'Refuse', desc:'Hold the line on pay.', cost:()=>0,
     resolve:(s,d)=>{ if (chance(s,0.6)){ leavePerson(s,d.pid); return `${d.name} resigns.`; } const f=findPerson(player(s),d.pid); if(f) f.p.morale=clamp(f.p.morale-20,0,100); return `${d.name} stays, but their heart is not in it.`; }},
   ]},
+ {id:'div_offer', cat:'Opportunity', choice:true, cd:18,
+  weight:s=>(player(s).divisions||[]).some(d=>s.t-d.since>=12) ? 0.25 : 0,
+  title:'A buyer wants one of your divisions',
+  data:s=>{ const d=pick(s,player(s).divisions.filter(d=>s.t-d.since>=12)), v=divValue(s,d); return {id:d.id, name:d.name, price:Math.round(v*(1.2+rnd(s)*0.25)/10000)*10000, value:v}; },
+  text:(s,d)=>`A private-equity firm offers ${fmtMoney(d.price)} for ${d.name}, well above the ${fmtMoney(d.value)} it is worth today. They want an answer this month.`,
+  options:[
+   {label:'Sell it', desc:(s,d)=>`Take ${fmtMoney(d.price)} in cash.`, cost:()=>0,
+    resolve:(s,d)=>{ if (!divOf(s,d.id)) return 'The division is already gone.'; const r=sellDivision(s,d.id,d.price); return `Sold. A ${r.gain>=0?'gain':'loss'} of ${fmtMoney(Math.abs(r.gain))} on what you put in.`; }},
+   {label:'Keep it', desc:'It is worth more to you over time.', cost:()=>0, resolve:()=>'You turn them down.'},
+  ]},
+ {id:'div_trouble', cat:'Problem', choice:true, cd:18,
+  weight:s=>(player(s).divisions||[]).some(d=>d.pres && d.pres.skill<50) ? 0.25 : 0,
+  title:'Trouble at one of your divisions',
+  data:s=>{ const d=player(s).divisions.find(d=>d.pres && d.pres.skill<50); return {id:d.id, name:d.name, pres:d.pres.name}; },
+  text:(s,d)=>`${d.name} has missed its plan three quarters running. Its managers say ${d.pres} has lost the room.`,
+  options:[
+   {label:'Replace the president', desc:'Three months of severance from the division. Pick a new one on the Holdings screen.', cost:()=>0,
+    resolve:(s,d)=>{ const x=divOf(s,d.id); if (!x) return 'Moot.'; if (x.pres) x.cash-=x.pres.salary*3; x.pres=null; return `${d.pres} is out. ${d.name} needs a new president.`; }},
+   {label:'Give them a year', desc:'The division shrinks a little while they sort it out.', cost:()=>0,
+    resolve:(s,d)=>{ const x=divOf(s,d.id); if (x){ x.rev*=0.94; if (x.pres) x.pres.skill=Math.min(95,x.pres.skill+6); } return 'A rough patch, but they learn from it.'; }},
+  ]},
+ {id:'ceo_health', cat:'People', choice:true, cd:24,
+  weight:s=>{ const c=ceoOf(s); return c.age>=62 ? 0.12+0.02*(c.age-62) : 0; },
+  title:'A health scare',
+  data:s=>({name:ceoOf(s).name}),
+  text:(s,d)=>`${d.name==='You'?'You spend':d.name+' spends'} a week in the hospital. The doctors say it is time to slow down.`,
+  options:[
+   {label:'Slow down', desc:'Fewer hours for a while: the company coasts for three months.', cost:()=>0,
+    resolve:s=>{ pMod(s,'attract',0.97,3,'CEO on leave'); return 'Long weekends and short meetings. The team steps up.'; }},
+   {label:'Push through', desc:'Back at the desk on Monday. Risky.', cost:()=>0,
+    resolve:s=>{ if (chance(s,0.3)){ s.successionDue=true; return 'A second scare. The family insists: name a successor.'; } return 'You feel fine. For now.'; }},
+  ]},
  {id:'seg_corporate', cat:'Opportunity', choice:true, size:[1,4], cd:20,
   weight:s=>{ const p=player(s); return p.target==='business' && segMatch(s,p,p.home).business>=0.6 ? 0.35 : 0; },
   title:'A big employer wants a corporate account',
@@ -4908,7 +5059,7 @@ function computeValuation(s,c){
   const ppe = sum(c.locations.map(l=>l.equipCost-l.accumDep));
   let op = Math.max(0.5*byRev+0.5*byEbitda, ppe*0.5);
   if (ind.valuation.perUser) op = Math.max(op, totalUsers(c)*ind.valuation.perUser*adj);
-  return Math.max(0, op + c.cash - debtTotal(c));
+  return Math.max(0, op + c.cash - debtTotal(c) + (c.divisions ? divisionsValue(s,c) : 0));
 }
 
 function fmtPx(v){ return (v<0?'-':'')+'$'+Math.abs(v).toFixed(2); }
@@ -5429,7 +5580,7 @@ function careerSummary(s){
   const legacy = nw>=1e9?{stars:5,title:'Legend'}: nw>=1e8?{stars:5,title:'Titan of Industry'}: nw>=2e7?{stars:4,title:'National Player'}: nw>=3e6?{stars:3,title:'Regional Success'}: nw>=5e5?{stars:2,title:'Local Business Owner'}: {stars:1,title:'A Lesson Learned'};
   return {name:p.name, industry:IND(s).name, industryId:s.industry, months:s.t, years:Math.round(s.t/12*10)/10, peak, peakNW, totalRev:p.stats.cumRevenue, totalProfit:p.stats.cumProfit,
     bestYear: best? {year:best.year, ni:best.ni, rev:best.rev} : null, defeated, netWorth:nw, legacy, reason:s.gameOver?s.gameOver.reason:'playing',
-    achievements:Object.keys(s.achieved||{}).length, mode:s.mode, scenario:s.scenario||null, score:s.score||null, color:p.color};
+    achievements:Object.keys(s.achieved||{}).length, generations:(s.dynasty||[]).length+1, divisions:(p.divisions||[]).length, mode:s.mode, scenario:s.scenario||null, score:s.score||null, color:p.color};
 }
 
 /* ------------------------------ MILESTONES -------------------------- */
@@ -5486,7 +5637,7 @@ function recordHistory(s,m){
     payroll:b.payroll, wages:b.wages, hiring:b.hiring, salaries:b.salaries, benefits:b.benefits,
     dInventory:b.dInventory, dPayables:b.dPayables, loanDraws:b.loanDraws, loanRepay:b.loanRepay, equityIn:b.equityIn,
     debt:debtTotal(p), inventory:p.inventory, payables:p.payables, culture:p.people.culture, rating:p.rating, founderPct:p.cap.founder, rent:b.rent, marketing:b.marketing, rnd:b.rnd,
-    overhead:b.overhead, other:b.other, opex:b.opex, ebitda:b.ebitda, dep:b.dep, writeoff:b.writeoff, interest:b.interest, pti:b.pti, tax:b.tax, ni:b.ni,
+    overhead:b.overhead, other:b.other, opex:b.opex, ebitda:b.ebitda, divIncome:b.divIncome||0, dep:b.dep, writeoff:b.writeoff, interest:b.interest, pti:b.pti, tax:b.tax, ni:b.ni,
     capex:b.capex, opCF:b.opCF, invCF:b.invCF, finCF:b.finCF, netCF:b.netCF, cash:p.cash, cashStart:b.cashStart,
     valuation:0, visits:sum(loc.map(l=>(m.locs[l.id]||{served:0}).served)), demand:sum(loc.map(l=>(m.locs[l.id]||{demand:0}).demand)),
     capacity:sum(loc.map(l=>(m.locs[l.id]||{capacity:0}).capacity)),
@@ -5506,8 +5657,8 @@ function recordHistory(s,m){
   s.history.months.push(rec);
   // yearly summaries are kept forever; monthly detail is capped
   const y = s.startYear + Math.floor(s.t/12);
-  const Y = s.history.years[y] ||= {year:y, months:0, rev:0, cogs:0, gross:0, payroll:0, rent:0, marketing:0, rnd:0, overhead:0, other:0, opex:0, ebitda:0, dep:0, writeoff:0, interest:0, pti:0, tax:0, ni:0, capex:0, opCF:0, invCF:0, finCF:0, wages:0, hiring:0, salaries:0, benefits:0, dInventory:0, dPayables:0, loanDraws:0, loanRepay:0, equityIn:0, acquisitions:0, revByProduct:{}};
-  for (const k of ['rev','cogs','gross','payroll','rent','marketing','rnd','overhead','other','opex','ebitda','dep','writeoff','interest','pti','tax','ni','capex','opCF','invCF','finCF','wages','hiring','salaries','benefits','dInventory','dPayables','loanDraws','loanRepay','equityIn','acquisitions']) Y[k]+=rec[k]||0;
+  const Y = s.history.years[y] ||= {year:y, months:0, rev:0, cogs:0, gross:0, payroll:0, rent:0, marketing:0, rnd:0, overhead:0, other:0, opex:0, ebitda:0, dep:0, writeoff:0, interest:0, divIncome:0, pti:0, tax:0, ni:0, capex:0, opCF:0, invCF:0, finCF:0, wages:0, hiring:0, salaries:0, benefits:0, dInventory:0, dPayables:0, loanDraws:0, loanRepay:0, equityIn:0, acquisitions:0, revByProduct:{}};
+  for (const k of ['rev','cogs','gross','payroll','rent','marketing','rnd','overhead','other','opex','ebitda','dep','writeoff','interest','divIncome','pti','tax','ni','capex','opCF','invCF','finCF','wages','hiring','salaries','benefits','dInventory','dPayables','loanDraws','loanRepay','equityIn','acquisitions']) Y[k]+=rec[k]||0;
   for (const k in rec.revByProduct) Y.revByProduct[k]=(Y.revByProduct[k]||0)+rec.revByProduct[k];
   Y.months++; Y.cash=rec.cash; Y.debt=rec.debt; Y.locs=rec.locs; Y.frLocs=rec.frLocs; Y.cities=rec.cities; Y.share=rec.share;
   if (s.history.months.length>MONTHLY_KEEP) s.history.months.shift();
@@ -5630,6 +5781,7 @@ function endMonth(s){
   for (const c of s.companies) if (c.alive) industryOps(s,c);
   if (p.alive) runDelegation(s,ctx);   // executives' delegated jobs land in next month's books
   intlMonth(s);   // currencies move
+  if (p.alive) legacyMonth(s);   // the CEO ages
   if (p.alive) supplyMonth(s,ctx);   // contracts expire; a vendor may miss next month's deliveries
   if (p.alive && s.t%12===11) startExecReview(s,ctx);   // December closes the year: time for executive reviews
   // 7. rival AI turns
@@ -6047,6 +6199,11 @@ function adviceAll(s){
     if (p.target && m[p.target]<0.4) add({id:'seg-bad', pri:62, icon:'🎯', area:'Marketing', title:`You are aiming at the wrong customers`, text:`${segName(s,p.target)} customers want something different from what you offer (${SEGMENTS[p.target].wants.toLowerCase()}). Change your prices and quality, or your target.`, go:'mkt'});
     else if (!p.target){ const best=SEG_IDS.filter(k=>k!=='mainstream').map(k=>[k,mix[k]*(m[k]-0.5)]).sort((a,b)=>b[1]-a[1])[0];
       if (best && m[best[0]]>=0.85) add({id:'seg-pick', pri:38, icon:'🎯', area:'Marketing', title:`Your business suits ${segName(s,best[0]).toLowerCase()} customers`, text:`Your prices and quality are what they want. Targeting them brings more of them in and makes your marketing work harder.`, btn:'Target them', ok:true, run:()=>setTarget(s,best[0])}); } }
+  // holdings and legacy
+  if (holdingsOn(s) && !(p.divisions||[]).length && p.cash>divSeed(s)*2) add({id:'holdings', pri:40, icon:'🏛️', area:'Holdings', title:'You could become a holding company', text:`Your cash could start or buy a business in another industry, run by a president you pick. A new venture costs ${fmtMoney(divSeed(s))}.`, go:'holdings'});
+  for (const d of p.divisions||[]) if (!d.pres){ add({id:'pres-'+d.id, pri:66, icon:'🏛️', area:'Holdings', title:`${d.name} has no president`, text:'Without one, the division drifts: slower growth and thinner margins. Pick one on the Holdings screen.', go:'holdings'}); break; }
+  { const c=ceoOf(s); if (s.successionDue) add({id:'succession-due', pri:90, icon:'👑', area:'Holdings', title:'Name a successor', text:`${c.name==='You'?'You are':c.name+' is'} ${c.age}. The family and the board want to know who comes next.`, go:'holdings'});
+    else if (c.age>=65) add({id:'succession', pri:45, icon:'👑', area:'Holdings', title:'Think about who comes next', text:`${c.name==='You'?'You are':c.name+' is'} ${c.age}. Hand over to an heir, an executive or an outside CEO and keep playing as the next generation.`, go:'holdings'}); }
   // going abroad
   if (intlUnlocked(s) && !Object.keys(p.intl||{}).length && p.cash>intlCosts(s,'can','partner').setup*4)
     add({id:'intl', pri:42, icon:'🌍', area:'Locations', title:'You are big enough to go international', text:`Canada is the easy first step: close to home, little currency risk. A local partner costs ${fmtMoney(intlCosts(s,'can','partner').setup)} to set up and pays you a share; your own operation costs more but keeps all the profit. See the International tab on Locations.`, go:'locs'});
@@ -6313,6 +6470,8 @@ return {
   // people & finance
   TRAITS, RATING_KEYS, RATING_NAMES, EXEC_ROLES, EXEC_IDS, BENEFITS, RATINGS, avgR, mgrFx, effRatings, cultureParts, quitRate,
   benefitCost, mgrMarketSalary, execMarketSalary, interview, recruitSearch, hireManager, hireExec, fireManager, fireExec, giveRaise,
+  DIV_ECON, DIV_STRATS, holdingsOn, divSeed, divValue, divisionsValue, divTargets, buyDivision, startDivision, divOf, presCands, hirePresident, setDivStrategy, fundDivision, sellDivision,
+  CEO_TRAITS, ceoOf, ceoFx, successionReady, successionOptions, handOver,
   SEGMENTS, SEG_IDS, segName, segMix, segMatch, segAttract, segMktMult, customerMix, setTarget,
   INTL_REGIONS, INTL, intlFit, intlUnlocked, intlOf, fxIdx, intlCosts, intlCap, enterIntl, openIntlUnit, setIntlMkt, exitIntl, buyoutCost, buyoutPartner,
   VENDOR_TIERS, VENDOR_IDS, CONTRACTS, supplyScale, supplyOf, vendorInfo, contractLive, commod, supplyCostMult, switchVendorCost, breakCost, shortageOdds, setVendor, setContract, setBackup,
@@ -6537,11 +6696,12 @@ const SCREENS = [
   {id:'markets', name:'Markets',  icon:'↗'},
   {id:'news', name:'News',        icon:'▤'},
   {id:'history', name:'History',  icon:'⌛'},
+  {id:'holdings', name:'Holdings', icon:'♛'},
 ];
 const SCREEN_KEYS = ['1','2','3','4','5','6','7','8','9','0','-'];
 function renderNav(){
   const al = alerts();
-  $('#nav').innerHTML = SCREENS.map((sc,i)=>{
+  $('#nav').innerHTML = SCREENS.filter(sc=>sc.id!=='holdings' || BE.holdingsOn(S) || BE.successionReady(S) || screen==='holdings').map((sc,i)=>{
     const bad = al.filter(a=>a.go===sc.id && a.cls==='bad');
     const badge = bad.length ? `<span class="badge" title="${esc(W(bad.map(a=>a.text).join('\n')))}">!</span>` : '';
     return `<button class="${screen===sc.id?'on':''}" data-screen="${sc.id}"><span style="width:16px;text-align:center">${sc.id==='ops'?IND().icon:sc.icon}</span>${sc.name}${badge}<span class="k">${SCREEN_KEYS[i]||''}</span></button>`;
@@ -6594,7 +6754,7 @@ function W(str,...vals){
 }
 function renderScreen(){
   const main=$('#main'); const y=main.scrollTop;
-  const f = {hq:renderHQ, ops:renderOps, locs:renderLocs, rnd:renderRnd, mkt:renderMkt, people:renderPeople, fin:renderFin, comp:renderComp, news:renderNews, markets:renderMarkets, history:renderHistory}[screen];
+  const f = {hq:renderHQ, ops:renderOps, locs:renderLocs, rnd:renderRnd, mkt:renderMkt, people:renderPeople, fin:renderFin, comp:renderComp, news:renderNews, markets:renderMarkets, history:renderHistory, holdings:renderHoldings}[screen];
   main.innerHTML = W(withScreenAlerts(f())); main.scrollTop=y;
   if (screen==='ops') updateOps();
   if (screen==='mkt') updateMkt();
@@ -7197,6 +7357,62 @@ function renderLocs(){
   return head+renderLocList();
 }
 // International: a few big world regions, each entered with a partner or your own operation.
+// Holdings: other businesses you own (divisions), and who leads the company after you.
+function renderHoldings(){
+  const p=P(), on=BE.holdingsOn(S), divs=p.divisions||[], seed=BE.divSeed(S);
+  const indName=id=>`${BE.INDUSTRIES[id].icon} ${esc(BE.INDUSTRIES[id].name)}`;
+  let body='';
+  if (!on) body=`<div class="card"><h3>Divisions</h3><p class="muted" style="margin-bottom:0">Once you are a national company (see the HQ), you can start or buy businesses in other industries and run ${esc(p.name)} as a holding company. A president runs each one day to day; you set the strategy and collect the cash.</p></div>`;
+  else {
+    const cards=divs.map(d=>{ const L=d.last||{}, v=BE.divValue(S,d), cands=d.pres?null:BE.presCands(S,d.id);
+      const pres = d.pres ? `<b>${esc(d.pres.name)}</b>, ${d.pres.age} ${traitPill(d.pres.trait)} <span class="dim">skill ${d.pres.skill}</span> <button class="btn sm" data-hold="replace" data-id="${d.id}" data-tip="Three months of their pay as severance, from the division.">Replace</button>`
+        : `<span class="warn">No president: the division drifts.</span><table style="margin-top:6px"><tbody>${cands.map((c,i)=>`<tr><td><b>${esc(c.name)}</b>, ${c.age} ${traitPill(c.trait)}</td><td>${rbar(c.skill,null,true)}</td><td class="n">${fmtMoney(c.salary)}/mo</td><td class="n"><button class="btn sm primary" data-hold="hire" data-id="${d.id}" data-i="${i}">Hire</button></td></tr>`).join('')}</tbody></table>`;
+      return `<div class="card"><h3>${esc(d.name)}<span class="r">${indName(d.ind)}</span></h3>
+        <div class="hint" style="margin:0 0 8px">${d.origin==='started'?'Started':'Bought'} ${esc(dateLabel(S,d.since))}</div>
+        <div class="kv">
+          <div class="k">Revenue last month</div><div class="v">${fmtMoney(L.rev||d.rev)}</div>
+          <div class="k">Profit last month</div><div class="v ${(L.profit||0)>=0?'good':'bad'}">${fmtMoney(L.profit||0)}</div>
+          <div class="k">${T('Sent to you','Dividends and returned capital since you took it over.')}</div><div class="v">${fmtMoney(d.upTotal||0)}</div>
+          <div class="k">${T('Worth','Estimated sale value: revenue times an industry multiple, adjusted for growth, plus its cash. Counts toward your valuation.')}</div><div class="v">${fmtMoney(v)}</div>
+          <div class="k">${T('Invested','What you have put in, net of capital returned. Selling for more is a gain.')}</div><div class="v">${fmtMoney(d.cost)}</div>
+          <div class="k">Its cash</div><div class="v">${fmtMoney(d.cash)}</div></div>
+        <div style="margin:10px 0">${pres}</div>
+        <div class="row between" style="flex-wrap:wrap;gap:6px"><span class="seg">${Object.entries(BE.DIV_STRATS).map(([k,st])=>`<button class="${d.strategy===k?'on':''}" data-hold="strat" data-id="${d.id}" data-k="${k}" data-tip="${esc(st.desc)}">${st.name}</button>`).join('')}</span>
+          <span><button class="btn sm" data-hold="fund" data-id="${d.id}" data-tip="Put more cash into the division.">Invest ${fmtMoney(seed/5)}</button> <button class="btn sm danger" data-hold="sell" data-id="${d.id}">Sell</button></span></div></div>`; }).join('');
+    const taken=new Set(divs.map(d=>d.ind).concat([S.industry]));
+    const starts=Object.keys(BE.INDUSTRIES).filter(id=>!taken.has(id)).map(id=>`<button class="btn sm" data-hold="start" data-dind="${id}">${indName(id)}</button>`).join(' ');
+    const targets=BE.divTargets(S).map(t=>`<tr><td><b>${esc(t.name)}</b></td><td>${indName(t.ind)}</td><td class="n">${fmtMoney(t.rev)}/mo</td><td class="n">${fmtMoney(t.price)}</td><td class="n"><button class="btn sm primary" data-hold="buy" data-id="${t.id}">Buy</button></td></tr>`).join('');
+    body=`${divs.length?`<div class="grid g2">${cards}</div><div class="sp"></div>`:''}
+      <div class="grid g2"><div class="card"><h3>Start a new business<span class="r">${fmtMoney(seed)} seed money</span></h3><p class="hint">Starts small and loses money for a year or two while it grows. You pick a president once it exists.</p><div class="row" style="gap:6px;flex-wrap:wrap">${starts||'<span class="muted">You already own a business in every industry.</span>'}</div></div>
+      <div class="card"><h3>Businesses for sale<span class="r hint" style="margin:0">new list each year</span></h3>${targets?`<table><thead><tr><th>Company</th><th>Industry</th><th class="n">Revenue</th><th class="n">Price</th><th></th></tr></thead><tbody>${targets}</tbody></table>`:'<p class="muted">Nothing for sale right now.</p>'}</div></div>`;
+  }
+  return `<div class="pagehead"><div><h2>Holdings</h2><p>Other businesses you own, and who leads ${esc(p.name)} next.</p></div></div>${body}<div class="sp"></div>${legacyCard()}`;
+}
+function legacyCard(){
+  const c=BE.ceoOf(S), ready=BE.successionReady(S), dyn=S.dynasty||[], tr=BE.CEO_TRAITS[c.trait]||BE.CEO_TRAITS.founder;
+  const opts = ready ? BE.successionOptions(S).map(o=>`<tr><td><b>${esc(o.name)}</b>, ${o.age}<div class="hint">${esc(o.note)}</div></td><td>${rbar(o.skill,null,true)}</td><td><span class="pill" data-tip="${esc((BE.CEO_TRAITS[o.trait]||{}).desc||'')}">${esc((BE.CEO_TRAITS[o.trait]||{}).name||o.trait)}</span></td><td class="n">${o.cost?fmtMoney(o.cost):'—'}</td><td class="n"><button class="btn sm primary" data-hold="handover" data-id="${o.id}">Hand over</button></td></tr>`).join('') : '';
+  return `<div class="card"><h3>Leadership and legacy<span class="r">generation ${c.gen}</span></h3>
+    <div class="kv"><div class="k">CEO</div><div class="v">${esc(c.name)}, ${c.age}</div><div class="k">Style</div><div class="v" data-tip="${esc(tr.desc)}">${esc(tr.name)}</div><div class="k">Leading since</div><div class="v">${esc(dateLabel(S,c.since))}</div></div>
+    ${S.successionDue?'<div class="alert bad" style="margin-top:10px">You must name a successor.</div>':''}
+    ${ready?`<h4 style="margin:12px 0 6px">Successors</h4><table><thead><tr><th>Candidate</th><th>Skill</th><th>Style</th><th class="n">Cost</th><th></th></tr></thead><tbody>${opts}</tbody></table>
+      <p class="hint" style="margin-bottom:0">You keep playing as the new CEO. Their skill and style nudge sales and costs across the company. An heir keeps your stake in the family (personal wealth pays 20% estate tax).</p>`
+      :`<p class="hint" style="margin-bottom:0">Succession opens once the CEO is 55 or has led for 20 years. Past 75, the family insists.</p>`}
+    ${dyn.length?`<h4 style="margin:12px 0 6px">The dynasty</h4><table><tbody>${dyn.map(g=>`<tr><td>Generation ${g.gen}</td><td>${esc(g.name)}</td><td class="dim">${esc(dateLabel(S,g.from))} to ${esc(dateLabel(S,g.to))}</td><td class="n">handed over at ${fmtMoney(g.valuation)}</td></tr>`).join('')}</tbody></table>`:''}</div>`;
+}
+function holdAction(d){
+  const p=P(), x=d.id?BE.divOf(S,d.id):null;
+  switch(d.hold){
+    case 'start': askConfirm(`Start a ${BE.INDUSTRIES[d.dind].name.toLowerCase()} business?`,`Put ${fmtMoney(BE.divSeed(S))} of seed money in. Expect a year or two of losses before it pays.`,()=>{ const r=BE.startDivision(S,d.dind); if (!r.ok) return toast(r.why); afterAction('A new division is born.'); },'Start it'); break;
+    case 'buy': { const t=BE.divTargets(S).find(y=>y.id===d.id); if (!t) return; askConfirm(`Buy ${t.name}?`,`Pay ${fmtMoney(t.price)}. It comes with its own president and about ${fmtMoney(t.cash)} of cash.`,()=>{ const r=BE.buyDivision(S,d.id); if (!r.ok) return toast(r.why); afterAction(`${t.name} is yours.`); },'Buy'); break; }
+    case 'hire': { const r=BE.hirePresident(S,d.id,+d.i); if (!r.ok) return toast(r.why); afterAction('New president in place.'); break; }
+    case 'replace': askConfirm(`Replace ${x.pres.name}?`,'Three months of their pay comes out of the division. Then pick a new president.',()=>{ x.cash-=x.pres.salary*3; x.pres=null; afterAction(); },'Replace'); break;
+    case 'strat': { BE.setDivStrategy(S,d.id,d.k); afterAction(); break; }
+    case 'fund': { const amt=BE.divSeed(S)/5; askConfirm(`Invest ${fmtMoney(amt)} in ${x.name}?`,'The cash goes onto the division\'s books for it to spend.',()=>{ const r=BE.fundDivision(S,d.id,amt); if (!r.ok) return toast(r.why); afterAction('Invested.'); },'Invest'); break; }
+    case 'sell': askConfirm(`Sell ${x.name}?`,`Buyers will pay around ${fmtMoney(BE.divValue(S,x))}. You put in ${fmtMoney(x.cost)}.`,()=>{ const r=BE.sellDivision(S,d.id); if (!r.ok) return toast(r.why); afterAction(`Sold for ${fmtMoney(r.proceeds)}.`); },'Sell'); break;
+    case 'handover': { const o=BE.successionOptions(S).find(y=>y.id===d.id); if (!o) return;
+      askConfirm(`Hand the company to ${o.name}?`,`${esc(o.note)} You will keep playing as ${esc(o.name)}. This cannot be undone.`,()=>{ const r=BE.handOver(S,d.id); if (!r.ok) return toast(r.why); afterAction(`${o.name} is now CEO.`); },'Hand over'); break; }
+  }
+}
 function renderIntl(){
   const p=P(), ind=IND(), brand=BE.isBrand(S), unlocked=BE.intlUnlocked(S), pl=BE.priceLevel(S);
   const intro = brand
@@ -7588,7 +7804,7 @@ function finOwnership(){
 
 function periods(){
   const h = hist();
-  const keys=['rev','cogs','gross','payroll','rent','marketing','rnd','overhead','other','opex','ebitda','dep','writeoff','interest','pti','tax','ni','capex','opCF','invCF','finCF','dInventory','dPayables','loanDraws','loanRepay','equityIn','acquisitions'];
+  const keys=['rev','cogs','gross','payroll','rent','marketing','rnd','overhead','other','opex','ebitda','dep','writeoff','interest','divIncome','pti','tax','ni','capex','opCF','invCF','finCF','dInventory','dPayables','loanDraws','loanRepay','equityIn','acquisitions'];
   if (finPeriod==='m') return h.slice(-12).map(x=>Object.assign({label:dateLabel(S,x.t)},x));
   if (finPeriod==='q'){
     const qs={}; for (const x of h){ const y=S.startYear+Math.floor(x.t/12), q=Math.floor((x.t%12)/3)+1, k=y*10+q;
@@ -7629,6 +7845,7 @@ function renderFin(){
     ${line('Depreciation','dep','','Spreading the cost of your café build-out and equipment over 10 years. A real cost, but not a cash payment this month.')}
     ${ps.some(x=>x.writeoff)?line('Write-offs','writeoff'):''}
     ${line('Interest','interest')}
+    ${ps.some(x=>x.divIncome)?line('Division dividends &amp; gains','divIncome','','Cash your divisions send up, plus gains or losses when you sell one. Not part of operating profit.'):''}
     ${line('Pre-tax income','pti','tot')}
     ${line('Taxes','tax','','25% on profits, after using up past losses (loss carry-forward).')}
     ${line('Net income','ni','tot hl')}
@@ -8602,6 +8819,7 @@ document.addEventListener('click', e=>{ const b=e.target.closest('[data-adv],[da
   if (b.dataset.advhide){ BE.adviceHide(S,b.dataset.advhide); softSave(); renderScreen(); return; }
   const r=BE.adviceAct(S,b.dataset.adv); afterAction(r.ok? r.msg : r.why); });
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-rvc]'); if (!b) return; const [r,k]=b.dataset.rvc.split(':'); rvChoice[r]=k; showExecReview(); });
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-hold]'); if (!b || b.disabled) return; holdAction(b.dataset); });
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-target]'); if (!b || b.disabled) return; const k=b.dataset.target||null;
   const r=BE.setTarget(S,k); if (!r.ok) return toast(r.why); afterAction(k?`Now aiming at ${BE.segName(S,k).toLowerCase()} customers.`:'Marketing to everyone again.'); });
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-intl]'); if (!b || b.disabled) return; intlAction(b.dataset); });
@@ -8717,6 +8935,8 @@ const GUIDE = [
   ['Growing','Open new locations (Locations screen), launch products (R&D), franchise once you have 10 healthy locations, or buy other companies. Every new place needs a manager and takes months to ramp up, so grow when you have cash to spare.'],
   ['People','Managers are rated on operations, people, sales and cost control. Pay, benefits and training drive morale; unhappy staff quit. Executives (COO, CFO, CMO, CTO, HR) each make one part of the company better.'],
   ['Delegating','Once you hire an executive, switch on the jobs you want them to run under <b>People → Delegate to your executives</b>: the CMO can set the marketing budget and prices, the COO staffing, upkeep and expansion, the CFO supplier deals and debt, the CTO R&D and launches, and Head of HR manager hiring and retention. They act every month after the books close and report in the Month in Review. Skilled executives make better calls. Executives are expensive, so a small company cannot carry a full team.'],
+  ['Holdings and divisions','Once you are a national company, the Holdings screen lets you start a business in another industry (seed money; it loses money for a year or two while it grows) or buy one from a yearly list. Each division has a president you choose (skill drives growth and margins) and a strategy: Grow reinvests everything, Balanced sends half the profit up, Harvest sends almost all of it. Dividends show up below operating profit; a division\'s value counts toward your valuation; selling one books a gain or a loss.'],
+  ['Legacy and succession','Your CEO ages. From 55 (or after 20 years in charge) you can hand the company to an heir, promote an executive, or hire an outside CEO, and keep playing as the next generation. The new CEO\'s skill and style nudge sales and costs. Past 62, health scares become likely; at 75 the family insists on a successor. The Holdings screen keeps the dynasty\'s history.'],
   ['Customer segments','Every city has budget, mainstream, premium and business customers. Richer cities have more premium buyers, big cities more business buyers (what "business" means depends on your industry: business travelers for hotels, office workers for coffee, teams for apps). On the Marketing screen you can aim at one group. If your prices and quality fit what they want, more of them choose you and your marketing works harder; aim at a group you do not suit and it backfires. You can change your target every three months. Each target brings its own opportunities and problems.'],
   ['International','Once you are a Growing company, the International tab on the Locations screen opens four world regions: Canada, Western Europe, East Asia and Latin America. Enter with a local partner (cheap; a master franchisee or distributor does the work and you take a share) or with your own operation (a costly local office, and for chains every location you build; you keep all the profit and carry all the costs). Results follow how well your US business runs, adjusted for local incomes and costs, how well your industry fits the region, and how well known you are there. Currencies drift: when the dollar is strong, foreign sales are worth less at home. Brands also face import tariffs, which local production removes. A partner can be bought out later.'],
   ['Regional directors','Once you have three locations in one region (Northeast, West, Midwest or South), you can hire a regional director there through a search firm. A director coaches every manager in their region (higher ratings and morale), lifts shift leads at locations with no manager, slows equipment wear and, if you switch it on, hires managers and handles their raises in that region instead of your Head of HR. Brands get regional sales directors instead, who make marketing in the region\'s cities up to 25% more effective once you sell in three of them. Directors are paid like executives, want raises, can be poached and may quit if unhappy. The organization chart on the People screen shows who reports to whom.'],

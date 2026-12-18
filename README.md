@@ -146,6 +146,22 @@ Ten industries now. The four new ones:
 
 **Pacing check:** the balanced bot makes its first profit around months 4–9 in store industries. Strong 5-year challenge runs end in the millions to tens of millions. A 15-year career with steady expansion compounds into the hundreds of millions, which is the scale where an IPO opens up (years 6–10).
 
+### Update: delegation, company stages and the advisor
+**Delegating to your executive team.** People → *Delegate to your executive team* has switches for each executive's jobs. A job can only be switched on once that executive is hired. Each month they act on what they own, and the Month in Review lists what they did.
+- **CMO:** sets the marketing budget and channel mix, and adjusts prices every couple of months from a sales forecast. Pricing is not delegated for app companies.
+- **COO:** sets staffing to demand, renovates worn locations, opens new locations when cash allows (never on credit), and pitches drink shelves.
+- **CFO:** renegotiates supplier contracts once a year for 1–3.5% off, keeps the credit line in order, pays off expensive loans early, and takes an emergency loan in a crisis.
+- **CTO:** starts research and launches finished products when cash allows.
+- **HR:** hires a manager for each location that has none and gives raises to keep unhappy staff from quitting.
+- More skilled executives make better calls. Each executive cuts spending when cash is tight. Screens your team runs show a note with a **Take it back** button.
+- Executives are paid a lot. A full team pays for itself in big companies but can sink a small chain. Delegate when you can afford the salaries.
+
+**Company stages.** Your company grows through five stages: Startup, Small business, Growing company, National company and Corporation. The stage is set by revenue over the last 12 months, scaled to each industry's size. Store count and going public can also move you up. Reaching a new stage makes the news.
+- Some decisions only appear at certain stages: a family loan and local press for startups; consultants, exclusive supplier deals, executive poaching and stadium deals for growing companies; ransomware, naming rights, activist investors (public companies only), regulators and a senator's hearing for big ones. Angel investors, grants and small-business awards stop once you outgrow them.
+- Other decisions scale with you. A bad review becomes a viral post and then a national story. A charity asks for more. A slip-and-fall suit can become a class action.
+
+**The advisor.** HQ has an *Advisor: ideas to grow* card with your current stage and up to five suggestions, ranked by how much they matter. Examples: add staff when you are turning customers away, renovate worn locations, adjust prices, raise marketing, expand, start R&D, launch finished products, pay off expensive loans, franchise, go public, hire or delegate to executives, and fix stockouts. Many suggestions have a button that does the job at once. Others open the right screen. **Hide** puts a suggestion away for six months.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

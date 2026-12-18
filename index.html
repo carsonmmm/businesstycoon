@@ -280,6 +280,16 @@ svg text{fill:var(--muted);font:10px var(--mono)}
   .gl-row{display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
   .gl-t{font-weight:700;font-family:var(--mono)} .gl-f{font-weight:600}
   @media (prefers-reduced-motion:reduce){#tour .hole,#tour .tcard{transition:none}}
+.dlg{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;white-space:nowrap}
+.dlg.off{opacity:.45;cursor:not-allowed}
+.dlglog{margin:0;padding-left:18px;font-size:13px;line-height:1.55}
+.dlglog li{margin:2px 0}
+.advice{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.advice:last-child{border-bottom:0}
+.advice .ic{font-size:18px;line-height:1.2;width:24px;text-align:center}
+.advice .tx{flex:1}
+.advice .tx b{display:block;margin-bottom:2px}
+.advice .bt{display:flex;gap:6px;flex-shrink:0}
 </style>
 </head>
 <body>
@@ -3261,6 +3271,79 @@ function INDUSTRY_EVENTS(){ return [
  {id:'port_delay', cat:'Problem', choice:false, inds:['sneakers','clothing'],
   weight:s=>player(s).orders.length?0.3:0,
   apply:s=>{ for (const o of player(s).orders) o.arrive+=1; return say(s,'ev_port',['Port congestion: factory shipments to {co} are a month late.','A container backlog delays {co}\'s next shipment by a month.'],{co:player(s).name}); }},
+ // ===== SIZE: events that only reach small firms, or only big ones (see sizeTier) =====
+ {id:'family_loan', cat:'Opportunity', choice:true, size:[0,0], weight:s=>s.t>1&&s.t<30?0.25:0,
+  title:'Family offers to help', text:(s,d)=>`Your aunt has been following ${player(s).name} and offers to lend you ${fmtMoney(d.amt)}, interest-free, paid back over two years.`,
+  data:s=>({amt:Math.round(30000*priceLevel(s)*(IND(s).cashMult||1)/1000)*1000}), options:[
+   {label:'Accept, gratefully', desc:'Cash now; about 4% of it back each month for two years.', cost:()=>0,
+    resolve:(s,d)=>{ const p=player(s); p.loans.push({id:'L'+(s.nextPid++), kind:'family', principal:d.amt, balance:d.amt, rate:0, months:24, left:24, payment:Math.round(d.amt/24*100)/100, t:s.t});
+      p.cash+=d.amt; p.books.debtIn+=d.amt; p.books.loanDraws+=d.amt; return 'Thanksgiving will be a little awkward, but the bank account looks better.'; }},
+   {label:'Keep family out of it', desc:'', cost:()=>0, resolve:()=>'You thank her and say no.'},
+  ]},
+ {id:'local_profile', cat:'Opportunity', choice:false, size:[0,1], weight:()=>0.2,
+  apply:s=>{ awA(s,0.02,player(s).home); return say(s,'ev_profile',['The local paper runs a front-page profile of {co}\'s founder.','"Meet the founder": a neighborhood blog interviews the person behind {co}.'],{co:player(s).name}); }},
+ {id:'to_watch', cat:'Opportunity', choice:false, size:[1,2], weight:s=>player(s).rep>55?0.2:0.05,
+  apply:s=>{ repA(s,3); awA(s,0.005); return say(s,'ev_watch',['A business magazine names {co} one of "25 companies to watch".','{co} makes a regional "fastest-growing companies" list.'],{co:player(s).name}); }},
+ {id:'consultants', cat:'Opportunity', choice:true, size:[2,4], weight:()=>0.2,
+  title:'Consultants pitch an efficiency study', text:s=>`A management consulting firm says it can find savings across ${player(s).name}'s ${openLocs(player(s)).length>1?openLocs(player(s)).length+' '+IND(s).locs:'operations'}.`,
+  data:()=>({}), options:[
+   {label:'Hire them', desc:'A big fee; usually 2–4% off costs for a year. Sometimes nothing.', cost:s=>E$(s,9000),
+    resolve:s=>{ if (chance(s,0.25)) return 'A 200-slide deck and very little you did not already know.'; const k=0.96+rnd(s)*0.02; pMod(s,'cogs',k,12,'Efficiency program'); return `They find real savings: costs ${fmtPct(1-k,1)} lower for a year.`; }},
+   {label:'No thanks', desc:'', cost:()=>0, resolve:()=>'You trust your own team.'},
+  ]},
+ {id:'exclusive_supplier', cat:'Opportunity', choice:true, size:[2,4], cd:30, weight:()=>0.15,
+  title:'A supplier wants an exclusive deal', text:s=>`Your biggest supplier offers a volume discount if ${player(s).name} buys only from them for two years.`,
+  data:()=>({}), options:[
+   {label:'Sign for two years', desc:'Costs 4% lower for 24 months. If they stumble, you have no backup.', cost:()=>0,
+    resolve:s=>{ pMod(s,'cogs',0.96,24,'Exclusive supplier'); if (chance(s,0.25)) schedule(s,'supplier_followup',rint(s,6,18),{}); return 'Signed. The savings start next month.'; }},
+   {label:'Keep options open', desc:'', cost:()=>0, resolve:()=>'You keep several suppliers.'},
+  ]},
+ {id:'exec_poach_big', cat:'People', choice:true, size:[2,4], weight:s=>EXEC_IDS.some(r=>player(s).execs[r])?0.2:0,
+  title:'A rival is after one of your executives', text:(s,d)=>`A competitor offers your ${EXEC_ROLES[d.role].name}, ${player(s).execs[d.role].name}, a bigger job.`,
+  data:s=>{ const rs=EXEC_IDS.filter(r=>player(s).execs[r]); return {role:pick(s,rs)}; }, options:[
+   {label:'Match the offer', desc:'A 15% raise and a retention bonus.', cost:(s,d)=>{ const x=player(s).execs[d.role]; return x? Math.round(x.salary*2) : 0; },
+    resolve:(s,d)=>{ const x=player(s).execs[d.role]; if (!x) return 'They already left.'; giveRaise(s,x.id,0.15); return `${x.name} stays.`; }},
+   {label:'Let them go', desc:'Any jobs you delegated to them stop until you hire again.', cost:()=>0,
+    resolve:(s,d)=>{ const p=player(s), x=p.execs[d.role]; if (!x) return 'They already left.'; fireExec(s,p,d.role,true); return `${x.name} leaves for the competitor. The ${EXEC_ROLES[d.role].name} seat is empty.`; }},
+  ]},
+ {id:'case_study', cat:'Opportunity', choice:false, size:[3,4], weight:()=>0.12,
+  apply:s=>{ repA(s,3); awA(s,0.01); return say(s,'ev_case',['A top business school publishes a case study on how {co} grew.','{co} is the cover story of a national business magazine.'],{co:player(s).name}); }},
+ {id:'naming_rights', cat:'Opportunity', choice:true, size:[3,4], cd:36, weight:()=>0.15,
+  title:'Arena naming rights', text:s=>`The new arena in ${CITY[player(s).home].name} is for sale: the name, not the building.`,
+  data:()=>({}), options:[
+   {label:'Buy the naming rights', desc:'A huge check. National awareness and a reputation boost.', cost:s=>E$(s,70000),
+    resolve:s=>{ awA(s,0.03); awA(s,0.05,player(s).home); repA(s,3); return `The ${player(s).name} Arena opens to a sold-out crowd.`; }},
+   {label:'Pass', desc:'', cost:()=>0, resolve:()=>'Another company takes it.'},
+  ]},
+ {id:'ransomware', cat:'Problem', choice:true, size:[3,4], cd:36, weight:s=>0.12*techFx(s,player(s)).breach,
+  title:'Ransomware locks your systems', text:s=>`Hackers have encrypted ${player(s).name}'s systems and demand payment. Registers and booking are down.`,
+  data:()=>({}), options:[
+   {label:'Pay the ransom', desc:'Fast, expensive, and no guarantee.', cost:s=>E$(s,18000), resolve:s=>{ if (chance(s,0.8)) return 'The keys arrive. Systems are back in two days.'; pMod(s,'attract',0.85,1,'Systems down'); return 'They take the money and the keys do not work. A week of chaos follows.'; }},
+   {label:'Restore from backups', desc:'Cheaper, but a rough month for sales.', cost:s=>E$(s,4000), resolve:s=>{ pMod(s,'attract',0.88,1,'Systems down'); repA(s,-1); return 'Two weeks of manual workarounds while IT rebuilds everything.'; }},
+  ]},
+ {id:'activist', cat:'Scandal & PR', choice:true, size:[3,4], cd:48, weight:s=>player(s).pub?0.18:0,
+  title:'An activist investor builds a stake', text:s=>`A hedge fund now owns 5% of ${player(s).name} and publicly demands a buyback.`,
+  data:()=>({}), options:[
+   {label:'Announce a buyback', desc:'Spend about 10% of your cash on shares.', cost:()=>0,
+    resolve:s=>{ const p=player(s), amt=Math.round(Math.max(0,p.cash)*0.1); const r=amt>0? buyback(s,amt) : {ok:false}; if (r && r.ok){ p.pub.sat=clamp((p.pub.sat||50)+8,0,100); return 'The fund declares victory and the stock rises.'; } return 'You cannot afford a meaningful buyback; the fund keeps up the pressure.'; }},
+   {label:'Ignore them', desc:'Your plan, your company.', cost:()=>0,
+    resolve:s=>{ const p=player(s); p.pub.sat=clamp((p.pub.sat||50)-10,0,100); return 'The fund writes an angry open letter. Investors grumble.'; }},
+  ]},
+ {id:'regulators', cat:'Problem', choice:true, size:[4,4], cd:48, weight:s=>(s.history.months.slice(-1)[0]||{}).share>0.15?0.2:0.05,
+  title:'Regulators take a look', text:s=>`Federal regulators open an inquiry into whether ${player(s).name} is getting too big in its markets.`,
+  data:()=>({}), options:[
+   {label:'Cooperate fully', desc:'Lawyers and paperwork. Usually ends quietly.', cost:s=>E$(s,15000), resolve:s=>chance(s,0.85)?'The inquiry closes with no action.':(pMod(s,'attract',0.95,6,'Consent decree'),'A consent decree limits some of your promotions for six months.')},
+   {label:'Fight it', desc:'Cheaper now. If you lose, it gets expensive.', cost:s=>E$(s,5000),
+    resolve:s=>{ if (chance(s,0.6)) return 'The regulators back off.'; const f=E$(s,60000); payNow(player(s),f,'other','Regulatory fine'); repA(s,-6); return `You lose. A ${fmtMoney(f)} fine and bad headlines.`; }},
+  ]},
+ {id:'senator', cat:'Scandal & PR', choice:true, size:[4,4], cd:36, weight:()=>0.15,
+  title:'A senator calls out your pay', text:s=>`A U.S. senator singles out ${player(s).name} in a speech about low wages at big companies.`,
+  data:()=>({}), options:[
+   {label:'Raise frontline pay 5%', desc:'Higher payroll, better morale and reputation.', cost:()=>0,
+    resolve:s=>{ for (const l of player(s).locations) l.staff.wage=round2(l.staff.wage*1.05); morA(s,6); repA(s,5); return 'Headlines praise the raise. Applications pour in.'; }},
+   {label:'Issue a statement', desc:'Point to your benefits and move on.', cost:()=>0,
+    resolve:s=>{ if (chance(s,0.5)) return 'The news cycle moves on.'; repA(s,-5); morA(s,-3); return 'The statement goes over badly. Protesters show up at a few locations.'; }},
+  ]},
  // ---- car dealerships ----
  {id:'chip_shortage', cat:'Problem', choice:false, inds:['cars'], cd:36, weight:s=>s.t>6?0.2:0,
   apply:s=>{ pMod(s,'cogs',1.04,4,'Chip shortage'); pMod(s,'demand',0.92,4,'Chip shortage'); return say(s,'ev_chip',['A chip shortage dries up new-car supply. Wholesale prices jump and lots look empty.','Automakers cut output for lack of chips: fewer cars to sell, and they cost more.'],{}); }},
@@ -3426,10 +3509,12 @@ const EVENTS = [
  {id:'bad_review', cat:'Scandal & PR', choice:true,
   weight:s=>{const l=pLoc(s); return l? Math.max(0.05,(70-l.sat)/25) : 0;},
   title:'A bad review goes viral',
-  text:(s,d)=>`A customer's video of a 25-minute wait and a burnt latte at ${player(s).name} has 400K views and counting.`,
+  text:(s,d)=>{ const z=sizeTier(s), co=player(s).name; return z<=1 ? `A customer's video of a 25-minute wait and a burnt latte at ${co} has 40K views around town.`
+    : z<=2 ? `A customer's video of a 25-minute wait and a burnt latte at ${co} has 400K views, and the regional news picks it up.`
+    : `A video of a 25-minute wait and a burnt latte at ${co} is trending nationally. Cable news asks whether ${co} has grown too fast.`; },
   data:s=>({}),
   options:[
-   {label:'Apologize and comp drinks', desc:'Public apology plus a free-drink day. Costs money, limits damage.', cost:s=>Math.round(1800*priceLevel(s)),
+   {label:'Apologize and comp drinks', desc:'Public apology plus a free-drink day. Costs money, limits damage.', cost:s=>E$(s,1800),
     resolve:(s)=>{ player(s).rep=clamp(player(s).rep-2,0,100); return 'The apology lands well. Some people even come in for the free drink.'; }},
    {label:'Push back publicly', desc:'Post your side of the story. Could win sympathy or backfire.', cost:()=>0,
     resolve:(s)=>{ const p=player(s), h=pLoc(s);
@@ -3707,7 +3792,7 @@ const EVENTS = [
    {label:'Drop them now', desc:'Lose the rest of the campaign, protect the brand.', cost:()=>0, resolve:s=>{ s.modifiers=s.modifiers.filter(m=>m.label!=='Celebrity endorsement'); repA(s,-1); return 'You cut ties fast. The story moves on.'; }},
    {label:'Stand by them', desc:'Loyalty, or a liability.', cost:()=>0, resolve:s=>{ if (chance(s,0.5)){ repA(s,2); return 'It blows over and people respect your loyalty.'; } repA(s,-8); return 'The backlash spreads to you.'; }},
   ]},
- {id:'stadium', cat:'Opportunity', choice:true, weight:s=>s.t>18&&player(s).valuation>2e6?0.25:0,
+ {id:'stadium', cat:'Opportunity', choice:true, size:[2,4], weight:s=>s.t>18&&player(s).valuation>2e6?0.25:0,
   title:'Stadium sponsorship', text:s=>`The ${CITY[player(s).home].name} pro team offers to put ${player(s).name} on the scoreboard for a season.`,
   data:s=>({}), options:[
    {label:'Sponsor the season', desc:'A big check. Strong hometown awareness and reputation.', cost:s=>E$(s,40000),
@@ -3749,19 +3834,19 @@ const EVENTS = [
   ]},
  {id:'tv_feature', cat:'Opportunity', choice:false, weight:s=>0.3,
   apply:s=>{ const c=pcity(s); awA(s,0.025,c); return say(s,'ev_tv',['{co} gets a glowing segment on the {city} morning news.','Local TV crew spends a day at {co}. Great exposure.'],{co:player(s).name,city:CITY[c].name}); }},
- {id:'small_biz_award', cat:'Opportunity', choice:false, weight:s=>player(s).rep>62&&s.t<60?0.25:0,
+ {id:'small_biz_award', cat:'Opportunity', choice:false, size:[0,1], weight:s=>player(s).rep>62&&s.t<60?0.25:0,
   apply:s=>{ repA(s,4); morA(s,3); return say(s,'ev_sbaward',['{co} wins the chamber of commerce\'s Small Business of the Year.','{co} named one of the region\'s best young companies.'],{co:player(s).name}); }},
  {id:'tourism', cat:'Opportunity', choice:false, kinds:['store'], weight:s=>pLoc(s)?0.25:0,
   apply:s=>{ const c=pcity(s); addMod(s,{kind:'demand',cityId:c,mult:1.08,months:2,label:'Tourist season'});
     return say(s,'ev_tour',['Record tourist season expected in {city}.','{city} hosts a major sporting event; hotels are full.'],{city:CITY[c].name}); }},
  {id:'charity', cat:'Opportunity', choice:true, weight:()=>0.3,
-  title:'Charity gala invitation', text:s=>`The city's biggest charity asks ${player(s).name} to sponsor its annual gala.`,
+  title:'A charity asks for support', text:s=>{ const z=sizeTier(s), co=player(s).name; return z<=1 ? `The neighborhood youth league asks ${co} to sponsor its season.` : z<=2 ? `The city's biggest charity asks ${co} to sponsor its annual gala.` : `A national charity asks ${co} to be the lead sponsor of its annual campaign, with your name on every ad.`; },
   data:s=>({}), options:[
    {label:'Be the main sponsor', desc:'Reputation and staff pride.', cost:s=>E$(s,10000), resolve:s=>{ repA(s,4); morA(s,3); return 'Your name is on every table card. A good night.'; }},
    {label:'Send a donation', desc:'A modest check.', cost:s=>E$(s,2000), resolve:s=>{ repA(s,1); return 'They send a thank-you note.'; }},
    {label:'Decline', desc:'', cost:()=>0, resolve:()=>'You pass.'},
   ]},
- {id:'grant', cat:'Opportunity', choice:true, weight:s=>player(s).valuation<5e6?0.25:0.05,
+ {id:'grant', cat:'Opportunity', choice:true, size:[0,2], weight:s=>player(s).valuation<5e6?0.25:0.05,
   title:'A small business grant', text:s=>`The state is handing out growth grants. The paperwork is long, and not everyone gets one.`,
   data:s=>({amt:Math.round(25000*priceLevel(s)*(1+rnd(s))/1000)*1000}), options:[
    {label:'Apply', desc:'Pay a grant writer. About a coin flip.', cost:s=>Math.round(2500*priceLevel(s)),
@@ -3795,7 +3880,7 @@ const EVENTS = [
    {label:'Pay the deposit', desc:'Cost of goods −6% for 12 months.', cost:s=>E$(s,9000), resolve:s=>{ pMod(s,'cogs',0.94,12,'Bulk contract'); return 'Locked in. Margins improve from next month.'; }},
    {label:'Stay flexible', desc:'', cost:()=>0, resolve:()=>'You keep buying month to month.'},
   ]},
- {id:'angel', cat:'Opportunity', choice:true, weight:s=>s.t>4&&s.t<36&&player(s).valuation<4e6&&!player(s).cap.investors.length?0.25:0,
+ {id:'angel', cat:'Opportunity', choice:true, size:[0,1], weight:s=>s.t>4&&s.t<36&&player(s).valuation<4e6&&!player(s).cap.investors.length?0.25:0,
   title:'An angel investor calls', text:(s,d)=>`A successful local entrepreneur offers ${fmtMoney(d.amt)} for ${fmtPct(d.pct,0)} of ${player(s).name}.`,
   data:s=>{ const p=player(s), pre=Math.max(p.valuation,400000)*(0.9+rnd(s)*0.3), amt=Math.round(pre*0.12/10000)*10000; return {amt, pct:round2(amt/(pre+amt))}; },
   options:[
@@ -3837,7 +3922,7 @@ const EVENTS = [
     resolve:s=>{ if (chance(s,0.35)){ repA(s,-12); pMod(s,'attract',0.88,3,'Recall cover-up'); return 'A reporter finds out. The cover-up is worse than the recall.'; } return 'Nobody notices.'; }},
   ]},
  {id:'slip_lawsuit', cat:'Problem', choice:true, weight:s=>0.25,
-  title:'A customer sues', text:s=>`A customer says they were injured at ${player(s).name} and is suing for damages.`,
+  title:'A customer sues', text:s=>sizeTier(s)>=3 ? `A law firm files a class action against ${player(s).name} on behalf of injured customers.` : `A customer says they were injured at ${player(s).name} and is suing for damages.`,
   data:s=>({amt:E$(s,15000)}), options:[
    {label:'Settle', desc:'Pay and move on.', cost:(s,d)=>d.amt, resolve:()=>'Settled with a confidentiality clause.'},
    {label:'Fight it in court', desc:'Legal fees now; maybe nothing more, maybe much more.', cost:s=>E$(s,4000),
@@ -4161,7 +4246,21 @@ function findLoc(s,id){ for (const c of s.companies) for (const l of c.locations
 function addMod(s,m){ if (m.months>0) s.modifiers.push(Object.assign({cityId:null,companyId:null,locId:null},m)); }
 function schedule(s,id,inMonths,data){ s.scheduled.push({id, t:s.t+inMonths, data}); }
 
-function eventFits(s,e){ const ind=IND(s); return (!e.inds || e.inds.includes(ind.id)) && (!e.kinds || e.kinds.includes(ind.kind)); }
+function eventFits(s,e){ const ind=IND(s); if (e.size){ const z=sizeTier(s); if (z<e.size[0] || z>(e.size[1]??4)) return false; }
+  return (!e.inds || e.inds.includes(ind.id)) && (!e.kinds || e.kinds.includes(ind.kind)); }
+// Company size: what kinds of opportunities and problems reach you. Revenue is scaled by the industry's size, and store chains count locations too.
+const SIZE_STAGES = [
+  {name:'Startup',          desc:'Family, friends and local press. Small checks, small problems.'},
+  {name:'Small business',   desc:'Local awards, growth grants and your first real hires.'},
+  {name:'Growing company',  desc:'Consultants, supplier deals and rivals chasing your people.'},
+  {name:'National company', desc:'Business-school case studies, arena deals, cyberattacks, activist investors.'},
+  {name:'Corporation',      desc:'Regulators, senators and the national spotlight.'},
+];
+function sizeTier(s){ const p=player(s), gs=IND(s).goalScale||1, rev=ttmRev(s,p)/gs*(s.history.months.length<12? 12/Math.max(1,s.history.months.length):1);
+  let z = rev<1.5e6?0 : rev<6e6?1 : rev<30e6?2 : rev<150e6?3 : 4;
+  if (!isBrand(s)){ const n=openLocs(p).length; z=Math.max(z, n>=60?4 : n>=20?3 : n>=6?2 : n>=3?1 : 0); }
+  if (p.pub) z=Math.max(z,3);
+  return z; }
 // Shared events were written in café language; other industries get their own nouns.
 function ww(s,str){
   if (typeof str!=='string' || s.industry==='coffee') return str;
@@ -4991,6 +5090,8 @@ function endMonth(s){
   if (p.alive){ advanceResearch(s,p,ctx); staffFranchises(s,p,m); }
   // record history (needed by rivals & valuation)
   const rec = recordHistory(s,m);
+  { const z=sizeTier(s); if (s.sizeMax==null) s.sizeMax=z; else if (z>s.sizeMax){ s.sizeMax=z; const st=SIZE_STAGES[z];
+      ctx.stageUp={tier:z, name:st.name, desc:st.desc}; const text=`${p.name} has grown into a ${st.name.toLowerCase()}.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:5}); } }
   // sanity checks (always computed; shown in ?debug=1)
   const bs = balanceSheet(s,p,true);
   const checks = {month:s.t, bsGap: bs.check, cashGap: (rec.cashStart+rec.netCF)-rec.cash, nan: hasBadNumber(s)};
@@ -4998,6 +5099,7 @@ function endMonth(s){
   // the month is closed: anything from here on (event costs, rival build-outs) lands in next month's books
   for (const c of s.companies) if (c.alive){ c.books = newBooks(c); for (const l of c.locations) l.fteStart=l.staff.fte; }
   for (const c of s.companies) if (c.alive) industryOps(s,c);
+  if (p.alive) runDelegation(s,ctx);   // executives' delegated jobs land in next month's books
   // 7. rival AI turns
   runRivals(s,m,ctx);
   checkRivalHealth(s,ctx);
@@ -5050,9 +5152,181 @@ function buildReview(s,prev,rec,ctx,m){
   const keys = ['rev','cogs','payroll','rent','marketing','overhead','other','dep','interest','tax'];
   const changes = prev ? keys.map(k=>({k, d: k==='rev'? rec.rev-prev.rev : -(rec[k]-prev[k])})).filter(x=>Math.abs(x.d)>=1) : [];
   const heads = ctx.headlines.slice().sort((a,b)=>b.w-a.w).slice(0,3);
-  return {t:s.t, label:dateLabel(s,s.t), rec, prev, changes, headlines:heads, milestones:ctx.milestones, achievements:ctx.achievements||[],
+  return {t:s.t, label:dateLabel(s,s.t), rec, prev, changes, headlines:heads, milestones:ctx.milestones, achievements:ctx.achievements||[], delegated:ctx.delegated||[], stageUp:ctx.stageUp||null,
     decisions:s.pendingDecisions.length, gameOver:s.gameOver, crisis:s.crisis};
 }
+
+/* ------------------------------ DELEGATION -------------------------- */
+// Executives can take recurring jobs off your hands. Each job runs once a month, right after the books close,
+// so its moves land in next month's books exactly like your own. A stronger executive makes better calls:
+// weaker ones are noisier on budgets and prices and more timid about spending.
+const DELEGATE_TASKS = {
+  cmo:[ {id:'budget',   name:'Marketing budget', desc:'Sets the monthly budget and channel mix from revenue, awareness and cash.'},
+        {id:'pricing',  name:'Pricing',          desc:'Moves prices toward what the market will pay: up when you are full, down when you are empty.'} ],
+  coo:[ {id:'staffing', name:'Staffing levels',  desc:'Hires and cuts staff to match demand everywhere.'},
+        {id:'upkeep',   name:'Upkeep',           desc:'Renovates locations when the equipment wears down.', kinds:['store']},
+        {id:'expansion',name:'Expansion',        desc:'Opens new locations when the chain is healthy and the cash is there.', kinds:['store']},
+        {id:'shelf',    name:'Retail pitches',   desc:'Pitches grocery, gas and big-box buyers for shelf space while the co-packer has room.', models:['shelf']} ],
+  cfo:[ {id:'suppliers',name:'Supplier negotiations', desc:'Renegotiates supplier contracts once a year: lower unit costs for the next 12 months.'},
+        {id:'debt',     name:'Debt management',  desc:'Pays down expensive debt and the credit line when cash piles up; keeps the credit line ready for emergencies.'} ],
+  cto:[ {id:'research', name:'R&D pipeline',     desc:'Starts the next R&D project whenever a team is free and cash allows.'},
+        {id:'launches', name:'Product launches', desc:'Launches products once R&D unlocks them and cash allows.'} ],
+  hr: [ {id:'managers', name:'Hiring managers',  desc:'Interviews candidates and hires managers for locations without one.', kinds:['store']},
+        {id:'retention',name:'Pay and retention',desc:'Gives raises to people about to quit and keeps staff wages where morale holds.'} ],
+};
+function delegateTasks(s,role){ const ind=IND(s);
+  return (DELEGATE_TASKS[role]||[]).filter(t=>(!t.kinds||t.kinds.includes(ind.kind)) && (!t.models||t.models.includes(ind.model)) && !(t.id==='pricing' && ind.model==='users')); }
+function isDelegated(c,role,task){ return !!(c.execs[role] && c.delegate && c.delegate[role] && c.delegate[role][task]); }
+function setDelegate(s,role,task,on){ const p=player(s); if (!delegateTasks(s,role).some(t=>t.id===task)) return {ok:false, why:'Not available in this industry'};
+  if (on && !p.execs[role]) return {ok:false, why:`Hire a ${EXEC_ROLES[role].name} first`};
+  ((p.delegate ||= {})[role] ||= {})[task]=!!on; return {ok:true}; }
+// What a delegated executive does this month. Returns short notes for the Month in Review.
+function projectedGross(s,c){ const m=simulateMarket(s); let v=0;
+  for (const l of c.locations){ const r=m.locs[l.id]; if (r && r.revenue!=null) v+=r.revenue-(r.cogs||0); }
+  const o=m.co&&m.co[c.id]; if (o && o.revenue!=null && !c.locations.some(l=>m.locs[l.id] && m.locs[l.id].revenue!=null)) v+=o.revenue-(o.cogs||0);
+  return v; }
+function runDelegation(s,ctx){
+  const p=player(s); if (!p.alive || !p.delegate) return [];
+  const notes=[], ind=IND(s), h=s.history.months, last=h[h.length-1]; if (!last) return notes;
+  const costs=costBase(s), q=r=>p.execs[r]? p.execs[r].skill/100 : 0, nm=r=>`${EXEC_ROLES[r].name} ${p.execs[r].name.split(' ')[0]}`;
+  const say=(r,text)=>notes.push({role:r, text:`${nm(r)} ${text}`});
+  const noise=(r,w)=>1+(rnd(s)-0.5)*w*(1-q(r));
+  const tight = p.cash < costs*0.75 || !!s.crisis;
+  // --- CMO ---
+  if (isDelegated(p,'cmo','budget') && (s.t%3===0 || !!p.delegate.wasTight!==tight || !marketingSpend(p))){
+    p.delegate.wasTight=tight;
+    const aw=nationalAwareness(p), homeAw=(p.brand[p.home]||{aw:aw}).aw, cities=new Set(openLocs(p).map(l=>l.cityId)).size;
+    let pct = 0.055*(isBrand(s)?(ind.botMkt||1):1)*(homeAw<0.3?1.35:homeAw>0.7?0.8:1)*noise('cmo',0.5);
+    if (ind.model==='users') pct = 0.2;
+    // budgets follow gross profit, not revenue: 5% of a car dealer's revenue would eat most of its margin
+    let b = (ind.model==='users' ? last.rev : Math.max(0,last.gross||0)/0.7)*pct; if (tight) b*=s.crisis?0.5:0.7; b=Math.round(b/100)*100;
+    const plan = isBrand(s) ? {social:0.45, influencer:0.3, sponsor:0.15, tv:aw>0.15?0.1:0, local:0}
+      : cities>=5 ? {social:0.35, local:0.25, tv:0.25, sponsor:0.15, influencer:0} : {social:0.45, local:0.4, sponsor:0.15, tv:0, influencer:0};
+    const old=marketingSpend(p); p.marketing={}; for (const ch of ['social','local','tv','influencer','sponsor']) p.marketing[ch]=Math.round(b*(plan[ch]||0)/100)*100;
+    const now=marketingSpend(p); if (Math.abs(now-old)>Math.max(500,old*0.08)) say('cmo',`set marketing to ${fmtMoney(now)} a month${tight?' (cut back while cash is tight)':''}.`);
+  }
+  if (isDelegated(p,'cmo','pricing') && s.t%2===0){
+    // try a small cut, no change and a small rise against the forecast; keep whichever earns the most gross profit.
+    // Satisfaction suffers when prices run ahead of quality, so a rise has to clearly pay for itself.
+    const st=0.03, base=Object.assign({},p.prices), cap=(ind.botPriceCap||1.3)+0.05*q('cmo'), pi0=companyPriceIndex(s,p,p.home);
+    let best=1, bestV=-Infinity;
+    for (const k of [1-st,1,1+st]){ if (k>1 && pi0*k>cap) continue;
+      for (const id in base) p.prices[id]=round2(base[id]*k);
+      const v=projectedGross(s,p)*(k>1?0.985:k<1?0.99:1)*(k===1?1:noise('cmo',0.08));   /* cuts invite price wars */ if (v>bestV){ bestV=v; best=k; } }
+    for (const id in base) p.prices[id]=round2(base[id]*best);
+    if (best!==1) say('cmo',`${best>1?'raised':'cut'} prices ${fmtPct(st,0)}: the forecast says it earns more.`);
+  }
+  // --- COO ---
+  if (isDelegated(p,'coo','staffing')){
+    const ls=openLocs(p), old=ls.map(l=>l.staff.fte), before=sum(old); staffToDemand(s,p,s.crisis? 0.97 : 1.03+0.04*q('coo')*noise('coo',0.3));
+    // small cuts are not worth the severance and the morale hit: only trim clear overstaffing (in a crisis, run lean)
+    if (!s.crisis) ls.forEach((l,i)=>{ if (l.staff.fte<old[i] && l.staff.fte>old[i]*0.82) l.staff.fte=old[i]; });
+    const after=sum(ls.map(l=>l.staff.fte));
+    if (Math.abs(after-before)>=1) say('coo',`${after>before?'added':'cut'} ${fmtNum(Math.abs(after-before))} ${after>before?'staff':'positions'} to match demand.`);
+  }
+  if (isDelegated(p,'coo','upkeep')) for (const l of openLocs(p)){ if (l.hq || l.condition>0.68-0.08*q('coo')) continue;
+    const cost=Math.round(siteBuildCost(s,l.cityId,l.site,l.format,p)*0.22); if (p.cash < cost + costs*2) continue;
+    const r=locAction(s,l.id,'renovate'); if (r && r.ok){ say('coo',`ordered a renovation in ${CITY[l.cityId].name} (${fmtMoney(r.cost)}).`); break; } }
+  if (isDelegated(p,'coo','expansion') && !tight && s.t%2===0){
+    const r=growExpand(s,p,'balanced',{reserve:1.5-q('coo'), noLoan:true});
+    if (r) say('coo',`signed a lease for a new ${ind.sites[r.site].name.toLowerCase()} in ${CITY[r.cityId].name} (${fmtMoney(r.cost)}).`);
+  }
+  if (isDelegated(p,'coo','shelf') && !tight){ const n0=Object.keys(p.dist||{}).length; botShelf(s,p,'balanced'); const n1=Object.keys(p.dist||{}).length; if (n1>n0) say('coo',`won shelf space in ${n1-n0} new ${n1-n0>1?'cities':'city'}.`); }
+  // --- CFO ---
+  if (isDelegated(p,'cfo','suppliers') && s.t-(p.delegate.cfoDealT??-99)>=12){
+    p.delegate.cfoDealT=s.t; const cut=0.01+0.025*q('cfo')*noise('cfo',0.4);
+    addMod(s,{kind:'cogs',companyId:p.id,mult:1-cut,months:12,label:'Supplier contract'});
+    say('cfo',`renegotiated supplier contracts: unit costs ${fmtPct(cut,1)} lower for the next 12 months.`);
+  }
+  if (isDelegated(p,'cfo','debt')){
+    p.credit.auto=true;
+    if (s.crisis && p.cash<0 && takeEmergency(s,p)) say('cfo',`took an emergency loan to get through the cash crisis.`); const spare=p.cash-costs*(3.5-q('cfo'));
+    if (spare>0 && p.credit.drawn>0){ const amt=Math.min(spare,p.credit.drawn); if (repayCredit(s,p,amt)) say('cfo',`paid ${fmtMoney(amt)} off the credit line.`); }
+    const spare2=p.cash-costs*(3.5-q('cfo')), L=p.loans.slice().sort((a,b)=>b.rate-a.rate)[0];
+    if (spare2>20000 && L && L.rate>=s.economy.rate+3){ const amt=Math.round(Math.min(spare2*0.6,L.balance)); if (amt>0 && prepayLoan(s,p,L.id,amt)) say('cfo',`prepaid ${fmtMoney(amt)} of a ${L.rate.toFixed(1)}% loan.`); }
+  }
+  // --- CTO ---
+  if (isDelegated(p,'cto','research') && !tight){ const st=growResearch(s,p,{mult:3-q('cto')}); for (const n of st) say('cto',`started R&D: ${n}.`); }
+  if (isDelegated(p,'cto','launches') && !tight){ const st=growLaunch(s,p,{mult:4.5-1.5*q('cto')}); for (const n of st) say('cto',`launched ${n}.`); }
+  // --- HR ---
+  if (isDelegated(p,'hr','managers') && !tight){
+    for (const l of openLocs(p)){ if (l.manager || l.hq) continue;
+      const c=s.pool.filter(x=>x.kind==='manager'&&!x.rejected).sort((a,b)=>sum(Object.values(b.est).map(e=>e[0]+e[1]))-sum(Object.values(a.est).map(e=>e[0]+e[1])))[0];
+      if (!c) break; if (p.cash < c.salary*6 + costs) break; if (!c.known) interview(s,c.id);
+      if (avgR(c)>=58+8*q('hr')){ if (hireManager(s,c.id,l.id)) say('hr',`hired ${c.name} to run ${CITY[l.cityId].name}.`); } else c.rejected=true;
+      break; }   // one hire a month
+  }
+  if (isDelegated(p,'hr','retention')){
+    for (const f of allPeople(p)){ const x=f.p; if (x.morale<38 && s.t-(x.lastRaiseT??x.hiredT??0)>=6 && p.cash>x.salary*3){ giveRaise(s,x.id,0.06); say('hr',`gave ${x.name} a 6% raise to keep them.`); break; } }
+    for (const l of openLocs(p)){ const w=l.staff.wage;
+      if (l.morale<48 && w<1.06+0.06*q('hr') && s.t-(l.hrRaiseT??-99)>=4){ l.staff.wage=round2(w+0.03); l.hrRaiseT=s.t; say('hr',`raised pay in ${CITY[l.cityId].name} (morale ${Math.round(l.morale)}).`); }
+      else if (l.morale>78 && w>1.02 && tight) l.staff.wage=round2(w-0.02); }
+  }
+  if (ctx) ctx.delegated=notes;
+  if (notes.length){ const lg=(p.delegateLog ||= []); for (const n of notes) lg.unshift({t:s.t, role:n.role, text:n.text}); if (lg.length>40) lg.length=40; }
+  return notes;
+}
+
+/* ------------------------------ ADVISOR ----------------------------- */
+// Suggestions for growing the company, ranked. Problems already have alerts on the HQ; these are opportunities and
+// next steps. Some carry a one-click action (run). Dismissed ideas stay hidden for six months.
+function adviceAll(s){
+  const p=player(s), ind=IND(s), out=[]; if (!p.alive || s.gameOver) return out;
+  const h=s.history.months, last=h[h.length-1]; if (!last) return out;
+  const costs=costBase(s), pl=priceLevel(s), z=sizeTier(s), ls=openLocs(p).filter(l=>!l.hq), store=!isBrand(s);
+  const add=(o)=>out.push(o);
+  // capacity: turning customers away
+  if (store) for (const l of ls){ const r=l.last; if (!r || r.util==null || r.util<1.12 || s.t-l.openedT<3) continue;
+    const lost=Math.round(r.lost||0), staffBound = r.staffCap!=null && r.equipCap!=null && r.staffCap<r.equipCap*0.97;
+    if (staffBound) add({id:'staff-'+l.id, pri:80, icon:'👥', area:'Operations', title:`${CITY[l.cityId].name} is short-staffed`, text:`It turned away about ${fmtNum(lost)} ${ind.units} last month because there were not enough hands. Add staff on the Operations screen.`, go:'ops'});
+    else if ((l.capMult||1)<1.45){ const cost=Math.round(siteBuildCost(s,l.cityId,l.site,l.format,p)*0.15);
+      add({id:'expand-'+l.id, pri:75, icon:'📐', area:'Locations', title:`Expand ${CITY[l.cityId].name}`, text:`It is full and turned away about ${fmtNum(lost)} ${ind.units} last month. Adding space costs ${fmtMoney(cost)} for 15% more capacity.`, btn:`Expand · ${fmtMoney(cost)}`, ok:p.cash>cost+costs, run:()=>locAction(s,l.id,'expand')}); }
+    break; }
+  // worn-out equipment
+  for (const l of ls){ if (l.condition>=0.66) continue; const cost=Math.round(siteBuildCost(s,l.cityId,l.site,l.format,p)*0.22);
+    add({id:'renovate-'+l.id, pri:60, icon:'🔧', area:'Locations', title:`Renovate ${CITY[l.cityId].name}`, text:`Equipment is at ${Math.round(l.condition*100)}% condition, which slows service and hurts satisfaction. A renovation restores it.`, btn:`Renovate · ${fmtMoney(cost)}`, ok:p.cash>cost+costs, run:()=>locAction(s,l.id,'renovate')}); break; }
+  // pricing
+  if (store && ls.length){ const pi=companyPriceIndex(s,p,p.home), u=sum(ls.map(l=>(l.last&&l.last.util)||0))/ls.length;
+    if (pi<0.93 && u>1.02) add({id:'price-up', pri:70, icon:'🏷️', area:'Operations', title:'You may be underpricing', text:`Prices are ${fmtPct(1-pi,0)} below the market and your locations are full. A modest increase usually earns more without losing many ${ind.units}.`, btn:'Raise prices 4%', ok:true, run:()=>{ for (const id in p.prices) p.prices[id]=round2(p.prices[id]*1.04); return {ok:true}; }});
+    if (pi>1.18 && u<0.7) add({id:'price-down', pri:65, icon:'🏷️', area:'Operations', title:'Prices may be scaring people off', text:`Prices are ${fmtPct(pi-1,0)} above the market and your locations are ${fmtPct(1-u,0)} empty.`, btn:'Cut prices 4%', ok:true, run:()=>{ for (const id in p.prices) p.prices[id]=round2(p.prices[id]*0.96); return {ok:true}; }}); }
+  // marketing
+  const aw=store? (p.brand[p.home]||{aw:0}).aw : nationalAwareness(p);
+  if (marketingSpend(p) < last.rev*0.01 && aw<(store?0.45:0.15) && ind.model!=='users') add({id:'mkt', pri:55, icon:'📣', area:'Marketing', title:'Almost nobody has heard of you', text:`${store?'Hometown':'National'} awareness is ${fmtPct(aw,0)} and marketing is under 1% of revenue. Most ${(ind.words&&ind.words.chains)||'businesses'} spend 3–6%. Start with social and local channels.`, go:'mkt'});
+  // growth: idle cash
+  if (store && !p.locations.some(l=>l.status==='building')){ const mature=ls.filter(l=>s.t-l.openedT>=6 && l.last && l.last.profit>0).length;
+    const est=siteBuildCost(s,p.home,ind.startSite||'street',undefined,p);
+    if (mature && mature===ls.length && p.cash>est*1.8+costs*2 && ttm6(s)>0) add({id:'grow', pri:68, icon:'📍', area:'Locations', title:'Time to open another location', text:`Every location is profitable and you have ${fmtMoney(p.cash)} in the bank. Look for a city with room on the Locations screen.`, go:'locs'}); }
+  // R&D and launches
+  if (p.research.active.length<rndSlots(p) && ttm6(s)>0){ const av=ind.rnd.filter(x=>rndState(s,p,x)==='available').sort((a,b)=>a.cost-b.cost)[0];
+    if (av && p.cash>rndCost(s,p,av)*2+costs) add({id:'rnd-'+av.id, pri:50, icon:'🔬', area:'R&D', title:`Start R&D: ${av.name}`, text:`${av.desc} It takes about ${av.months} months.`, btn:`Start · ${fmtMoney(rndCost(s,p,av))}`, ok:true, run:()=>startResearch(s,av.id)}); }
+  for (const pr of ind.products){ if (p.products[pr.id] || !productUnlocked(p,pr) || !pr.launch) continue; const c=launchCost(s,p,pr);
+    if (p.cash>c*2+costs){ add({id:'launch-'+pr.id, pri:58, icon:'🚀', area:'Products', title:`Launch ${pr.name}`, text:pr.desc||'R&D has unlocked it.', btn:`Launch · ${fmtMoney(c)}`, ok:true, run:()=>launchProduct(s,pr.id)}); break; } }
+  // money
+  const L=p.loans.filter(l=>l.rate>=11).sort((a,b)=>b.rate-a.rate)[0];
+  if (L && p.cash>costs*3+20000){ const amt=Math.round(Math.min(L.balance,p.cash-costs*3)); add({id:'prepay', pri:57, icon:'💳', area:'Finance', title:`Pay down your ${L.rate.toFixed(1)}% loan`, text:`It costs you about ${fmtMoney(L.balance*L.rate/1200)} a month in interest, and you have spare cash.`, btn:`Prepay ${fmtMoney(amt)}`, ok:true, run:()=>({ok:prepayLoan(s,p,L.id,amt)})}); }
+  if (ind.franchise && franchiseUnlocked(s,p) && !p.franchise.on) add({id:'franchise', pri:62, icon:'🤝', area:'Locations', title:'Start franchising', text:'You have enough healthy locations to sell franchises: fees and royalties with almost no capital.', btn:'Open the program', ok:true, run:()=>{ p.franchise.on=true; return {ok:true}; }});
+  if (z>=3 && !p.pub && ipoState(s)==='ready') add({id:'ipo', pri:52, icon:'🔔', area:'Markets', title:'You could go public', text:'You meet every requirement for an IPO. Selling shares raises a lot of cash for expansion, at the price of a board and quarterly expectations.', go:'markets'});
+  // the executive team
+  const execPay=sum(EXEC_IDS.map(r=>p.execs[r]?p.execs[r].salary:0)), gross=Math.max(1,last.gross||0);
+  if (execPay>gross*0.35 && execPay>0) add({id:'execcost', pri:85, icon:'⚠️', area:'People', title:'Your executive team is expensive for your size', text:`Executive salaries are ${fmtMoney(execPay)} a month, ${fmtPct(execPay/gross,0)} of gross profit. Until the company grows, consider fewer executives.`, go:'people'});
+  const want = [['coo', ls.length>=4 || z>=2, 'runs operations at every location and can take over staffing, upkeep and expansion'],
+    ['cfo', z>=2 || debtTotal(p)>costs*6, 'lowers borrowing costs, negotiates with suppliers and can manage your debt'],
+    ['cmo', marketingSpend(p)>EXEC_ROLES.cmo.base*pl*1.2, 'makes every marketing dollar work harder and can run the budget and prices'],
+    ['hr',  sum(ls.map(l=>l.staff.fte))>60, 'cuts turnover across a big workforce and can hire managers for you'],
+    ['cto', z>=2 && ind.rnd.some(x=>rndState(s,p,x)==='available'), 'adds a second R&D team and can run the pipeline and launches']];
+  for (const [r,cond,why] of want){ const sal=EXEC_ROLES[r].base*pl; if (p.execs[r] || !cond || last.gross<sal*5) continue;
+    add({id:'hire-'+r, pri:54, icon:'🧑‍💼', area:'People', title:`Hire a ${EXEC_ROLES[r].name}`, text:`At your size, a ${EXEC_ROLES[r].title} pays off: they ${why}. Expect about ${fmtMoney(sal)} a month.`, go:'people'}); break; }
+  for (const r of EXEC_IDS){ const x=p.execs[r], ts=delegateTasks(s,r); if (!x || !ts.length || ts.some(t=>isDelegated(p,r,t.id))) continue;
+    add({id:'delegate-'+r, pri:48, icon:'📋', area:'People', title:`Delegate to your ${EXEC_ROLES[r].name}`, text:`${x.name} could run ${ts.map(t=>t.name.toLowerCase()).join(' and ')} for you every month.`, btn:'Delegate all', ok:true, run:()=>{ for (const t of ts) setDelegate(s,r,t.id,true); return {ok:true}; }}); break; }
+  // goods brands: stock
+  if (ind.model==='goods' && (last.stockout||0)>0.12) add({id:'stock', pri:72, icon:'📦', area:'Operations', title:'You are running out of stock', text:`${fmtPct(last.stockout,0)} of buyers found nothing to buy last month. Order more, or let automatic reorders cover more months.`, go:'ops'});
+  const hidden=s.adviceHidden||{};
+  return out.filter(o=>!(hidden[o.id]!=null && s.t-hidden[o.id]<6)).sort((a,b)=>b.pri-a.pri);
+}
+function advice(s,n=6){ return adviceAll(s).slice(0,n).map(({run,...o})=>Object.assign(o,{act:!!run})); }
+function adviceAct(s,id){ const o=adviceAll(s).find(x=>x.id===id); if (!o || !o.run) return {ok:false, why:'That suggestion no longer applies'};
+  const r=o.run(); const ok = r===true || (r && r.ok); return ok ? {ok:true, msg:o.title+': done.'} : {ok:false, why:(r&&r.why)||'Could not do that right now'}; }
+function adviceHide(s,id){ (s.adviceHidden ||= {})[id]=s.t; }
 
 /* ------------------------------ BOTS (headless tests) --------------- */
 // Simple strategies used by the ?debug=1 balance harness and Node tests.
@@ -5085,41 +5359,58 @@ const BOTS = {
 // Growth policy shared by the balanced and max-expansion bots.
 function botGrow(s,p,mode){
   const h=s.history.months, last=h[h.length-1]; if (!last) return;
-  const costs = Math.max(20000, last.rev-last.ni), ttm=sum(h.slice(-6).map(x=>x.ni));
-  // expansion
-  if (!p.locations.some(l=>l.status==='building')){
-    const mature=openLocs(p).filter(l=>s.t-l.openedT>=4 && l.last && !l.last.building);
-    const avgP = mature.length? sum(mature.map(l=>l.last.profit))/mature.length : 0;
-    const cands = CITIES.map(city=>{ const have=locsIn(p,city.id).length; if (have>=Math.floor(cityCap(s,city.id)*0.6)) return null;
-      const all=sum(s.companies.filter(c=>c.alive).map(c=>locsIn(c,city.id).length));
-      const score = slotsInCity(s,city.id)/(1+all)*Math.pow(city.income,0.6)/city.rent*(have?1.4:1)*(city.id===p.home?1.6:1)*(CITY[p.home].region===city.region?1.2:1);
-      return {id:city.id, score, have}; }).filter(Boolean).sort((a,b)=>b.score-a.score);
-    const c0=cands[0];
-    const ind=IND(s); let site=null, fmt;
-    if (c0 && ind.id==='coffee') site = CITY[c0.id].rent>1.3 ? 'suburb' : 'street';
-    else if (c0 && !isBrand(s)){ fmt = ind.formats ? (formatOk(s,p,'fastcasual')?'fastcasual':'truck') : undefined;
-      const os=siteOptions(s,p,c0.id,fmt).filter(o=>!o.why && (!ind.formats || o.format===fmt));
-      os.sort((a,b)=>(b.traffic*Math.min(1.2,b.cap)/(b.rent+b.cost/60))-(a.traffic*Math.min(1.2,a.cap)/(a.rent+a.cost/60))); site=os[0]&&os[0].key;
-      if (ind.botSite && os.some(o=>o.key===ind.botSite)) site=ind.botSite; }   // capital-heavy industries grow with a sensible mid-size site
-    else if (c0 && ind.model==='goods' && p.locations.length<6 && p.cash>3e6){ const os=siteOptions(s,p,c0.id).filter(o=>!o.why); site=os[0]&&os[0].key; }
-    if (c0 && site){ const cost=siteBuildCost(s,c0.id,site,fmt,p), camp=c0.have?0:campaignCost(s,c0.id);
-      const healthy = avgP > 4000 && ttm > 0;
-      if (mode!=='max' && healthy && p.cash < cost*1.3+camp+costs*0.75 && p.cash > cost*0.5+costs*0.5 && debtTotal(p) < cost){
-        const t=creditTerms(s,p), want=Math.min(t.max, Math.round(cost*0.7/1000)*1000);
-        if (want>=cost*0.4 && t.terms[2].rate!=null && t.terms[2].rate<12) takeLoan(s,p,want,60,'term'); }
-      const go = mode==='max' ? p.cash > cost*1.05
-        : (p.cash > cost*1.3 + camp + costs*0.75 && healthy);
-      if (go) openLocation(s,c0.id,site,{format:fmt, campaign: mode!=='max' && !c0.have && p.cash>cost+camp*2}); }
-  }
+  growExpand(s,p,mode);
   if (mode==='max') return;
   // R&D, products, franchising: once the chain has a few locations
   if (p.locations.length<3 && p.cash<1e6 && !(isBrand(s) && p.cash>3e5)) return;
+  growResearch(s,p); growLaunch(s,p);
+  if (IND(s).franchise && franchiseUnlocked(s,p) && !p.franchise.on) p.franchise.on=true;
+}
+function costBase(s){ const h=s.history.months, last=h[h.length-1]; return last? Math.max(20000, last.rev-last.ni) : 20000; }
+function ttm6(s){ return sum(s.history.months.slice(-6).map(x=>x.ni)); }
+// The expansion choice shared by the bots and a delegated COO. opts.reserve adds months of costs to keep in the bank.
+function growExpand(s,p,mode,opts={}){
+  const h=s.history.months, last=h[h.length-1]; if (!last) return null;
+  const costs = Math.max(20000, last.rev-last.ni), ttm=sum(h.slice(-6).map(x=>x.ni)), reserve=opts.reserve||0;
+  if (p.locations.some(l=>l.status==='building')) return null;
+  const mature=openLocs(p).filter(l=>s.t-l.openedT>=4 && l.last && !l.last.building);
+  const avgP = mature.length? sum(mature.map(l=>l.last.profit))/mature.length : 0;
+  const cands = CITIES.map(city=>{ const have=locsIn(p,city.id).length; if (have>=Math.floor(cityCap(s,city.id)*0.6)) return null;
+    const all=sum(s.companies.filter(c=>c.alive).map(c=>locsIn(c,city.id).length));
+    const score = slotsInCity(s,city.id)/(1+all)*Math.pow(city.income,0.6)/city.rent*(have?1.4:1)*(city.id===p.home?1.6:1)*(CITY[p.home].region===city.region?1.2:1);
+    return {id:city.id, score, have}; }).filter(Boolean).sort((a,b)=>b.score-a.score);
+  const c0=cands[0];
+  const ind=IND(s); let site=null, fmt;
+  if (c0 && ind.id==='coffee') site = CITY[c0.id].rent>1.3 ? 'suburb' : 'street';
+  else if (c0 && !isBrand(s)){ fmt = ind.formats ? (formatOk(s,p,'fastcasual')?'fastcasual':'truck') : undefined;
+    const os=siteOptions(s,p,c0.id,fmt).filter(o=>!o.why && (!ind.formats || o.format===fmt));
+    os.sort((a,b)=>(b.traffic*Math.min(1.2,b.cap)/(b.rent+b.cost/60))-(a.traffic*Math.min(1.2,a.cap)/(a.rent+a.cost/60))); site=os[0]&&os[0].key;
+    if (ind.botSite && os.some(o=>o.key===ind.botSite)) site=ind.botSite; }   // capital-heavy industries grow with a sensible mid-size site
+  else if (c0 && ind.model==='goods' && p.locations.length<6 && p.cash>3e6){ const os=siteOptions(s,p,c0.id).filter(o=>!o.why); site=os[0]&&os[0].key; }
+  if (!(c0 && site)) return null;
+  const cost=siteBuildCost(s,c0.id,site,fmt,p), camp=c0.have?0:campaignCost(s,c0.id);
+  const healthy = avgP > 4000 && ttm > 0;
+  if (mode!=='max' && !opts.noLoan && healthy && p.cash < cost*1.3+camp+costs*(0.75+reserve) && p.cash > cost*0.5+costs*0.5 && debtTotal(p) < cost){
+    const t=creditTerms(s,p), want=Math.min(t.max, Math.round(cost*0.7/1000)*1000);
+    if (want>=cost*0.4 && t.terms[2].rate!=null && t.terms[2].rate<12) takeLoan(s,p,want,60,'term'); }
+  const go = mode==='max' ? p.cash > cost*1.05
+    : (p.cash > cost*1.3 + camp + costs*(0.75+reserve) && healthy);
+  if (!go) return null;
+  const r=openLocation(s,c0.id,site,{format:fmt, campaign: mode!=='max' && !c0.have && p.cash>cost+camp*2});
+  return r && r.ok ? {cityId:c0.id, site, cost} : null;
+}
+function growResearch(s,p,opts={}){
+  const costs=costBase(s), ttm=ttm6(s), out=[];
   const order= IND(s).id==='coffee' ? ['pos','menulab','loyalty','app','kitchen','energy','direct','nitro','delivery','ai_sched','roasting','drivethru'] : IND(s).rnd.map(x=>x.id);
   for (const id of order){ const proj=IND(s).rnd.find(x=>x.id===id);
-    if (rndState(s,p,proj)==='available' && p.research.active.length<rndSlots(p) && ttm>0 && p.cash>rndCost(s,p,proj)*2.5+costs*2) startResearch(s,id); }
+    if (rndState(s,p,proj)==='available' && p.research.active.length<rndSlots(p) && ttm>0 && p.cash>rndCost(s,p,proj)*(opts.mult||2.5)+costs*2){ const r=startResearch(s,id); if (r && r.ok) out.push(proj.name); } }
+  return out;
+}
+function growLaunch(s,p,opts={}){
+  const costs=costBase(s), ttm=ttm6(s), out=[];
   for (const pr of IND(s).products){ if (p.products[pr.id] || !productUnlocked(p,pr)) continue;
-    if (p.cash > launchCost(s,p,pr)*4 + costs*2 && ttm>0) launchProduct(s,pr.id); }
-  if (IND(s).franchise && franchiseUnlocked(s,p) && !p.franchise.on) p.franchise.on=true;
+    if (p.cash > launchCost(s,p,pr)*(opts.mult||4) + costs*2 && ttm>0){ const r=launchProduct(s,pr.id); if (r && r.ok) out.push(pr.name); } }
+  return out;
 }
 function botHire(s){
   const p=player(s);
@@ -5135,15 +5426,9 @@ function staffToDemand(s,c,headroom){
     l.staff.fte = clamp(Math.ceil((r.load ?? r.demand)*headroom/per*2)/2, mc, l.hq ? 500 : 14); }
 }
 // Industry-specific play for the balanced bot: drops, funding, shelf pitches, upgrades.
-function botIndustry(s,p,mode){
+function botShelf(s,p,mode){
   const ind=IND(s), h=s.history.months, last=h[h.length-1]; if (!last) return;
   const costs=Math.max(20000,last.rev-last.ni);
-  if (ind.model==='goods' && mode==='balanced' && s.t%8===4 && !(p.drops||[]).some(d=>d.status==='ordered')){
-    const qty=Math.max(300,Math.round(Math.sqrt(Math.max(1,last.rev))*4/50)*50), dp=dropCfg(s).price*priceLevel(s), t=dropTerms(s,p,qty,dp);
-    if (p.cash > (t.cost+t.design)*2.5 + costs) planDrop(s,qty,round2(dp));
-  }
-  if (ind.funding){ const o=fundingOffer(s,p); if (o && !o.locked && (mode!=='nothing')) raiseRound(s,p); }
-  if (ind.model==='shelf'){
     const L=hqOf(p).last, tier=p.copack.tier;
     if (L && L.load>copackCap(s,p)*0.85 && tier<ind.copack.length-1 && p.cash>ind.copack[tier+1].setup*priceLevel(s)*2+costs) setCopack(s,p,tier+1);
     hqOf(p).staff.fte=Math.max(hqOf(p).staff.fte, Math.min(30, 2+Math.floor(p.cash/400000)));
@@ -5157,6 +5442,15 @@ function botIndustry(s,p,mode){
       pitchRetailer(s,p,o.city.id,o.ch);
     }
   }
+function botIndustry(s,p,mode){
+  const ind=IND(s), h=s.history.months, last=h[h.length-1]; if (!last) return;
+  const costs=Math.max(20000,last.rev-last.ni);
+  if (ind.model==='goods' && mode==='balanced' && s.t%8===4 && !(p.drops||[]).some(d=>d.status==='ordered')){
+    const qty=Math.max(300,Math.round(Math.sqrt(Math.max(1,last.rev))*4/50)*50), dp=dropCfg(s).price*priceLevel(s), t=dropTerms(s,p,qty,dp);
+    if (p.cash > (t.cost+t.design)*2.5 + costs) planDrop(s,qty,round2(dp));
+  }
+  if (ind.funding){ const o=fundingOffer(s,p); if (o && !o.locked && (mode!=='nothing')) raiseRound(s,p); }
+  if (ind.model==='shelf') botShelf(s,p,mode);
   if (ind.formats){
     for (const l of openLocs(p)){ const u=upgradeOption(s,p,l); if (u.why) continue;
       if (l.last && l.last.util>0.9 && p.cash>u.cost*1.4+costs){ const r=locAction(s,l.id,'upgrade'); if (r && r.ok) break; } }
@@ -5275,6 +5569,7 @@ return {
   // rivals (stage 5)
   MARKET_COS, BANKS, ROADSHOWS, founderShares, initMarket, quote, allQuotes, trade, portfolioValue, marketCap, netWorth, ipoChecks, ipoState, startIPO, ipoRoadshow,
   ipoPreview, ipoPrice, setGuidance, buyback, splitStock, issueShares, setDividend, grantOptions, sellFounderShares, quarters, growthOffer, raiseGrowth, boardOk, moodMult,
+  advice, adviceAct, adviceHide, SIZE_STAGES, sizeTier, DELEGATE_TASKS, delegateTasks, isDelegated, setDelegate, runDelegation,
   ttmRev, freshness, SCENARIOS, SCEN, dailySetup, challengeScore, ACHIEVEMENTS, retire, careerSummary, achievementsNow:(s)=>{ const ctx={}; checkAchievements(s,ctx); return ctx.achievements||[]; },
   RIVAL_SHAPE, relLabel, rivalGesture, rivalGestureCost, intelCost, setIntel, sharedCities, sellCompany,
   // tests
@@ -5609,6 +5904,15 @@ function renderKPIs(){
   </div>`;
 }
 function chartLabels(h){ return h.map(x=>BE.MONTHS[x.t%12]+" '"+String(S.startYear+Math.floor(x.t/12)).slice(2)); }
+// The advisor: ranked ideas for growing the company, with one-click actions where it is safe.
+function adviceCard(){
+  if (S.gameOver) return '';
+  const z=BE.sizeTier(S), st=BE.SIZE_STAGES[z], a=BE.advice(S,5);
+  const items=a.map(o=>`<div class="advice"><div class="ic">${o.icon}</div><div class="tx"><b>${esc(o.title)}</b><span class="muted">${esc(o.text)}</span></div>
+     <div class="bt">${o.act?`<button class="btn sm primary" data-adv="${esc(o.id)}" ${o.ok===false?'disabled data-tip="Not enough cash right now"':''}>${esc(o.btn||'Do it')}</button>`:''}${o.go?`<button class="btn sm" data-screen="${o.go}">Open ${esc(o.area)}</button>`:''}<button class="btn sm ghost" data-advhide="${esc(o.id)}" data-tip="Hide this idea for six months">✕</button></div></div>`).join('');
+  return `<div class="card"><h3>Advisor: ideas to grow<span class="r" data-tip="${esc(st.desc)}">Stage ${z+1} of 5 · <b>${esc(st.name)}</b></span></h3>
+    ${items || '<p class="muted" style="margin:0">Nothing pressing. The business is in good shape; check back next month.</p>'}</div>`;
+}
 function renderHQ(){
   const p=P(), h=hist().slice(-24), r=lastRec(), ms=BE.nextMilestone(S);
   const labels=chartLabels(h);
@@ -5631,6 +5935,8 @@ function renderHQ(){
     </div>
     <div class="card"><h3>To do</h3><div class="alerts">${al.map(a=>`<div class="alert ${a.cls}"><div>${esc(a.text)}</div>${a.go?`<button class="btn sm go" data-screen="${a.go}">Open</button>`:''}${a.act?`<button class="btn sm go primary" data-act="${a.act}">${a.btn}</button>`:''}</div>`).join('')}</div></div>
   </div>
+  <div class="sp"></div>
+  ${adviceCard()}
   <div class="sp"></div>
   <div class="grid g3">
     <div class="card"><h3>Where the money went<span class="r">${r?dateLabel(S,r.t):''}</span></h3>
@@ -5693,6 +5999,7 @@ function renderOps(){
      <td class="n" id="pu-${pr.id}"></td><td class="n" id="pr-${pr.id}"></td><td class="n" id="pm-${pr.id}"></td></tr>`).join('');
   return `
   <div class="pagehead"><div><h2>Operations</h2><p>Set prices, quality and staffing. Estimates update live from the same engine that runs the month, holding rivals and events constant.</p></div></div>
+  ${delegNote('cmo','pricing','pricing')}${delegNote('coo','staffing','staffing levels')}${delegNote('hr','retention','pay and retention')}
   ${renderSignature()}
   <div class="grid g21">
     <div class="card"><h3>Products and prices<span class="r">company-wide</span></h3>
@@ -5892,6 +6199,7 @@ function renderMkt(){
   const hist12 = hist().slice(-12).reverse();
   return `
   <div class="pagehead"><div><h2>Marketing</h2><p>Spread your budget across channels. Each has its own reach, cost and decay. Awareness builds slowly and fades without spending.</p></div></div>
+  ${delegNote('cmo','budget','the marketing budget')}
   <div class="grid g21">
     <div class="card"><h3>Monthly budget<span class="r" id="mk-total"></span></h3>
       <table><thead><tr><th>Channel</th><th>Spend</th><th class="n">$/month</th><th class="n">${T('Est. gain','Awareness points this channel adds next month at this spend. Diminishing returns: each extra dollar buys less.')}</th></tr></thead><tbody>${rows}</tbody></table>
@@ -6012,6 +6320,7 @@ function renderLocs(){
   const head=`<div class="pagehead"><div><h2>Locations</h2><p>${BE.openLocs(p).length} open${p.locations.some(l=>l.status==='building')?' · '+p.locations.filter(l=>l.status==='building').length+' being built':''} in ${new Set(p.locations.map(l=>l.cityId)).size} cit${new Set(p.locations.map(l=>l.cityId)).size===1?'y':'ies'}${BE.frUnits(p).length?' · '+BE.frUnits(p).length+' franchised':''}. ${({sneakers:'Grow by selling in more cities, new product lines, hype drops, flagship stores and acquisitions.',apps:'Grow users in every city with marketing, new features (R&amp;D), funding rounds and acquisitions.',drinks:'Grow by winning shelf space city by city, new flavors (R&amp;D), bigger co-packer contracts and acquisitions.'})[IND().id] || `Grow on four tracks: new ${esc(IND().locs)}, new products (R&amp;D)${IND().franchise?', franchising':''} and acquisitions.`}</p></div>
     <div class="r seg">${tabs.map(([k,n])=>`<button class="${locsTab===k?'on':''}" data-locstab="${k}">${n}</button>`).join('')}</div></div>`;
   if (locsTab==='franchise') return head+renderFranchise();
+  if (locsTab==='list') return head+delegNote('coo','expansion','expansion')+delegNote('coo','upkeep','renovations')+renderLocList();
   if (locsTab==='deals') return head+renderDeals();
   return head+renderLocList();
 }
@@ -6181,6 +6490,7 @@ function renderRnd(){
       <td class="n">$${(x.ref*BE.priceLevel(S)).toFixed(2)}</td><td class="n">${fmtPct(1-x.cost/x.ref,0)}</td><td class="n">${on?'—':fmtMoney(cost)}</td>
       <td class="n">${on?`<button class="btn sm ghost" data-proddrop="${x.id}">Drop</button>`:ok?`<button class="btn sm primary" data-prodlaunch="${x.id}" ${P().cash<cost?'disabled':''}>Launch</button>`:''}</td></tr>`; }).join('');
   return `<div class="pagehead"><div><h2>Research &amp; development</h2><p>Projects take money and months, and some fail. You run ${slots} project${slots>1?'s':''} at a time${p.execs.cto?' (your CTO adds a team)':'; a CTO adds a second team and raises the odds'}.</p></div></div>
+    ${delegNote('cto','research','the R&D pipeline')}${delegNote('cto','launches','product launches')}
     <div class="grid g12">
       <div class="card"><h3>Active projects<span class="r">${p.research.active.length}/${slots} teams busy</span></h3>${active||'<p class="muted">No projects running. Pick one from the tree.</p>'}
         <h4 style="margin:16px 0 6px">Completed</h4>${Object.keys(p.tech).length? Object.keys(p.tech).map(id=>`<div style="padding:3px 0">✓ ${esc(ind.rnd.find(x=>x.id===id).name)} <span class="dim">${dateLabel(S,p.tech[id])}</span></div>`).join('') : '<p class="muted">Nothing yet.</p>'}</div>
@@ -6287,6 +6597,8 @@ function renderPeople(){
     <table><thead><tr><th>Role</th><th>Executive</th><th class="n">Skill</th><th class="n">Salary</th><th class="n">Morale</th><th></th></tr></thead><tbody>${execRows}</tbody></table>
     <p class="hint" style="margin-bottom:0">Executives cost real money and stock options from your own stake. Worth it once you run several ${esc(ind.loc)}s; a stretch with one.</p></div>
   <div class="sp"></div>
+  ${delegationCard()}
+  <div class="sp"></div>
   <div class="card"><h3>Hiring pool<span class="r"><button class="btn sm" data-pp="recruit" data-tip="Three strong manager candidates with narrow, reliable rating estimates.">Recruiting firm · ${fmtMoney(6000*pl)}</button></span></h3>
     ${mgrs.length?`<h4 style="margin:2px 0 6px">Manager candidates</h4><div class="tbl-scroll"><table><thead><tr><th>Candidate</th><th>Ops</th><th>People</th><th>Sales</th><th>Cost</th><th class="n">Asks</th><th class="n">Available</th><th></th></tr></thead><tbody>${mgrs.map(candRow).join('')}</tbody></table></div>`:'<p class="muted">No manager candidates right now. New people apply every month; better culture attracts better ones.</p>'}
     ${execs.length?`<h4 style="margin:14px 0 6px">Executive candidates</h4><table><thead><tr><th>Candidate</th><th>Role</th><th>Skill</th><th class="n">Asks</th><th class="n">Options</th><th class="n">Available</th><th></th></tr></thead><tbody>${execs.map(execRow).join('')}</tbody></table>`:''}
@@ -6372,6 +6684,7 @@ function renderFin(){
   return `
   <div class="pagehead"><div><h2>Finance</h2><p>Statements, credit and ownership. Every number comes straight from the simulation; costs show in parentheses.</p></div>
     <div class="r seg">${[['m','Monthly'],['q','Quarterly'],['y','Yearly']].map(([k,n])=>`<button class="${finPeriod===k?'on':''}" data-fin="${k}">${n}</button>`).join('')}</div></div>
+  ${delegNote('cfo','debt','debt and the credit line')}
   <div class="card"><h3>Income statement${finPeriod!=='m'?'<span class="r">* partial period</span>':''}</h3>
    ${ps.length? `<div class="tbl-scroll"><table class="stmt"><thead><tr><th></th>${th}</tr></thead><tbody>
     ${line('Revenue','rev','tot')}
@@ -6731,13 +7044,15 @@ function showReview(rv, note){
   const heads = rv.headlines.length? `<h4 style="margin:16px 0 6px">Top headlines</h4>${rv.headlines.map(hd=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="tag ${hd.kind==='player'?'player':hd.kind}">${hd.kind==='player'?'You':hd.kind}</span>${esc(hd.text)}</div>`).join('')}`:'';
   const ms = (rv.milestones.length? `<div class="alert good" style="margin-top:14px"><div><b>Milestone reached:</b> ${rv.milestones.map(m=>esc(m.name)).join(', ')}</div></div>`:'')
     + ((rv.achievements||[]).length? `<div class="alert good" style="margin-top:8px"><div><b>🏆 Achievement${rv.achievements.length>1?'s':''}:</b> ${rv.achievements.map(a=>esc(a.name)).join(', ')}</div></div>`:'');
+  const stg = rv.stageUp? `<div class="alert good" style="margin-top:14px"><div><b>Your company is now a ${esc(rv.stageUp.name.toLowerCase())}.</b> ${esc(rv.stageUp.desc)} New kinds of decisions will start to reach you.</div></div>`:'';
+  const dlg = (rv.delegated||[]).length? `<h4 style="margin:16px 0 6px">Your executive team</h4><ul class="dlglog">${rv.delegated.slice(0,6).map(n=>`<li>${esc(n.text)}</li>`).join('')}${rv.delegated.length>6?`<li class="dim">and ${rv.delegated.length-6} more on the People screen</li>`:''}</ul>`:'';
   recordAchievements(rv.achievements);
   const dec = S.pendingDecisions.length;
   openModal(`<div class="hd"><div class="k">Month in review${note?' · '+esc(note):''}</div><h2>${esc(rv.label)}</h2></div>
     <div class="bd"><div class="big3">${big('Revenue',r.rev,pv&&pv.rev,'cu1')}${big('Profit',r.ni,pv&&pv.ni,'cu2')}${big('Cash',r.cash,pv&&pv.cash,'cu3')}</div>
      ${S.crisis?`<div class="alert bad" style="margin-bottom:12px"><div><b>Cash crisis.</b> ${S.crisis.monthsLeft} month(s) to get cash back above $0.</div><button class="btn sm go primary" data-act="crisis">Options</button></div>`:''}
      ${r.autoDraw?`<div class="alert warn" style="margin-bottom:12px"><div>Cash would have gone negative, so ${fmtMoney(r.autoDraw)} was drawn automatically from your line of credit.</div></div>`:''}
-     <div class="grid g2" style="gap:20px"><div>${changes}</div><div>${heads}${ops}${ms}</div></div></div>
+     <div class="grid g2" style="gap:20px"><div>${changes}</div><div>${heads}${ops}${dlg}${stg}${ms}</div></div></div>
     <div class="ft">${dec?`<span class="hint" style="margin-right:auto">${dec} decision${dec>1?'s':''} need${dec>1?'':'s'} your call</span><button class="btn primary" data-act="decide-from-review">Decide ▸</button>`:`<button class="btn primary" data-act="close">Continue</button>`}</div>`);
   countUp();
   if (rv.milestones.length) confetti();
@@ -6828,6 +7143,25 @@ function askConfirm(title,text,fn,btn='Confirm'){
 function afterAction(msg){ softSave(); renderAll(); if (msg) toast(msg); }
 function toast(msg){ let el=$('#toast'); if(!el){ el=document.createElement('div'); el.id='toast'; document.body.appendChild(el); }
   el.textContent=msg; el.className='on'; clearTimeout(el._t); el._t=setTimeout(()=>el.className='',2600); }
+// Delegation: switch on the jobs each executive runs for you every month.
+function delegationCard(){
+  const p=P(), dl=p.delegate||{}, log=(p.delegateLog||[]);
+  const rows=BE.EXEC_IDS.map(role=>{ const R=BE.EXEC_ROLES[role], x=p.execs[role], tasks=BE.delegateTasks(S,role); if (!tasks.length) return '';
+    const sw=tasks.map(t=>{ const on=!!(dl[role]&&dl[role][t.id]);
+      return `<label class="dlg ${x?'':'off'}" data-tip="${esc(t.desc)}"><input type="checkbox" data-dlg="${role}:${t.id}" ${on&&x?'checked':''} ${x?'':'disabled'}> ${esc(t.name)}</label>`; }).join('');
+    const last=log.find(l=>l.role===role);
+    return `<tr><td style="width:150px"><b>${R.name}</b><div class="hint">${x?esc(x.name)+' · skill '+x.skill:'<span class="dim">vacant</span>'}</div></td>
+      <td><div class="row" style="gap:6px 14px;flex-wrap:wrap">${sw}</div>${x&&last?`<div class="hint" style="margin-top:4px">Last: ${esc(dateLabel(S,last.t))}: ${esc(last.text)}</div>`:''}</td></tr>`; }).join('');
+  const recent=log.slice(0,6).map(l=>`<li><span class="dim">${esc(dateLabel(S,l.t))}</span> ${esc(l.text)}</li>`).join('');
+  return `<div class="card"><h3>Delegate to your executives<span class="r">${T('How it works','Each job you switch on runs once a month after the books close, so its moves show up in next month\'s results. Stronger executives make better calls; weaker ones are noisier and more timid. Anything you change by hand on a delegated job gets revisited next month.')}</span></h3>
+    <table><tbody>${rows}</tbody></table>
+    ${recent?`<h4 style="margin:12px 0 4px">Recent moves</h4><ul class="dlglog">${recent}</ul>`:`<p class="hint" style="margin-bottom:0">Hire an executive, then switch on the jobs you want them to run. Delegated jobs carry on every month until you switch them off.</p>`}</div>`;
+}
+// A note on screens where an executive runs the job, so hand edits are not a surprise.
+function delegNote(role,task,what){
+  const p=P(); if (!BE.isDelegated(p,role,task)) return '';
+  return `<div class="alert info" style="margin-bottom:12px"><div>Your ${BE.EXEC_ROLES[role].name}, ${esc(p.execs[role].name)}, runs ${what} every month. Changes you make here will be revisited.</div><button class="btn sm" data-dlgoff="${role}:${task}">Take it back</button></div>`;
+}
 function peopleAction(d,el){
   const p=P();
   switch(d.pp){
@@ -7209,6 +7543,7 @@ document.addEventListener('change', e=>{
   if (t.dataset.relocsite!=null){ relocSite=t.value; renderScreen(); }
   if (t.dataset.campaign!=null){ campaignOn=t.checked; renderScreen(); }
   if (t.dataset.frOn!=null){ P().franchise.on=t.checked; renderScreen(); }
+  if (t.dataset.dlg!=null){ const [r,k]=t.dataset.dlg.split(':'); const res=BE.setDelegate(S,r,k,t.checked); if (!res.ok) toast(res.why); softSave(); renderScreen(); }
   if (t.dataset.autoorder){ const p=P(); (p.autoOrder ||= {})[t.dataset.autoorder]=t.checked; }
   if (t.dataset.orderqty){ orderUI[t.dataset.orderqty]=Math.max(0,Math.round((+t.value||0)/50)*50); renderScreen(); }
   if (t.dataset.clear){ BE.setClearance(S,t.dataset.clear,+t.value||0); renderScreen(); }
@@ -7252,6 +7587,10 @@ function renderDebug(){
 // Autosave: every month end, plus shortly after any change to decisions, and when the page closes.
 let saveTimer=null;
 function softSave(){ if(!S||$('#setup').classList.contains('on')) return; clearTimeout(saveTimer); saveTimer=setTimeout(()=>saveTo('auto'),400); }
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-adv],[data-advhide]'); if (!b) return;
+  if (b.dataset.advhide){ BE.adviceHide(S,b.dataset.advhide); softSave(); renderScreen(); return; }
+  const r=BE.adviceAct(S,b.dataset.adv); afterAction(r.ok? r.msg : r.why); });
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-dlgoff]'); if (!b) return; const [r,k]=b.dataset.dlgoff.split(':'); BE.setDelegate(S,r,k,false); softSave(); renderScreen(); toast('You run it yourself again.'); });
 document.addEventListener('click', e=>{ if (e.target.closest('[data-tier],[data-price],[data-pricemult],[data-fte],[data-mkpreset]')) softSave(); });
 document.addEventListener('change', softSave);
 window.addEventListener('beforeunload', ()=>{ if (S && !$('#setup').classList.contains('on')) saveTo('auto'); });
@@ -7259,6 +7598,8 @@ window.addEventListener('resize', ()=>{ if (S && !$('#setup').classList.contains
 /* ------------------------------ HELP: GLOSSARY, ACRONYMS, TOUR ------ */
 // [term, what it stands for, plain-English meaning, wrap it on screen?]
 const GLOSSARY = [
+  ['Delegation','Handing a job to an executive','Letting an executive run a recurring job (budget, pricing, staffing, R&D…) for you every month. Switch jobs on and off on the People screen.',0],
+  ['Company stage','Startup to Corporation','How big your company is: Startup, Small business, Growing company, National company or Corporation. Bigger companies face different decisions.',0],
   ['R&D','Research and development','Projects that cost money and months, and can fail. They unlock new products and sites, cut costs or raise quality.',1],
   ['HQ','Headquarters','Your home base. The HQ screen is your dashboard; for brands and apps, HQ is also your office or warehouse.',1],
   ['FTE','Full-time equivalent','A way to count staff: two half-time workers equal 1 FTE.',1],
@@ -7353,6 +7694,9 @@ const GUIDE = [
   ['Getting profitable','New businesses start slowly because few people know you. Awareness builds with marketing and word of mouth. Watch whether you are turning customers away (add staff or raise prices) or sitting empty (cut prices, market more). Most companies make their first profit within months 3 to 9.'],
   ['Growing','Open new locations (Locations screen), launch products (R&D), franchise once you have 10 healthy locations, or buy other companies. Every new place needs a manager and takes months to ramp up, so grow when you have cash to spare.'],
   ['People','Managers are rated on operations, people, sales and cost control. Pay, benefits and training drive morale; unhappy staff quit. Executives (COO, CFO, CMO, CTO, HR) each make one part of the company better.'],
+  ['Delegating','Once you hire an executive, switch on the jobs you want them to run under <b>People → Delegate to your executives</b>: the CMO can set the marketing budget and prices, the COO staffing, upkeep and expansion, the CFO supplier deals and debt, the CTO R&D and launches, and Head of HR manager hiring and retention. They act every month after the books close and report in the Month in Review. Skilled executives make better calls. Executives are expensive, so a small company cannot carry a full team.'],
+  ['Growing up','Your company moves through five stages, from Startup to Corporation, by revenue (and, for chains, number of locations). Each stage brings different decisions: family loans and local awards early on; consultants, supplier deals and poached executives in the middle; arena deals, activist investors, regulators and senators at the top. The HQ shows your stage.'],
+  ['The advisor','The <b>Advisor</b> card on the HQ suggests your best next moves: products to launch, R&D to start, places to expand, executives to hire, jobs to delegate, prices to fix. Many have a one-click button; ✕ hides an idea for six months.'],
   ['Rivals and events','Three to five rivals with their own personalities fight you city by city. Events hit every month; some ask you to decide. Costs are shown, but outcomes are not always certain.'],
   ['Money from investors','Banks lend against your credit rating. Investors buy part of the company in funding rounds. Big enough, profitable companies can go public with an IPO, and from then on the market and a board judge you every quarter.'],
   ['Keyboard','<b>Space</b> or <b>Enter</b>: end the month. <b>1–9, 0, -</b>: switch screens. <b>Esc</b>: close a window. In the tour, the arrow keys move between steps.'],

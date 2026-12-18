@@ -51,9 +51,9 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   if (p.credit.limit>0){ BE.drawCredit(s,p,10000); chk('draw'); BE.repayCredit(s,p,4000); chk('repay'); }
   BE.prepayLoan(s,p,p.loans[0].id,5000); chk('prepay');
   const cand=s.pool.find(x=>x.kind==='manager'); if (cand){ BE.interview(s,cand.id); chk('interview'); ok(BE.hireManager(s,cand.id,p.locations[0].id),'hire manager'); chk('hire'); }
-  BE.recruitSearch(s,'cfo'); chk('search'); const x=s.pool.find(y=>y.kind==='exec'&&y.role==='cfo'); ok(x && BE.hireExec(s,x.id),'hire CFO'); chk('hireexec');
-  ok(p.cap.founder<1 && Math.abs(p.cap.founder+p.cap.options-1)<1e-9, 'exec options come out of the founder stake');
-  BE.giveRaise(s,p.execs.cfo.id,0.05); BE.autoDecide(s,'balanced'); BE.endMonth(s); chk('close'); BE.fireExec(s,p,'cfo'); chk('fire'); ok(Math.abs(p.cap.founder-1)<1e-9,'unvested options return');
+  const f0=p.cap.founder, o0=p.cap.options; BE.recruitSearch(s,'cfo'); chk('search'); const x=s.pool.find(y=>y.kind==='exec'&&y.role==='cfo'); ok(x && BE.hireExec(s,x.id),'hire CFO'); chk('hireexec');
+  ok(p.cap.founder<f0 && Math.abs(p.cap.founder+p.cap.options-(f0+o0))<1e-9, 'exec options come out of the founder stake');
+  BE.giveRaise(s,p.execs.cfo.id,0.05); BE.autoDecide(s,'balanced'); BE.endMonth(s); chk('close'); BE.fireExec(s,p,'cfo'); chk('fire'); ok(Math.abs(p.cap.founder-f0)<1e-9,'unvested options return');
   if (p.locations[0].manager){ BE.fireManager(s,p,p.locations[0].id); chk('firemgr'); }
   for (let i=0;i<6;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
   // force a crisis, then rescue

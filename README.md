@@ -175,6 +175,33 @@ Ten industries now. The four new ones:
 - **New Head of HR job: Manager raises.** It keeps every manager paid at or slightly above market, gives ambitious managers a raise before they go 15 months without one, and acts at once when a manager is close to quitting.
 - **Clearer alerts.** The "Turning customers away" alert used to put a red ! on Operations almost every month in food, grocery and hotels, with no explanation on that screen. Now a short-staffed location is a warning (urgent only when a lot of demand is lost, and informational when your COO runs staffing). A location that is simply full is a note pointing to Locations. Each screen lists its own alerts at the top, and hovering over a ! on the menu shows why it is there.
 
+### Update 1 of the expansion plan: executive reviews and seasons
+This is the first of several planned steps. Still to come: regional managers, real suppliers, international expansion, customer segments, multiple divisions and a legacy mode.
+
+**Annual executive reviews.** Every December, each executive who has been on the job for six months gets a review of one to five stars, with the reasons spelled out.
+- **What counts:** results in their area:
+  - COO: customer satisfaction, equipment condition and growth.
+  - CMO: change in awareness, against marketing spend.
+  - CFO: interest costs and cash cushion.
+  - CTO: R&D finished and products launched.
+  - Head of HR: staff morale, culture and managers who quit.
+- Activity on the delegated jobs and skill also count. A CTO given no R&D to run is not blamed for it.
+- **Choices:** a bonus (two months of salary), a 6% raise, keep, a warning, or letting them go. A suggestion is marked for each.
+- **Effects:**
+  - Bonuses and raises lift morale.
+  - Strong performers who get nothing sulk.
+  - A warning often makes a weak executive step up, and sometimes backfires.
+  - Everyone with decent morale gains a little skill each year.
+  - For public companies, the board loses confidence if you reward a poor executive, and approves when you replace one.
+- **Where:** the review opens after December's Month in Review. Past results are on the People screen. If you ignore a review for a month, everyone simply keeps their job.
+
+**Seasons you can see and plan for.**
+- **Season ahead:** a card on the HQ shows the next six months (peak, busy, normal, slow, quiet), explains why your industry's year looks that way, and says what to do next.
+- **Seasonal opportunities:** a fall menu (coffee), a summer food festival (food), a New Year sign-up promotion (gyms), conference block bookings (hotels), a year-end sales event (cars), holiday catering (grocery), back-to-school campaigns and holiday pop-ups (sneakers, clothing), summer cooler placement (drinks), New Year app-store lists (apps), and street festivals. Each arrives in its own month.
+- **Delegated jobs plan for the season:** the COO now staffs for the coming month instead of the month that just ended (a bug fix), and the CMO adds a pre-season marketing push before busy months and spends less before quiet ones.
+
+**Fix.** Paying off a loan could leave a few cents that vanished without being paid, which slowly unbalanced the balance sheet. A delegated CFO's repeated prepayments made this show up. Fixed.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

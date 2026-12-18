@@ -287,6 +287,13 @@ svg text{fill:var(--muted);font:10px var(--mono)}
 .dlgrow{display:flex;gap:6px 14px;align-items:baseline;flex-wrap:wrap;padding:3px 0}
 .dlgrow .dlg{min-width:170px}
 .dlgst{font-size:12px;line-height:1.4;flex:1;min-width:200px} .dlgst.good{color:var(--text)} .dlgst.good b{color:var(--good)}
+.sbars{display:flex;gap:6px;align-items:flex-end;height:112px}
+.sbar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;font-size:11px}
+.sbar .sb{width:100%;max-width:34px;border-radius:4px 4px 0 0;opacity:.85}
+.sbar .st{font-size:10px}
+.stars{color:#f0b429;letter-spacing:1px} .stars .dim{color:var(--line2)}
+.rvrow{border:1px solid var(--line2);border-radius:8px;padding:10px 12px;margin-bottom:10px;background:var(--panel)}
+.rvh{display:flex;justify-content:space-between;gap:10px}
 .dlglog{margin:0;padding-left:18px;font-size:13px;line-height:1.55}
 .dlglog li{margin:2px 0}
 .advice{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -1274,7 +1281,7 @@ function updateStaffPeople(s,c,ctx){
     if (m.trait==='hype' && loc.status==='open'){ const br=c.brand[loc.cityId]; if (br) br.aw=clamp(br.aw+0.004,0,0.98); }
     if (m.morale<30 && chance(s, m.trait==='loyal'?0.03:0.15)){
       loc.manager=null; loc.mgrGoneT=s.t;
-      if (c.isPlayer){ const text=say(s,'mgr_quit',['{n}, manager of your {city} {loc}, quits.','Unhappy manager {n} walks out of {co}.'],{n:m.name,city:CITY[loc.cityId].name,loc:IND(s).loc,co:c.name});
+      if (c.isPlayer){ c.mgrQuits=(c.mgrQuits||0)+1; const text=say(s,'mgr_quit',['{n}, manager of your {city} {loc}, quits.','Unhappy manager {n} walks out of {co}.'],{n:m.name,city:CITY[loc.cityId].name,loc:IND(s).loc,co:c.name});
         addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:4}); }
     }
   }
@@ -1336,7 +1343,8 @@ function hireManager(s,candId,locId){
 function hireExec(s,candId){
   const p=player(s), i=s.pool.findIndex(x=>x.id===candId); if (i<0||s.pool[i].kind!=='exec') return false;
   const x=s.pool[i]; if (p.execs[x.role]) fireExec(s,p,x.role);
-  s.pool.splice(i,1); delete x.expires; x.hiredT=s.t; x.known=true; p.execs[x.role]=x;
+  s.pool.splice(i,1); delete x.expires; x.hiredT=s.t; x.known=true; p.execs[x.role]=x; (p.reviewSnap ||= {})[x.role]=reviewSnap(s,p);
+  { const pf=((p.delegate ||= {}).perf ||= {})[x.role] ||= {acts:0}; pf.atReview=pf.acts; }
   const g=x.options/100; const take=Math.min(g,p.cap.founder*0.5); p.cap.founder-=take; p.cap.options+=take; x.optGranted=take;
   payNow(p,Math.round(x.salary*0.5),'hiring');
   addNews(s,`${p.name} names ${x.name} its new ${EXEC_ROLES[x.role].name}.`,'player',true);
@@ -1410,6 +1418,7 @@ function takeLoan(s,c,amount,months,kind,rateOverride){
 function prepayLoan(s,c,id,amount){
   const l=c.loans.find(x=>x.id===id); if (!l) return false;
   amount=Math.min(amount,l.balance,Math.max(0,c.cash)); if (amount<=0) return false;
+  if (l.balance-amount<0.5) amount=l.balance;   /* paying off the last few cents too: dropping them without cash would unbalance the books */
   l.balance-=amount; c.cash-=amount; c.books.debtIn-=amount; c.books.loanRepay+=amount;
   if (l.balance<0.5) c.loans=c.loans.filter(x=>x!==l); else l.payment=Math.round(annuity(l.balance,l.rate,l.left)*100)/100;
   return true;
@@ -3349,6 +3358,83 @@ function INDUSTRY_EVENTS(){ return [
    {label:'Issue a statement', desc:'Point to your benefits and move on.', cost:()=>0,
     resolve:s=>{ if (chance(s,0.5)) return 'The news cycle moves on.'; repA(s,-5); morA(s,-3); return 'The statement goes over badly. Protesters show up at a few locations.'; }},
   ]},
+ // ---- seasonal opportunities: timed to each industry's calendar (months = the month they land in) ----
+ {id:'fall_menu', cat:'Season', choice:true, inds:['coffee'], months:[9], cd:10, weight:()=>0.9,
+  title:'Fall drinks season', text:s=>`October is here and customers are asking for seasonal drinks. How big should ${player(s).name} go?`,
+  options:[
+   {label:'Full fall menu', desc:'Spiced lattes, pastries and window displays. Draws customers for three months.', cost:s=>E$(s,6000), resolve:s=>{ pMod(s,'attract',1.08,3,'Fall menu'); satA(s,2); return 'The fall menu is a hit. Lines out the door on cold mornings.'; }},
+   {label:'One seasonal drink', desc:'A smaller, cheaper nod to the season.', cost:s=>E$(s,1500), resolve:s=>{ pMod(s,'attract',1.03,3,'Seasonal drink'); return 'Regulars try it and come back.'; }},
+   {label:'Skip it', desc:'Keep the regular menu.', cost:()=>0, resolve:()=>'You keep the menu as it is.'},
+  ]},
+ {id:'food_festival', cat:'Season', choice:true, inds:['food'], months:[5,6], cd:10, weight:()=>0.9,
+  title:'Summer food festival', text:s=>`The ${CITY[player(s).home].name} summer food festival has a stall open for ${player(s).name}.`,
+  data:s=>({rev:Math.round(lastRev(s)*0.08)}), options:[
+   {label:'Run a stall all weekend', desc:(s,d)=>`About ${fmtMoney(d.rev)} in sales and a lot of new fans. A tiring weekend for the crew.`, cost:s=>E$(s,3000), resolve:(s,d)=>{ gain(s,d.rev); awA(s,0.02,player(s).home); morA(s,-2); return 'You sell out twice. Half the city has now tried your food.'; }},
+   {label:'Send a sampler cart', desc:'Cheap, and spreads the word.', cost:s=>E$(s,800), resolve:s=>{ awA(s,0.008,player(s).home); return 'Free samples go fast.'; }},
+   {label:'Pass', desc:'', cost:()=>0, resolve:()=>'You skip the festival this year.'},
+  ]},
+ {id:'new_year_promo', cat:'Season', choice:true, inds:['gym'], months:[0], cd:10, weight:()=>0.95,
+  title:'New Year sign-up rush', text:s=>`January is coming: the busiest sign-up month of the year. How should ${player(s).name} play it?`,
+  options:[
+   {label:'No joining fee in January', desc:'Gives up joining fees for a big jump in sign-ups over two months.', cost:s=>E$(s,4000), resolve:s=>{ pMod(s,'attract',1.15,2,'New Year promo'); return 'Resolution season meets a no-fee offer: the front desk is swamped.'; }},
+   {label:'Bring-a-friend week', desc:'Cheaper, smaller lift.', cost:s=>E$(s,1200), resolve:s=>{ pMod(s,'attract',1.06,2,'Bring a friend'); return 'Members bring friends, and some of them stay.'; }},
+   {label:'Business as usual', desc:'January is busy anyway.', cost:()=>0, resolve:()=>'January will be busy regardless.'},
+  ]},
+ {id:'conference_block', cat:'Season', choice:true, inds:['hotels'], months:[4,5], cd:10, weight:()=>0.9,
+  title:'Conference block booking', text:s=>`An industry conference wants a block of rooms in ${CITY[player(s).home].name} for the summer at a group rate.`,
+  data:s=>({rev:Math.round(lastRev(s)*0.10)}), options:[
+   {label:'Take the whole block', desc:(s,d)=>`About ${fmtMoney(d.rev)} in guaranteed bookings. Crowded lobbies annoy other guests.`, cost:()=>0, resolve:(s,d)=>{ gain(s,d.rev); satA(s,-2); return 'Lanyards everywhere. The rooms are full and the bar does well.'; }},
+   {label:'Take half', desc:(s,d)=>`About ${fmtMoney(Math.round(d.rev/2))}, without the crowding.`, cost:()=>0, resolve:(s,d)=>{ gain(s,Math.round(d.rev/2)); return 'A tidy group booking.'; }},
+   {label:'Decline', desc:'Keep rooms for full-price summer guests.', cost:()=>0, resolve:()=>'You keep the rooms for summer travellers.'},
+  ]},
+ {id:'yearend_event', cat:'Season', choice:true, inds:['cars'], months:[11], cd:10, weight:()=>0.9,
+  title:'Year-end sales event', text:s=>`December is when buyers hunt for deals. Does ${player(s).name} run a year-end sales event?`,
+  options:[
+   {label:'Go big: TV, balloons and a tent sale', desc:'A strong two-month lift in showroom traffic.', cost:s=>E$(s,8000), resolve:s=>{ pMod(s,'attract',1.12,2,'Year-end event'); return 'The lot is packed every weekend in December.'; }},
+   {label:'Email past customers', desc:'Cheap and targeted.', cost:s=>E$(s,800), resolve:s=>{ pMod(s,'attract',1.04,2,'Customer emails'); return 'Some past buyers come back to trade up.'; }},
+   {label:'Skip it', desc:'', cost:()=>0, resolve:()=>'No special event this year.'},
+  ]},
+ {id:'holiday_catering', cat:'Season', choice:true, inds:['grocery'], months:[10,11], cd:10, weight:()=>0.9,
+  title:'Holiday catering orders', text:s=>`Customers want holiday party trays and dinners from ${player(s).name}.`,
+  data:s=>({rev:Math.round(lastRev(s)*0.06)}), options:[
+   {label:'Take every order', desc:(s,d)=>`About ${fmtMoney(d.rev)} in extra sales; the deli team works long shifts.`, cost:s=>E$(s,2000), resolve:(s,d)=>{ gain(s,d.rev); morA(s,-3); return 'Hundreds of trays go out. Exhausting, and very profitable.'; }},
+   {label:'A limited menu', desc:(s,d)=>`About ${fmtMoney(Math.round(d.rev*0.4))}, no strain.`, cost:()=>0, resolve:(s,d)=>{ gain(s,Math.round(d.rev*0.4)); return 'A handful of popular trays sell steadily.'; }},
+   {label:'Focus on the store', desc:'', cost:()=>0, resolve:()=>'You stick to regular groceries.'},
+  ]},
+ {id:'back_to_school', cat:'Season', choice:true, inds:['sneakers','clothing'], months:[7], cd:10, weight:()=>0.9,
+  title:'Back-to-school campaign', text:s=>`August: parents and students are shopping. How hard does ${player(s).name} push?`,
+  options:[
+   {label:'Full campaign with creators', desc:'Two months of stronger sales and a bump in awareness.', cost:s=>E$(s,10000), resolve:s=>{ pMod(s,'attract',1.10,2,'Back to school'); awA(s,0.01); return 'The campaign is all over social feeds.'; }},
+   {label:'Social ads only', desc:'A smaller, cheaper lift.', cost:s=>E$(s,3000), resolve:s=>{ pMod(s,'attract',1.04,2,'Back-to-school ads'); return 'Steady sales through August.'; }},
+   {label:'Skip it', desc:'', cost:()=>0, resolve:()=>'No special campaign this year.'},
+  ]},
+ {id:'holiday_popups', cat:'Season', choice:true, inds:['sneakers','clothing'], months:[10], cd:10, weight:()=>0.9,
+  title:'Holiday pop-up shops', text:s=>`Malls are offering short holiday leases. Should ${player(s).name} open pop-ups?`,
+  options:[
+   {label:'Pop-ups in several malls', desc:'Two strong months and new fans who try things on.', cost:s=>E$(s,12000), resolve:s=>{ pMod(s,'attract',1.12,2,'Holiday pop-ups'); awA(s,0.01); return 'Holiday shoppers line up at the pop-ups.'; }},
+   {label:'One flagship pop-up', desc:'A smaller version.', cost:s=>E$(s,4000), resolve:s=>{ pMod(s,'attract',1.05,2,'Flagship pop-up'); return 'The flagship pop-up does solid business.'; }},
+   {label:'Online only', desc:'', cost:()=>0, resolve:()=>'You keep the holidays online.'},
+  ]},
+ {id:'summer_coolers', cat:'Season', choice:true, inds:['drinks'], months:[4,5], cd:10, weight:()=>0.9,
+  title:'Summer cooler placement', text:s=>`Retailers are selling front-of-store cooler space for the summer. ${player(s).name} could be the first thing thirsty shoppers see.`,
+  options:[
+   {label:'Coolers in every store', desc:'Three months of stronger sales in the hottest season.', cost:s=>E$(s,9000), resolve:s=>{ pMod(s,'attract',1.12,3,'Summer coolers'); return 'Your coolers sit by every checkout.'; }},
+   {label:'Coolers in top stores', desc:'A smaller lift for less.', cost:s=>E$(s,3000), resolve:s=>{ pMod(s,'attract',1.05,3,'Top-store coolers'); return 'The busiest stores feature you up front.'; }},
+   {label:'Pass', desc:'', cost:()=>0, resolve:()=>'You pass on the coolers.'},
+  ]},
+ {id:'new_year_feature', cat:'Season', choice:true, inds:['apps'], months:[0], cd:10, weight:()=>0.9,
+  title:'New Year productivity lists', text:s=>`App stores are putting together "New year, new you" lists. ${player(s).name} could be on one.`,
+  options:[
+   {label:'Pay for featured placement', desc:'A strong two-month install boost.', cost:s=>E$(s,5000), resolve:s=>{ pMod(s,'attract',1.15,2,'New Year feature'); return 'You are on the front page of the store.'; }},
+   {label:'Pitch the editors', desc:'Free, but it may not work.', cost:()=>0, resolve:s=>{ if (chance(s,0.45)){ pMod(s,'attract',1.08,2,'Editors\' pick'); return 'An editor picks you for their list.'; } return 'The editors pass this year.'; }},
+   {label:'Skip it', desc:'', cost:()=>0, resolve:()=>'No New Year push.'},
+  ]},
+ {id:'city_festival', cat:'Season', choice:true, inds:['coffee','food','gym','grocery'], months:[5,6,7,8], cd:10, weight:()=>0.35,
+  title:'Street festival', text:s=>`A street festival is coming to ${CITY[player(s).home].name}. Organizers offer ${player(s).name} a booth.`,
+  data:s=>({rev:Math.round(lastRev(s)*0.03)}), options:[
+   {label:'Run a booth', desc:(s,d)=>`About ${fmtMoney(d.rev)} in sales and local goodwill.`, cost:s=>E$(s,1500), resolve:(s,d)=>{ gain(s,d.rev); awA(s,0.01,player(s).home); repA(s,1); return 'A sunny weekend and a busy booth.'; }},
+   {label:'Pass', desc:'', cost:()=>0, resolve:()=>'You sit this one out.'},
+  ]},
  // ---- car dealerships ----
  {id:'chip_shortage', cat:'Problem', choice:false, inds:['cars'], cd:36, weight:s=>s.t>6?0.2:0,
   apply:s=>{ pMod(s,'cogs',1.04,4,'Chip shortage'); pMod(s,'demand',0.92,4,'Chip shortage'); return say(s,'ev_chip',['A chip shortage dries up new-car supply. Wholesale prices jump and lots look empty.','Automakers cut output for lack of chips: fewer cars to sell, and they cost more.'],{}); }},
@@ -3464,6 +3550,7 @@ function INDUSTRY_EVENTS(){ return [
     return say(s,'ev_sideline',['A college team is spotted drinking {co} on the sidelines.','{co} shows up in a viral marathon finish-line photo.'],{co:p.name}); }},
 ]; }
 // ---- event helpers (stage 6) ----
+function lastRev(s){ return ((s.history.months[s.history.months.length-1]||{}).rev)||60000; }
 function E$(s,base){ const r=((s.history.months[s.history.months.length-1]||{}).rev)||60000; return Math.round(base*priceLevel(s)*clamp(Math.sqrt(r/60000),1,15)/100)*100; }
 function repA(s,d){ const p=player(s); p.rep=clamp(p.rep+(d<0?d*harsh(s):d),0,100); }
 function awA(s,d,city){ const p=player(s); for (const id in p.brand) if (!city||id===city) p.brand[id].aw=clamp(p.brand[id].aw+d,0,0.98); }
@@ -4251,7 +4338,7 @@ function findLoc(s,id){ for (const c of s.companies) for (const l of c.locations
 function addMod(s,m){ if (m.months>0) s.modifiers.push(Object.assign({cityId:null,companyId:null,locId:null},m)); }
 function schedule(s,id,inMonths,data){ s.scheduled.push({id, t:s.t+inMonths, data}); }
 
-function eventFits(s,e){ const ind=IND(s); if (e.size){ const z=sizeTier(s); if (z<e.size[0] || z>(e.size[1]??4)) return false; }
+function eventFits(s,e){ const ind=IND(s); if (e.months && !e.months.includes((s.t+1)%12)) return false; if (e.size){ const z=sizeTier(s); if (z<e.size[0] || z>(e.size[1]??4)) return false; }
   return (!e.inds || e.inds.includes(ind.id)) && (!e.kinds || e.kinds.includes(ind.kind)); }
 // Company size: what kinds of opportunities and problems reach you. Revenue is scaled by the industry's size, and store chains count locations too.
 const SIZE_STAGES = [
@@ -4285,8 +4372,11 @@ function rollEvents(s,ctx){
   const n = 2 + (chance(s,0.45)?1:0) + (chance(s,0.15)?1:0);   // 2 to 4 events a month
   const wantChoice = true;                                       // at least one needs a decision
   const ind=IND(s), avail = EVENTS.filter(e=>!e.followUp && (s.eventCooldown[e.id]||-99) <= s.t-(e.cd||6) && eventFits(s,e));
-  for (let i=0;i<n;i++){
-    const pool = avail.filter(e=>!fired.includes(e.id) && (i>0 || !wantChoice || e.choice));
+  /* seasonal opportunities are tied to one month, so they get their own draw rather than competing with ~50 other events */
+  let skip=0; const seas=avail.filter(e=>e.cat==='Season' && !fired.includes(e.id));
+  if (seas.length && chance(s,0.7)){ const ev=weightedPick(s,seas,e=>e.weight(s)); if (ev){ s.eventCooldown[ev.id]=s.t; fired.push(triggerEvent(s,ev,ctx)); skip=1; } }
+  for (let i=skip;i<n;i++){
+    const pool = avail.filter(e=>!fired.includes(e.id) && e.cat!=='Season' && (i>0 || !wantChoice || e.choice));
     const ev = weightedPick(s,pool,e=>e.weight(s));
     if (!ev) continue;
     s.eventCooldown[ev.id]=s.t;
@@ -4315,7 +4405,7 @@ function decisionView(s,dec){
   const ev = EVENT[dec.id];
   return {id:dec.id, cat:ev.cat, title:ww(s,ev.title), text:ww(s,ev.text(s,dec.data)),
     options: ev.options.map((o,i)=>{ const cost=o.cost(s,dec.data)||0; const capex=o.capexKey? dec.data[o.capexKey]:0;
-      return {i, label:ww(s,o.label), desc:ww(s,o.desc), cost, capex, affordable: true}; })};
+      return {i, label:ww(s,o.label), desc:ww(s,typeof o.desc==='function'? o.desc(s,dec.data||{}) : o.desc), cost, capex, affordable: true}; })};
 }
 function resolveDecision(s,idx,optIndex){
   let dec = s.pendingDecisions[idx]; if (!dec) return null;
@@ -5075,6 +5165,7 @@ function checkCrisis(s,ctx){
 function endMonth(s){
   if (s.gameOver) return {blocked:'over'};
   if (s.pendingDecisions.length) return {blocked:'decision'};
+  if (s.execReview && s.t>s.execReview.t+1) resolveExecReview(s,{});   // a review left unanswered: everyone keeps their job, nothing changes
   const p = player(s);
   const prevRec = s.history.months[s.history.months.length-1] || null;
   const ctx = {headlines:[], milestones:[], checks:[]};
@@ -5105,6 +5196,7 @@ function endMonth(s){
   for (const c of s.companies) if (c.alive){ c.books = newBooks(c); for (const l of c.locations) l.fteStart=l.staff.fte; }
   for (const c of s.companies) if (c.alive) industryOps(s,c);
   if (p.alive) runDelegation(s,ctx);   // executives' delegated jobs land in next month's books
+  if (p.alive && s.t%12===11) startExecReview(s,ctx);   // December closes the year: time for executive reviews
   // 7. rival AI turns
   runRivals(s,m,ctx);
   checkRivalHealth(s,ctx);
@@ -5157,7 +5249,7 @@ function buildReview(s,prev,rec,ctx,m){
   const keys = ['rev','cogs','payroll','rent','marketing','overhead','other','dep','interest','tax'];
   const changes = prev ? keys.map(k=>({k, d: k==='rev'? rec.rev-prev.rev : -(rec[k]-prev[k])})).filter(x=>Math.abs(x.d)>=1) : [];
   const heads = ctx.headlines.slice().sort((a,b)=>b.w-a.w).slice(0,3);
-  return {t:s.t, label:dateLabel(s,s.t), rec, prev, changes, headlines:heads, milestones:ctx.milestones, achievements:ctx.achievements||[], delegated:ctx.delegated||[], stageUp:ctx.stageUp||null,
+  return {t:s.t, label:dateLabel(s,s.t), rec, prev, changes, headlines:heads, milestones:ctx.milestones, achievements:ctx.achievements||[], delegated:ctx.delegated||[], stageUp:ctx.stageUp||null, execReview:!!ctx.execReview,
     decisions:s.pendingDecisions.length, gameOver:s.gameOver, crisis:s.crisis};
 }
 
@@ -5197,7 +5289,9 @@ function runDelegation(s,ctx){
   const costs=costBase(s), q=r=>p.execs[r]? p.execs[r].skill/100 : 0, nm=r=>`${EXEC_ROLES[r].name} ${p.execs[r].name.split(' ')[0]}`;
   const status=(p.delegate.status ||= {});
   /* every delegated job reports each month: what it did (did=true, also listed in the Month in Review) or why it held off */
-  const rep=(r,k,text,did)=>{ status[r+':'+k]={t:s.t, text, did:!!did}; if (did) notes.push({role:r, task:k, text:`${nm(r)} ${text}`}); };
+  const rep=(r,k,text,did)=>{ status[r+':'+k]={t:s.t, text, did:!!did}; if (did){ notes.push({role:r, task:k, text:`${nm(r)} ${text}`}); const pf=((p.delegate.perf ||= {})[r] ||= {acts:0}); pf.acts++; } };
+  /* the month just closed: forecasts (staffing, pricing) look at the month ahead, with its season */
+  const ahead=fn=>{ s.t++; try{ return fn(); } finally { s.t--; } };
   const on=(r,k)=>isDelegated(p,r,k);
   const noise=(r,w)=>1+(rnd(s)-0.5)*w*(1-q(r));
   const tight = p.cash < costs*0.75 || !!s.crisis, tightWhy = s.crisis ? 'Held off: the company is in a cash crisis.' : `Held off: cash (${fmtMoney(p.cash)}) is below a safe cushion of ${fmtMoney(costs*0.75)}.`;
@@ -5205,11 +5299,14 @@ function runDelegation(s,ctx){
   const plural=(n,a,b)=>n===1?a:b, ln=l=>CITY[l.cityId].name;
   // --- CMO ---
   if (on('cmo','budget')){
-    const due = s.t%3===0 || !!p.delegate.wasTight!==tight || !marketingSpend(p);
+    const nx=seasonOutlook(s,2).months[1], due = s.t%3===0 || !!p.delegate.wasTight!==tight || !marketingSpend(p) || (nx.tag==='peak' && p.delegate.peakT!==s.t+1);
+    if (nx.tag==='peak') p.delegate.peakT=s.t+1;
     if (due){
       p.delegate.wasTight=tight;
       const aw=nationalAwareness(p), homeAw=(p.brand[p.home]||{aw:aw}).aw, cities=new Set(openLocs(p).map(l=>l.cityId)).size;
-      let pct = 0.055*(isBrand(s)?(ind.botMkt||1):1)*(homeAw<0.3?1.35:homeAw>0.7?0.8:1)*noise('cmo',0.5);
+      /* season-aware: spend a little more going into busy months, less going into quiet ones */
+      const so=seasonOutlook(s,3).months, ahd=(so[1].mult+so[2].mult)/2, push=clamp(1+0.6*(ahd-1),0.82,1.2);
+      let pct = 0.055*(isBrand(s)?(ind.botMkt||1):1)*(homeAw<0.3?1.35:homeAw>0.7?0.8:1)*noise('cmo',0.5)*push;
       if (ind.model==='users') pct = 0.2;
       // budgets follow gross profit, not revenue: 5% of a car dealer's revenue would eat most of its margin
       let b = (ind.model==='users' ? last.rev : Math.max(0,last.gross||0)/0.7)*pct; if (tight) b*=s.crisis?0.5:0.7; b=Math.max(b, last.rev>0?500:0); b=Math.round(b/100)*100;
@@ -5217,7 +5314,8 @@ function runDelegation(s,ctx){
         : cities>=5 ? {social:0.35, local:0.25, tv:0.25, sponsor:0.15, influencer:0} : {social:0.45, local:0.4, sponsor:0.15, tv:0, influencer:0};
       const old=marketingSpend(p); p.marketing={}; for (const ch of ['social','local','tv','influencer','sponsor']) p.marketing[ch]=Math.round(b*(plan[ch]||0)/100)*100;
       const now=marketingSpend(p);
-      if (Math.abs(now-old)>Math.max(500,old*0.08)) rep('cmo','budget',`set marketing to ${fmtMoney(now)} a month${tight?' (cut back while cash is tight)':''}.`,true);
+      const why = tight ? ' (cut back while cash is tight)' : push>1.04 ? ` (a pre-season push: ${MONTHS[so[1].month]} is busy)` : push<0.96 ? ` (lighter going into a slow ${MONTHS[so[1].month]})` : '';
+      if (Math.abs(now-old)>Math.max(500,old*0.08)) rep('cmo','budget',`set marketing to ${fmtMoney(now)} a month${why}.`,true);
       else rep('cmo','budget',`Reviewed the budget and kept it at ${fmtMoney(now)} a month.`);
     } else rep('cmo','budget',`Budget is ${fmtMoney(marketingSpend(p))} a month. Next review in ${3-s.t%3} ${plural(3-s.t%3,'month','months')}.`);
   }
@@ -5225,11 +5323,11 @@ function runDelegation(s,ctx){
     if (s.t%2===0){
       // try a small cut, no change and a small rise against the forecast; keep whichever earns the most gross profit.
       // Satisfaction suffers when prices run ahead of quality, so a rise has to clearly pay for itself.
-      const st=0.03, base=Object.assign({},p.prices), cap=(ind.botPriceCap||1.3)+0.05*q('cmo'), pi0=companyPriceIndex(s,p,p.home);
+      const st=0.03, base=Object.assign({},p.prices), cap=(ind.botPriceCap||1.3)+0.05*q('cmo'), pi0=companyPriceIndex(s,p,p.home), nz=[noise('cmo',0.08),noise('cmo',0.08),noise('cmo',0.08)]; let ki=0;
       let best=1, bestV=-Infinity;
       for (const k of [1-st,1,1+st]){ if (k>1 && pi0*k>cap) continue;
         for (const id in base) p.prices[id]=round2(base[id]*k);
-        const v=projectedGross(s,p)*(k>1?0.985:k<1?0.99:1)*(k===1?1:noise('cmo',0.08));   /* cuts invite price wars */ if (v>bestV){ bestV=v; best=k; } }
+        const v=ahead(()=>projectedGross(s,p))*(k>1?0.985:k<1?0.99:1)*(k===1?1:nz[ki++]);   /* cuts invite price wars */ if (v>bestV){ bestV=v; best=k; } }
       for (const id in base) p.prices[id]=round2(base[id]*best);
       if (best!==1) rep('cmo','pricing',`${best>1?'raised':'cut'} prices ${fmtPct(st,0)}: the forecast says it earns more.`,true);
       else rep('cmo','pricing', pi0*(1+st)>cap ? `Checked prices: already ${fmtPct(pi0-1,0)} above the market, as high as quality supports.` : 'Checked prices: the forecast says current prices earn the most.');
@@ -5237,7 +5335,7 @@ function runDelegation(s,ctx){
   }
   // --- COO ---
   if (on('coo','staffing')){
-    const ls=openLocs(p), old=ls.map(l=>l.staff.fte), before=sum(old); staffToDemand(s,p,s.crisis? 0.97 : 1.03+0.04*q('coo')*noise('coo',0.3));
+    const ls=openLocs(p), old=ls.map(l=>l.staff.fte), before=sum(old); { const hr0=s.crisis? 0.97 : 1.03+0.04*q('coo')*noise('coo',0.3); ahead(()=>staffToDemand(s,p,hr0)); }
     // small cuts are not worth the severance and the morale hit: only trim clear overstaffing (in a crisis, run lean)
     if (!s.crisis) ls.forEach((l,i)=>{ if (l.staff.fte<old[i] && l.staff.fte>old[i]*0.82) l.staff.fte=old[i]; });
     const after=sum(ls.map(l=>l.staff.fte));
@@ -5299,9 +5397,11 @@ function runDelegation(s,ctx){
   // --- HR ---
   if (on('hr','managers')){
     const need=openLocs(p).concat(p.locations.filter(l=>l.status==='building')).filter(l=>!l.manager && !l.hq).sort((a,b)=>(a.id===p.founderLoc)-(b.id===p.founderLoc));   /* the founder's own location last: you run it at a 45 rating */
-    if (!need.length) rep('hr','managers','Every location has a manager.');
+    if (!need.length){ p.delegate.hrWaitFrom=null; rep('hr','managers','Every location has a manager.'); }
     else if (tight) rep('hr','managers',tightWhy);
-    else { const l=need[0], bar=58+8*q('hr');
+    else { if (p.delegate.hrWaitFrom==null) p.delegate.hrWaitFrom=s.t;
+      /* the longer a location goes without a manager, the more HR is willing to settle */
+      const l=need[0], bar=Math.max(46, 58+8*q('hr')-4*(s.t-p.delegate.hrWaitFrom));
       let c=s.pool.filter(x=>x.kind==='manager'&&!x.rejected).sort((a,b)=>sum(Object.values(b.est).map(e=>e[0]+e[1]))-sum(Object.values(a.est).map(e=>e[0]+e[1])))[0];
       /* nobody worth interviewing: after two empty months, pay a recruiting firm for a shortlist */
       if (!c && s.t-(p.delegate.hrSearchT??-99)>=2 && p.cash>costs*1.5){ recruitSearch(s,'manager'); p.delegate.hrSearchT=s.t; c=s.pool.filter(x=>x.kind==='manager'&&!x.rejected).slice(-1)[0]; }
@@ -5317,7 +5417,7 @@ function runDelegation(s,ctx){
     for (const l of p.locations){ const m=l.manager; if (!m) continue; const mkt=mgrMarketSalary(s,avgR(m),l.cityId), ratio=m.salary/mkt, since=s.t-(m.lastRaiseT??m.hiredT??0);
       if (!low || m.morale<low.morale) low=m;
       const want = ratio<tgt-0.03 || m.morale<55 || (m.ambition>65 && since>=13);
-      const gap = since>=6 || (m.morale<40 && since>=1);   /* about to quit: act now */
+      const gap = since>=6 || (m.morale<40 && since>=1) || (since>=2 && (m.morale<48 || ratio<0.9));   /* about to quit, or clearly underpaid: act sooner */
       if (!want || !gap || p.cash < m.salary*3) continue;
       const pct=clamp(tgt/ratio-1, 0.03, 0.12); giveRaise(s,m.id,pct); given.push([m.name,fmtPct(pct,0)]); }
     if (given.length) rep('hr','mgrpay', given.length===1 ? `gave ${given[0][0]} a ${given[0][1]} raise to keep their pay at market.` : `gave raises to ${given.length>2 ? given.length+' managers' : given.map(g=>`${g[0]} (${g[1]})`).join(' and ')} to keep pay at market.`,true);
@@ -5335,6 +5435,104 @@ function runDelegation(s,ctx){
   if (ctx) ctx.delegated=notes;
   if (notes.length){ const lg=(p.delegateLog ||= []); for (const n of notes) lg.unshift({t:s.t, role:n.role, text:n.text}); if (lg.length>40) lg.length=40; }
   return notes;
+}
+
+/* ------------------------------ SEASONS ------------------------------ */
+// Why each industry's year has the shape it has, shown on the HQ outlook.
+const SEASON_NOTES = {
+  coffee:'Fall and winter are busy: hot drinks, holiday treats and cold mornings. Summer slows down.',
+  food:'Summer is peak street-food season: festivals, patios and long evenings. Winter is quiet, and trucks feel it most.',
+  gym:'January sign-ups surge with New Year resolutions, then fade through summer.',
+  sneakers:'Back-to-school in August and the holidays in November and December drive the year.',
+  apps:'Downloads hold fairly steady, with a lift around New Year and the holidays.',
+  drinks:'Sports drinks sell in the heat: May through August is peak season.',
+  cars:'Spring tax refunds and year-end deals bring buyers in. Late summer and fall are slower.',
+  grocery:'Steady all year, with a lift for holiday cooking in November and December.',
+  hotels:'Summer travel fills rooms. Winter is the low season outside the holidays.',
+  clothing:'Back-to-school and the holidays are the big months. January and February are slow.',
+};
+function seasonOutlook(s,n=6){ const ind=IND(s), avg=sum(ind.season)/12, out=[];
+  for (let k=0;k<n;k++){ const t=s.t+k, m=ind.season[t%12]/avg;
+    out.push({t, month:t%12, mult:m, tag: m>=1.15?'peak' : m>=1.05?'busy' : m<=0.85?'quiet' : m<=0.95?'slow' : 'normal'}); }
+  return {months:out, note:SEASON_NOTES[ind.id]||''}; }
+
+/* ------------------------------ EXECUTIVE REVIEWS -------------------- */
+// Every January each executive with six months or more on the job gets a yearly review: a score from their area's results,
+// the jobs you delegated to them and their skill. You decide: bonus, raise, keep, warning or let go.
+const REVIEW_RATINGS = [null,'Poor','Weak','Solid','Strong','Outstanding'];
+const REVIEW_ACTIONS = {
+  bonus:{name:'Bonus',    desc:'A one-time bonus of two months of salary. Morale jumps, and a happy executive keeps getting better.'},
+  raise:{name:'Raise 6%', desc:'A permanent 6% raise. Morale up, and ambitious executives stop eyeing the door.'},
+  keep: {name:'Keep',     desc:'No change. Strong performers notice when good work goes unrewarded.'},
+  warn: {name:'Warning',  desc:'A formal warning. Morale drops; a weak executive often steps up, and sometimes quits instead.'},
+  fire: {name:'Let go',   desc:'Three months of severance. The job is vacant until you hire someone new.'},
+};
+function reviewSnap(s,p){ const h=s.history.months.slice(-12);
+  return {t:s.t, aw:nationalAwareness(p), homeAw:(p.brand[p.home]||{aw:0}).aw, tech:Object.keys(p.tech).length, prods:Object.keys(p.products).length,
+    quits:p.mgrQuits||0, rev:sum(h.map(x=>x.rev)), rating:(h[h.length-1]||{}).rating||null}; }
+function execScore(s,p,role){
+  const x=p.execs[role], h=s.history.months, y=h.slice(-12), prev=h.slice(-24,-12), snap=(p.reviewSnap&&p.reviewSnap[role])||reviewSnap(s,p);
+  const rev=sum(y.map(r=>r.rev)), revP=sum(prev.map(r=>r.rev)), g = revP>0 ? rev/revP-1 : 0;
+  const ls=openLocs(p).filter(l=>!l.hq), avg=(f)=>ls.length? sum(ls.map(f))/ls.length : null;
+  const costs=costBase(s), notes=[]; let kpi=0, idleRole=false;
+  if (role==='coo'){ const sat=avg(l=>l.sat), cond=avg(l=>l.condition);
+    kpi = (sat!=null?(sat-62)*0.7:0) + g*40 + (cond!=null&&cond<0.65?-6:0);
+    if (sat!=null) notes.push(`Customer satisfaction averages ${Math.round(sat)}${cond!=null?`, equipment at ${Math.round(cond*100)}% condition`:''}.`); }
+  if (role==='cmo'){ const aw=isBrand(s)?nationalAwareness(p):(p.brand[p.home]||{aw:0}).aw, aw0=isBrand(s)?snap.aw:snap.homeAw, mk=sum(y.map(r=>r.marketing||0));
+    kpi = (aw-aw0)*160 + g*35 - (rev>0 && mk/rev>0.12 ? 6 : 0);
+    notes.push(`${isBrand(s)?'National':'Hometown'} awareness went from ${fmtPct(aw0,0)} to ${fmtPct(aw,0)}; marketing was ${fmtPct(rev>0?mk/rev:0,1)} of revenue.`); }
+  if (role==='cfo'){ const int=sum(y.map(r=>r.interest||0)), ir=rev>0?int/rev:0, cash=p.cash;
+    kpi = 8 - ir*350 + (cash>costs*3?8:cash>costs?0:-10) + (p.credit.drawn>p.credit.limit?-6:0);
+    notes.push(`Interest cost ${fmtPct(ir,1)} of revenue; ${fmtMoney(Math.max(0,cash))} in the bank (${(Math.max(0,cash)/Math.max(1,costs)).toFixed(1)} months of costs).`); }
+  if (role==='cto'){ const done=Object.keys(p.tech).length-snap.tech, launched=Object.keys(p.products).length-snap.prods, left=IND(s).rnd.some(r=>rndState(s,p,r)!=='done');
+    const idle = !done && !launched && !p.research.active.length && !isDelegated(p,'cto','research');
+    idleRole=idle; kpi = idle ? 0 : left ? -10 + done*9 + launched*6 : 6 + launched*4;
+    notes.push(idle ? 'No R&D was started this year, so there was little to judge. Delegate the R&D pipeline to put them to work.' : `${done} R&D project${done===1?'':'s'} finished and ${launched} product${launched===1?'':'s'} launched this year${left?'':'; the R&D tree is complete'}.`); }
+  if (role==='hr'){ const mor=avg(l=>l.morale), quits=(p.mgrQuits||0)-snap.quits;
+    kpi = (mor!=null?(mor-60)*0.6:0) - quits*7 + (p.people.culture-50)*0.25;
+    notes.push(`Staff morale averages ${mor!=null?Math.round(mor):'n/a'}; culture ${Math.round(p.people.culture)}; ${quits} manager${quits===1?'':'s'} quit.`); }
+  kpi = clamp(kpi,-25,25);
+  const pf=((p.delegate||{}).perf||{})[role]||{}, acts=(pf.acts||0)-((pf.atReview)||0), nDel=delegateTasks(s,role).filter(t=>isDelegated(p,role,t.id)).length;
+  const act = nDel ? clamp(acts*1.2,0,12) : 0;
+  if (nDel) notes.push(acts ? `Ran ${nDel} delegated job${nDel===1?'':'s'} and acted ${acts} time${acts===1?'':'s'}.` : `Has ${nDel} delegated job${nDel===1?'':'s'} but found nothing to do this year.`);
+  else notes.push('No jobs delegated, so judged on results alone.');
+  if (x.morale<40) notes.push(`Unhappy (morale ${Math.round(x.morale)}), and it shows.`);
+  const score = Math.round(clamp(45 + (x.skill-50)*0.35 + kpi + act + (x.morale<40?-6:0) + (rnd(s)-0.5)*12, 0, 100));
+  const rating = score>=78?5 : score>=64?4 : score>=46?3 : score>=32?2 : 1;
+  let suggest = rating===5?'bonus' : rating===4?'raise' : rating===3?'keep' : rating===2?'warn' : 'fire';
+  if (idleRole && rating<3) suggest='keep';   // hard to blame someone who was given nothing to do
+  return {role, id:x.id, name:x.name, skill:x.skill, morale:Math.round(x.morale), salary:x.salary, score, rating, label:REVIEW_RATINGS[rating], notes, suggest, bonus:Math.round(x.salary*2/100)*100};
+}
+function startExecReview(s,ctx){
+  const p=player(s); if (!p.alive) return;
+  if (s.execReview) resolveExecReview(s,{});   // last year's was never answered: nothing changes
+  const items=EXEC_IDS.filter(r=>p.execs[r] && s.t-(p.execs[r].hiredT??0)>=6).map(r=>execScore(s,p,r));
+  if (!items.length) return;
+  s.execReview={t:s.t, year:s.startYear+Math.floor(s.t/12), items, board: p.pub ? {sat:Math.round(p.pub.sat)} : null};
+  if (ctx) ctx.execReview=true;
+}
+function resolveExecReview(s,choices){
+  const p=player(s), R=s.execReview; if (!R) return {ok:false, why:'No review is waiting'};
+  const out=[]; let boardD=0, bonusTotal=0;
+  for (const it of R.items){ const x=p.execs[it.role]; if (!x || x.id!==it.id) continue;
+    const a=REVIEW_ACTIONS[choices[it.role]] ? choices[it.role] : 'keep';
+    if (x.morale>=45) x.skill=Math.min(99,x.skill+1);   // a year of experience
+    if (a==='bonus'){ const b=it.bonus; payNow(p,b,'salaries','Executive bonus'); bonusTotal+=b; x.morale=clamp(x.morale+20,0,100); x.lastRaiseT=s.t; x.skill=Math.min(99,x.skill+1); out.push(`${x.name} gets a ${fmtMoney(b)} bonus.`); }
+    else if (a==='raise'){ giveRaise(s,x.id,0.06); out.push(`${x.name} gets a 6% raise.`); }
+    else if (a==='keep'){ if (it.rating>=4){ x.morale=clamp(x.morale-8,0,100); out.push(`${x.name} expected more after a ${it.label.toLowerCase()} year.`); } }
+    else if (a==='warn'){ x.morale=clamp(x.morale-12,0,100);
+      if (it.rating<=2 && chance(s,0.6)){ x.skill=Math.min(99,x.skill+4); out.push(`${x.name} takes the warning to heart and steps up.`); }
+      else { x.morale=clamp(x.morale-8,0,100); out.push(`${x.name} resents the warning.`); } }
+    else if (a==='fire'){ const sev=fireExec(s,p,it.role); out.push(`${it.name} is let go (${fmtMoney(sev||0)} severance).`); }
+    if (p.pub){ if (it.rating<=1 && a!=='fire' && a!=='warn') boardD-=4; if (it.rating<=1 && a==='fire') boardD+=2; if (it.rating>=5 && a==='fire') boardD-=3; }
+    const pf=((p.delegate ||= {}).perf ||= {})[it.role] ||= {acts:0}; pf.atReview=pf.acts;
+    ((p.reviewSnap ||= {})[it.role])=reviewSnap(s,p);
+  }
+  if (p.pub && boardD){ p.pub.sat=clamp(p.pub.sat+boardD,0,100); out.push(boardD>0?'The board approves of the tough call.':'The board questions why weak executives are being rewarded.'); }
+  s.lastExecReview={t:s.t, year:R.year, items:R.items.map(it=>({role:it.role,name:it.name,rating:it.rating,label:it.label,action:REVIEW_ACTIONS[choices[it.role]]?choices[it.role]:'keep'})), out};
+  s.execReview=null;
+  if (out.length) addNews(s,`${p.name} wraps up its ${R.year} executive reviews.`,'player',false);
+  return {ok:true, out, bonusTotal};
 }
 
 /* ------------------------------ ADVISOR ----------------------------- */
@@ -5537,6 +5735,7 @@ function botIndustry(s,p,mode){
 function autoDecide(s,policy){
   // bots pick the cheapest option (or first) for pending decisions
   pruneDecisions(s);
+  if (s.execReview) resolveExecReview(s, Object.fromEntries(s.execReview.items.map(it=>[it.role, policy==='first'?'keep':it.suggest])));
   while (s.pendingDecisions.length){
     const v = decisionView(s,s.pendingDecisions[0]);
     let best = 0;
@@ -5647,7 +5846,7 @@ return {
   // rivals (stage 5)
   MARKET_COS, BANKS, ROADSHOWS, founderShares, initMarket, quote, allQuotes, trade, portfolioValue, marketCap, netWorth, ipoChecks, ipoState, startIPO, ipoRoadshow,
   ipoPreview, ipoPrice, setGuidance, buyback, splitStock, issueShares, setDividend, grantOptions, sellFounderShares, quarters, growthOffer, raiseGrowth, boardOk, moodMult,
-  advice, adviceAct, adviceHide, SIZE_STAGES, sizeTier, DELEGATE_TASKS, delegateTasks, isDelegated, setDelegate, runDelegation,
+  advice, adviceAct, adviceHide, REVIEW_ACTIONS, REVIEW_RATINGS, execScore, startExecReview, resolveExecReview, seasonOutlook, SIZE_STAGES, sizeTier, DELEGATE_TASKS, delegateTasks, isDelegated, setDelegate, runDelegation,
   ttmRev, freshness, SCENARIOS, SCEN, dailySetup, challengeScore, ACHIEVEMENTS, retire, careerSummary, achievementsNow:(s)=>{ const ctx={}; checkAchievements(s,ctx); return ctx.achievements||[]; },
   RIVAL_SHAPE, relLabel, rivalGesture, rivalGestureCost, intelCost, setIntel, sharedCities, sellCompany,
   // tests
@@ -5931,6 +6130,7 @@ function alerts(){
   if (S.gameOver && S.gameOver.reason!=='bankrupt') return [{cls:S.gameOver.reason==='ousted'?'bad':'good', text:{sold:'You sold the company.',retired:'You retired.',complete:'The challenge is over: '+(S.score?S.score.total+' points, grade '+S.score.grade+'.':''),ousted:'The board voted you out.'}[S.gameOver.reason]+' Look around, then start again from the main menu.', act:'menu', btn:'Main menu'}];
   if (S.gameOver) return [{cls:'bad', text:'The company is bankrupt. Look around, then start a new career from the main menu.', act:'menu', btn:'Main menu'}];
   if (S.pendingDecisions.length) out.push({cls:'bad', text:`${S.pendingDecisions.length} decision${S.pendingDecisions.length>1?'s':''} waiting for you.`, act:'decide', btn:'Decide'});
+  if (S.execReview) out.push({cls:'warn', go:'people', text:`Your ${S.execReview.year} executive reviews are ready: decide on bonuses, raises and warnings.`, act:'execreview', btn:'Review'});
   if (S.crisis) out.push({cls:'bad', go:'fin', text:`Cash crisis: ${S.crisis.monthsLeft} month${S.crisis.monthsLeft===1?'':'s'} to get back above $0 or the company goes bankrupt. Cut costs, raise prices, or raise money.`, act:'crisis', btn:'Options'});
   if (p.cash<0 && !S.crisis) out.push({cls:'bad', go:'fin', text:`Cash is negative (${fmtMoney(p.cash)}). End the month like this and a cash crisis starts. Draw on credit, borrow, or cut spending.`});
   for (const l of p.locations){
@@ -6022,6 +6222,44 @@ function adviceCard(){
   return `<div class="card"><h3>Advisor: ideas to grow<span class="r" data-tip="${esc(st.desc)}">Stage ${z+1} of 5 · <b>${esc(st.name)}</b></span></h3>
     ${items || '<p class="muted" style="margin:0">Nothing pressing. The business is in good shape; check back next month.</p>'}</div>`;
 }
+function seasonCard(){
+  if (S.gameOver) return '';
+  const o=BE.seasonOutlook(S,6), mx=Math.max(...o.months.map(m=>m.mult),1.2);
+  const col={peak:'var(--good)',busy:'#7fd3a0',normal:'var(--muted)',slow:'#f0b429',quiet:'#ef5350'}, word={peak:'Peak',busy:'Busy',normal:'Normal',slow:'Slow',quiet:'Quiet'};
+  const bars=o.months.map((m,i)=>`<div class="sbar" data-tip="${MONTHS_UI[m.month]}: demand about ${fmtPct(m.mult-1,0).replace(/^(?!-)/,'+')} vs. an average month">
+      <div class="sb" style="height:${Math.round(14+m.mult/mx*56)}px;background:${col[m.tag]}"></div><div class="sm">${i===0?'<b>'+MONTHS_UI[m.month]+'</b>':MONTHS_UI[m.month]}</div><div class="st" style="color:${col[m.tag]}">${word[m.tag]}</div></div>`).join('');
+  const ni=o.months.findIndex(m=>m.tag==='peak'||m.tag==='quiet'), nxt=o.months[ni], p=P(), mn=nxt&&MONTHS_UI[nxt.month];
+  const tip = !nxt ? 'No big swings in the next few months.' : ni===0
+    ? (nxt.tag==='peak' ? `${mn} is peak season right now: keep enough staff${IND().model==='goods'?' and stock':''} to serve everyone, and prices can hold firm.` : `${mn} is a quiet month: keep costs lean and save cash for the busy months.`)
+    : (nxt.tag==='peak' ? `${mn} is peak season: add staff${IND().model==='goods'?' and order stock':''} ahead of it, and a marketing push the month before pays off.` : `${mn} is quiet: trim staff and marketing going in, and save cash for the busy months.`);
+  const auto = BE.isDelegated(p,'coo','staffing') || BE.isDelegated(p,'cmo','budget') ? `<div class="hint" style="margin-top:6px">Your ${[BE.isDelegated(p,'coo','staffing')?'COO plans staffing':null, BE.isDelegated(p,'cmo','budget')?'CMO times the marketing budget':null].filter(Boolean).join(' and ')} for the season automatically.</div>` : '';
+  return `<div class="card"><h3>Season ahead<span class="r">next 6 months</span></h3><div class="sbars">${bars}</div>
+    <p class="muted" style="margin:10px 0 4px;font-size:13px">${esc(o.note)}</p><div style="font-size:13px">${esc(tip)}</div>${auto}</div>`;
+}
+const MONTHS_UI=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const STARS=n=>'<span class="stars">'+'★'.repeat(n)+'<span class="dim">'+'★'.repeat(5-n)+'</span></span>';
+let rvChoice={};
+function showExecReview(){
+  const R=S.execReview; if (!R) return;
+  for (const it of R.items) if (!rvChoice[it.role]) rvChoice[it.role]=it.suggest;
+  const rows=R.items.map(it=>{ const btns=Object.entries(BE.REVIEW_ACTIONS).map(([k,a])=>`<button class="btn sm ${rvChoice[it.role]===k?'primary':''}" data-rvc="${it.role}:${k}" data-tip="${esc(a.desc)}">${k==='bonus'?`Bonus ${fmtMoney(it.bonus)}`:esc(a.name)}${k===it.suggest?' ✓':''}</button>`).join('');
+    return `<div class="rvrow"><div class="rvh"><div><b>${esc(BE.EXEC_ROLES[it.role].name)} · ${esc(it.name)}</b><div class="hint">skill ${it.skill} · morale ${it.morale} · ${fmtMoney(it.salary)}/mo</div></div><div style="text-align:right">${STARS(it.rating)}<div class="hint">${esc(it.label)} year · score ${it.score}</div></div></div>
+      <ul class="dlglog" style="margin:6px 0">${it.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul><div class="row" style="gap:6px;flex-wrap:wrap">${btns}</div></div>`; }).join('');
+  const board = R.board ? `<div class="alert info" style="margin-bottom:12px"><div>The board is watching: shareholder satisfaction is ${R.board.sat}/100. Rewarding a poor executive costs you their confidence; replacing one earns it.</div></div>` : '';
+  const cost=R.items.reduce((a,it)=>a+(rvChoice[it.role]==='bonus'?it.bonus:0),0);
+  openModal(`<div class="hd"><div class="k">Annual reviews · ${R.year}</div><h2>How did your executives do?</h2></div>
+    <div class="bd">${board}<p class="muted" style="margin-top:0">Each executive is scored on their area's results this year, the jobs you delegated to them and their skill. The ✓ marks the usual call for that rating. Everyone with morale above 45 gains a little skill from the year's experience.</p>${rows}</div>
+    <div class="ft"><span class="hint" style="margin-right:auto">${cost?`Bonuses: ${fmtMoney(cost)}`:''}</span><button class="btn" data-act="rv-later">Decide later</button><button class="btn primary" data-act="rv-confirm">Confirm decisions</button></div>`, {closable:true});
+}
+function execReviewCard(){
+  const L=S.lastExecReview, R=S.execReview, p=P(); if (!L && !R && !BE.EXEC_IDS.some(r=>p.execs[r])) return '';
+  const nextDec = 11 - S.t%12; const when = R ? 'ready now' : `next in ${nextDec===0?'this':''}${nextDec?MONTHS_UI[11]+' ('+nextDec+' month'+(nextDec===1?'':'s')+')':' month'}`;
+  const act={bonus:'bonus',raise:'raise',keep:'kept',warn:'warning',fire:'let go'};
+  return `<div class="card"><h3>Annual reviews<span class="r">${esc(when)}</span></h3>
+    ${R?`<div class="alert warn" style="margin-bottom:10px"><div>Your ${R.year} executive reviews are waiting for your decisions.</div><button class="btn sm go primary" data-act="execreview">Review</button></div>`:''}
+    ${L?`<table><thead><tr><th>${L.year} review</th><th>Rating</th><th>Decision</th></tr></thead><tbody>${L.items.map(it=>`<tr><td>${esc(BE.EXEC_ROLES[it.role].name)} · ${esc(it.name)}</td><td>${STARS(it.rating)} <span class="hint">${esc(it.label)}</span></td><td>${esc(act[it.action]||it.action)}</td></tr>`).join('')}</tbody></table>`
+      : `<p class="hint" style="margin:0">Every December closes the year with a review of each executive who has been on the job for six months or more.</p>`}</div>`;
+}
 function renderHQ(){
   const p=P(), h=hist().slice(-24), r=lastRec(), ms=BE.nextMilestone(S);
   const labels=chartLabels(h);
@@ -6045,7 +6283,7 @@ function renderHQ(){
     <div class="card"><h3>To do</h3><div class="alerts">${al.map(a=>`<div class="alert ${a.cls}"><div>${esc(a.text)}</div>${a.go?`<button class="btn sm go" data-screen="${a.go}">Open</button>`:''}${a.act?`<button class="btn sm go primary" data-act="${a.act}">${a.btn}</button>`:''}</div>`).join('')}</div></div>
   </div>
   <div class="sp"></div>
-  ${adviceCard()}
+  <div class="grid g21">${adviceCard()}${seasonCard()}</div>
   <div class="sp"></div>
   <div class="grid g3">
     <div class="card"><h3>Where the money went<span class="r">${r?dateLabel(S,r.t):''}</span></h3>
@@ -6707,7 +6945,7 @@ function renderPeople(){
     <table><thead><tr><th>Role</th><th>Executive</th><th class="n">Skill</th><th class="n">Salary</th><th class="n">Morale</th><th></th></tr></thead><tbody>${execRows}</tbody></table>
     <p class="hint" style="margin-bottom:0">Executives cost real money and stock options from your own stake. Worth it once you run several ${esc(ind.loc)}s; a stretch with one.</p></div>
   <div class="sp"></div>
-  ${delegationCard()}
+  ${delegationCard()}<div class="sp"></div>${execReviewCard()}
   <div class="sp"></div>
   <div class="card"><h3>Hiring pool<span class="r"><button class="btn sm" data-pp="recruit" data-tip="Three strong manager candidates with narrow, reliable rating estimates.">Recruiting firm · ${fmtMoney(6000*pl)}</button></span></h3>
     ${mgrs.length?`<h4 style="margin:2px 0 6px">Manager candidates</h4><div class="tbl-scroll"><table><thead><tr><th>Candidate</th><th>Ops</th><th>People</th><th>Sales</th><th>Cost</th><th class="n">Asks</th><th class="n">Available</th><th></th></tr></thead><tbody>${mgrs.map(candRow).join('')}</tbody></table></div>`:'<p class="muted">No manager candidates right now. New people apply every month; better culture attracts better ones.</p>'}
@@ -7125,7 +7363,10 @@ function renderRankings(){
 
 /* ------------------------------ MODALS ------------------------------ */
 function openModal(html, opts={}){ $('#modalbox').innerHTML=W(html); $('#modal').classList.add('on'); $('#modal').dataset.closable = opts.closable?'1':''; }
-function closeModal(){ $('#modal').classList.remove('on'); $('#modalbox').innerHTML=''; const next=modalQueue.shift(); if (next) next(); }
+let rvShownFor=null;
+function closeModal(){ $('#modal').classList.remove('on'); $('#modalbox').innerHTML=''; const next=modalQueue.shift(); if (next){ next(); return; }
+  /* the yearly executive review opens once the month's other pop-ups and decisions are done */
+  if (S && S.execReview && rvShownFor!==S.execReview.t && !S.pendingDecisions.length && !S.gameOver && !modalOpen()){ rvShownFor=S.execReview.t; showExecReview(); } }
 function modalOpen(){ return $('#modal').classList.contains('on'); }
 
 const CHANGE_LABEL = {rev:'Revenue',cogs:'Cost of goods',payroll:'Payroll',rent:'Rent',marketing:'Marketing',overhead:'Overhead',other:'One-time items',dep:'Depreciation',interest:'Interest',tax:'Taxes'};
@@ -7155,6 +7396,7 @@ function showReview(rv, note){
   const ms = (rv.milestones.length? `<div class="alert good" style="margin-top:14px"><div><b>Milestone reached:</b> ${rv.milestones.map(m=>esc(m.name)).join(', ')}</div></div>`:'')
     + ((rv.achievements||[]).length? `<div class="alert good" style="margin-top:8px"><div><b>🏆 Achievement${rv.achievements.length>1?'s':''}:</b> ${rv.achievements.map(a=>esc(a.name)).join(', ')}</div></div>`:'');
   const stg = rv.stageUp? `<div class="alert good" style="margin-top:14px"><div><b>Your company is now a ${esc(rv.stageUp.name.toLowerCase())}.</b> ${esc(rv.stageUp.desc)} New kinds of decisions will start to reach you.</div></div>`:'';
+  const erv = rv.execReview ? `<div class="alert warn" style="margin-top:14px"><div><b>Annual executive reviews are ready.</b> Decide on bonuses, raises and warnings next.</div></div>` : '';
   const dlg = (rv.delegated||[]).length? `<h4 style="margin:16px 0 6px">Your executive team</h4><ul class="dlglog">${rv.delegated.slice(0,6).map(n=>`<li>${esc(n.text)}</li>`).join('')}${rv.delegated.length>6?`<li class="dim">and ${rv.delegated.length-6} more on the People screen</li>`:''}</ul>`:'';
   recordAchievements(rv.achievements);
   const dec = S.pendingDecisions.length;
@@ -7162,7 +7404,7 @@ function showReview(rv, note){
     <div class="bd"><div class="big3">${big('Revenue',r.rev,pv&&pv.rev,'cu1')}${big('Profit',r.ni,pv&&pv.ni,'cu2')}${big('Cash',r.cash,pv&&pv.cash,'cu3')}</div>
      ${S.crisis?`<div class="alert bad" style="margin-bottom:12px"><div><b>Cash crisis.</b> ${S.crisis.monthsLeft} month(s) to get cash back above $0.</div><button class="btn sm go primary" data-act="crisis">Options</button></div>`:''}
      ${r.autoDraw?`<div class="alert warn" style="margin-bottom:12px"><div>Cash would have gone negative, so ${fmtMoney(r.autoDraw)} was drawn automatically from your line of credit.</div></div>`:''}
-     <div class="grid g2" style="gap:20px"><div>${changes}</div><div>${heads}${ops}${dlg}${stg}${ms}</div></div></div>
+     <div class="grid g2" style="gap:20px"><div>${changes}</div><div>${heads}${ops}${dlg}${erv}${stg}${ms}</div></div></div>
     <div class="ft">${dec?`<span class="hint" style="margin-right:auto">${dec} decision${dec>1?'s':''} need${dec>1?'':'s'} your call</span><button class="btn primary" data-act="decide-from-review">Decide ▸</button>`:`<button class="btn primary" data-act="close">Continue</button>`}</div>`);
   countUp();
   if (rv.milestones.length) confetti();
@@ -7316,6 +7558,7 @@ function finAction(d){
 function doEndMonth(){
   if (!S || S.gameOver || modalOpen()) return;
   if (S.pendingDecisions.length){ showDecision(); return; }
+  if (S.execReview && S.t>S.execReview.t+1){ showExecReview(); return; }
   const before={cash:P().cash, val:P().valuation};
   const t0=performance.now();
   const rv = BE.endMonth(S);
@@ -7338,6 +7581,7 @@ function doSim3(){
     if (S.crisis){ why='cash crisis'; break; }
     if (rv.rec.netCF<0 && P().cash < -rv.rec.netCF*3){ why='cash warning'; break; }
     if (rv.milestones.length){ why='milestone'; break; }
+    if (S.execReview){ why='executive reviews'; break; }
   }
   saveTo('auto'); renderAll(); animateTop(before);
   showReview(rv, `simulated ${n} month${n>1?'s':''}${why?' · stopped: '+why:''}`);
@@ -7612,6 +7856,11 @@ document.addEventListener('click', e=>{
     case 'sim3': doSim3(); break;
     case 'decide': showDecision(); break;
     case 'decide-from-review': showDecision(); break;
+    case 'execreview': closeModalSilently(); showExecReview(); break;
+    case 'rv-later': closeModal(); break;
+    case 'rv-confirm': { const r=BE.resolveExecReview(S,rvChoice); rvChoice={}; closeModalSilently(); softSave(); renderAll();
+      if (r.ok) openModal(`<div class="hd"><div class="k">Annual reviews</div><h2>Decisions made</h2></div><div class="bd"><ul class="dlglog">${(r.out.length?r.out:['Everyone carries on as before.']).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div><div class="ft"><button class="btn primary" data-act="close">Continue</button></div>`,{closable:true});
+      break; }
     case 'next-decision': if (S.pendingDecisions.length) showDecision(); else closeModal(); break;
     case 'close': closeModal(); renderAll(); break;
     case 'saves': showSaves(false); break;
@@ -7716,6 +7965,7 @@ function softSave(){ if(!S||$('#setup').classList.contains('on')) return; clearT
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-adv],[data-advhide]'); if (!b) return;
   if (b.dataset.advhide){ BE.adviceHide(S,b.dataset.advhide); softSave(); renderScreen(); return; }
   const r=BE.adviceAct(S,b.dataset.adv); afterAction(r.ok? r.msg : r.why); });
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-rvc]'); if (!b) return; const [r,k]=b.dataset.rvc.split(':'); rvChoice[r]=k; showExecReview(); });
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-dlgoff]'); if (!b) return; const [r,k]=b.dataset.dlgoff.split(':'); BE.setDelegate(S,r,k,false); softSave(); renderScreen(); toast('You run it yourself again.'); });
 document.addEventListener('click', e=>{ if (e.target.closest('[data-tier],[data-price],[data-pricemult],[data-fte],[data-mkpreset]')) softSave(); });
 document.addEventListener('change', softSave);
@@ -7821,6 +8071,8 @@ const GUIDE = [
   ['Growing','Open new locations (Locations screen), launch products (R&D), franchise once you have 10 healthy locations, or buy other companies. Every new place needs a manager and takes months to ramp up, so grow when you have cash to spare.'],
   ['People','Managers are rated on operations, people, sales and cost control. Pay, benefits and training drive morale; unhappy staff quit. Executives (COO, CFO, CMO, CTO, HR) each make one part of the company better.'],
   ['Delegating','Once you hire an executive, switch on the jobs you want them to run under <b>People → Delegate to your executives</b>: the CMO can set the marketing budget and prices, the COO staffing, upkeep and expansion, the CFO supplier deals and debt, the CTO R&D and launches, and Head of HR manager hiring and retention. They act every month after the books close and report in the Month in Review. Skilled executives make better calls. Executives are expensive, so a small company cannot carry a full team.'],
+  ['Annual reviews','Every December, each executive who has been on the job for six months gets a review: one to five stars, from their area\'s results (satisfaction and growth for the COO, awareness for the CMO, interest costs and cash for the CFO, finished R&D for the CTO, morale and manager quits for HR), the delegated jobs they ran, and their skill. You choose a bonus, a raise, keep, a warning or letting them go. Rewards lift morale and help them grow; unrewarded stars sulk; warnings can make a weak executive step up or quit. If you are public, the board watches what you do with poor performers.'],
+  ['Seasons','Every industry has busy and quiet months, shown in <b>Season ahead</b> on the HQ. Staff up (and order stock) before peaks and trim before quiet months. Seasonal opportunities such as a fall menu, a summer festival, a New Year promotion or holiday pop-ups arrive in their month. A delegated COO staffs for the coming month and a delegated CMO times the budget to the season.'],
   ['Growing up','Your company moves through five stages, from Startup to Corporation, by revenue (and, for chains, number of locations). Each stage brings different decisions: family loans and local awards early on; consultants, supplier deals and poached executives in the middle; arena deals, activist investors, regulators and senators at the top. The HQ shows your stage.'],
   ['The advisor','The <b>Advisor</b> card on the HQ suggests your best next moves: products to launch, R&D to start, places to expand, executives to hire, jobs to delegate, prices to fix. Many have a one-click button; ✕ hides an idea for six months.'],
   ['Rivals and events','Three to five rivals with their own personalities fight you city by city. Events hit every month; some ask you to decide. Costs are shown, but outcomes are not always certain.'],

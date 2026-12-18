@@ -176,7 +176,7 @@ Ten industries now. The four new ones:
 - **Clearer alerts.** The "Turning customers away" alert used to put a red ! on Operations almost every month in food, grocery and hotels, with no explanation on that screen. Now a short-staffed location is a warning (urgent only when a lot of demand is lost, and informational when your COO runs staffing). A location that is simply full is a note pointing to Locations. Each screen lists its own alerts at the top, and hovering over a ! on the menu shows why it is there.
 
 ### Update 1 of the expansion plan: executive reviews and seasons
-This is the first of several planned steps. Still to come: international expansion, customer segments, multiple divisions and a legacy mode.
+This is the first of several planned steps. Still to come: customer segments, multiple divisions and a legacy mode.
 
 **Annual executive reviews.** Every December, each executive who has been on the job for six months gets a review of one to five stars, with the reasons spelled out.
 - **What counts:** results in their area:
@@ -241,6 +241,34 @@ In thin-margin industries the price gaps are smaller (cars, grocery, clothing, s
 - A delegated CFO now also locks in fixed prices when commodity prices are normal or low.
 - New events: your supplier raises prices (accept, push back or lock a 2-year deal), and a budget supplier goes bust.
 - The advisor suggests a backup supplier after repeated shortages, and a fixed contract when prices are low.
+
+### Update 4 of the expansion plan: going international
+**Where and when.** Once you are a Growing company, a new International tab on the Locations screen opens four world regions:
+- Canada
+- Western Europe
+- East Asia
+- Latin America
+
+Each region is shown with its market size, local costs, currency, import tariff (brands) and how well your industry fits there. For example, car dealerships and grocery chains travel poorly to Europe and Asia, while sneakers sell well in East Asia.
+
+**Two ways in.**
+- **Local partner:**
+  - Chains get a master franchisee who opens locations and pays you 5% of their sales.
+  - Brands get a distributor who buys at wholesale.
+  - Cheap to start, slow to grow, and little risk.
+- **Your own operation:**
+  - A local office with monthly costs. Chains then build their own locations at local prices.
+  - You keep all the revenue and carry all the costs, so expect losses in the first year or so.
+  - Local marketing (none, steady or heavy) builds your name faster.
+
+**What drives results.**
+- How well your US business runs: foreign locations earn like your US ones, adjusted for local incomes and costs.
+- Your presence there compared with home, which grows over time up to the region's fit.
+- The currency: when the dollar is strong, foreign sales are worth less at home.
+
+**Events.** Currencies jump and slump; trade disputes add tariffs on brands (absorb them, raise prices, or set up local production for good); and partners ask for a bigger share (agree, refuse and risk losing them, or buy them out). You can buy out a partner or pull out of a market at any time.
+
+**Fix.** If an annual review let an executive go while a decision about them was still waiting, that decision could crash. Fixed.
 
 ## Tests
 ```bash

@@ -2207,6 +2207,7 @@ function bookMonth(s,c,m){
   if (b.franchiseFees){ b.revenue+=b.franchiseFees; b.revByProduct.franchise=(b.revByProduct.franchise||0)+b.franchiseFees; }
   const gr = m.grocery && m.grocery[c.id];
   if (gr){ b.revenue+=gr.revenue; b.cogs+=gr.cogs; b.revByProduct.grocery=(b.revByProduct.grocery||0)+gr.revenue; c.lastGrocery=gr; }
+  if (c.isPlayer && c.intl) bookIntl(s,c,b);   // international markets
   // one-off revenue (catering etc.)
   if (b.extraRevenue){ b.revenue+=b.extraRevenue; b.revByProduct.other=(b.revByProduct.other||0)+b.extraRevenue; b.cogs+=b.extraCogs; }
   b.marketing += marketingSpend(c);
@@ -2888,6 +2889,100 @@ function techFx(s,c){
   return fx;
 }
 function cogsMult(fx,p){ let m=1; for (const f of fx.cogs) m*=f(p); return m; }
+
+/* ------------------------------ INTERNATIONAL ------------------------ */
+// A few big world regions, each run as one market. Go in with a local partner (cheap and safe, you take a cut)
+// or with your own operation (expensive, slow to build, keeps all the profit). Results follow how well your US
+// business runs, adjusted for local incomes, costs, how well your kind of business travels, and the currency.
+const INTL_REGIONS = [
+  {id:'can',   name:'Canada',         cities:'Toronto, Vancouver, Montréal',  icon:'🍁', size:0.11, income:0.92, cost:1.05, money:'Canadian dollar', vol:0.010, tariff:0.00, entry:1.0, setup:3},
+  {id:'eu',    name:'Western Europe', cities:'London, Paris, Berlin, Madrid', icon:'🏰', size:0.85, income:0.95, cost:1.18, money:'euro and pound',  vol:0.016, tariff:0.03, entry:1.6, setup:5},
+  {id:'asia',  name:'East Asia',      cities:'Tokyo, Seoul, Singapore',       icon:'🏯', size:0.70, income:0.95, cost:1.12, money:'yen and won',     vol:0.020, tariff:0.05, entry:1.8, setup:6},
+  {id:'latam', name:'Latin America',  cities:'Mexico City, São Paulo, Bogotá',icon:'🌎', size:0.55, income:0.50, cost:0.72, money:'peso and real',   vol:0.030, tariff:0.04, entry:1.2, setup:4},
+];
+const INTL = Object.fromEntries(INTL_REGIONS.map(r=>[r.id,r]));
+// How well each industry travels: [Canada, Western Europe, East Asia, Latin America]
+const INTL_FIT = {coffee:[1,0.8,0.95,0.85], food:[1,0.75,0.8,0.85], gym:[1,0.9,0.85,0.9], sneakers:[1,1,1.1,0.95], apps:[1,0.95,0.9,1],
+  drinks:[1,0.85,0.9,1.05], cars:[0.95,0.55,0.5,0.7], grocery:[0.9,0.6,0.55,0.7], hotels:[1,0.95,1,0.9], clothing:[1,1,0.95,0.9]};
+const INTL_MKT = [0, 15000, 45000];   // monthly marketing levels per region (own operation), times region size and price level
+function intlFit(s,id){ return (INTL_FIT[s.industry]||[1,1,1,1])[INTL_REGIONS.findIndex(r=>r.id===id)]; }
+function intlUnlocked(s){ return sizeTier(s)>=2; }
+function intlOf(c,id){ return c.intl ? c.intl[id]||null : null; }
+function fxIdx(s,id){ return (s.fxIdx||{})[id] ?? 1; }
+function intlCosts(s,id,mode){ const R=INTL[id], pl=priceLevel(s), store=!isBrand(s);
+  return { setup: Math.round((mode==='own' ? (store?150000:200000) : 40000)*pl*R.entry/1000)*1000,
+           office: mode==='own' ? Math.round(20000*pl*R.entry/100)*100 : 0,
+           unit: store ? Math.round(IND(s).site.buildout*pl*R.cost/1000)*1000 : 0,
+           royalty: 0.05, wholesale: 0.62 }; }
+function intlCap(s,id){ return Math.max(2, Math.round(INTL[id].size*8*intlFit(s,id))); }
+function enterIntl(s,id,mode){
+  const p=player(s), R=INTL[id]; if (!R || !['partner','own'].includes(mode)) return {ok:false, why:'Unknown market'};
+  if (!intlUnlocked(s)) return {ok:false, why:'Grow into a Growing company first'};
+  if (intlOf(p,id)) return {ok:false, why:`You are already in ${R.name}`};
+  const k=intlCosts(s,id,mode); if (p.cash<k.setup) return {ok:false, why:'Not enough cash'};
+  payNow(p,k.setup,'other',`Entering ${R.name}`);
+  (p.intl ||= {})[id]={mode, since:s.t, ready:s.t+(mode==='own'?R.setup:Math.ceil(R.setup/2)), aw:0.03, units:0, building:[], mkt:mode==='own'?1:0, last:null};
+  (s.fxIdx ||= {})[id] ??= 1;
+  addNews(s,`${p.name} heads to ${R.name}${mode==='partner'?' with a local partner':' with its own team'}.`,'player',true);
+  return {ok:true, cost:k.setup}; }
+function openIntlUnit(s,id){
+  const p=player(s), x=intlOf(p,id); if (!x || x.mode!=='own' || isBrand(s)) return {ok:false, why:'Only your own operation opens locations'};
+  if (s.t<x.ready) return {ok:false, why:'Your local team is still setting up'};
+  if (x.units+x.building.length>=intlCap(s,id)) return {ok:false, why:'That is as many as the region supports for now'};
+  const k=intlCosts(s,id,'own'); if (p.cash<k.unit) return {ok:false, why:'Not enough cash'};
+  payNow(p,k.unit,'other',`New ${IND(s).loc} in ${INTL[id].name}`); x.building.push(s.t+(IND(s).site.buildMonths||2)); return {ok:true, cost:k.unit}; }
+function setIntlMkt(s,id,lvl){ const x=intlOf(player(s),id); if (!x || x.mode!=='own') return {ok:false, why:'Only your own operation markets locally'}; x.mkt=clamp(lvl|0,0,2); return {ok:true}; }
+function exitIntl(s,id){ const p=player(s), x=intlOf(p,id); if (!x) return {ok:false, why:'Not there'};
+  const fee = x.mode==='own' ? Math.round(intlCosts(s,id,'own').office*3 + x.units*intlCosts(s,id,'own').unit*0.1) : 0;
+  if (fee) payNow(p,fee,'other',`Leaving ${INTL[id].name}`);
+  delete p.intl[id]; addNews(s,`${p.name} pulls out of ${INTL[id].name}.`,'player',true); return {ok:true, fee}; }
+// Convert a partner market into your own operation: buy the partner's stores.
+function buyoutCost(s,id){ const x=intlOf(player(s),id); if (!x || x.mode!=='partner') return 0;
+  return Math.round(((x.last&&x.last.partnerRev)||0)*12*0.8 + intlCosts(s,id,'own').setup*0.5); }
+function buyoutPartner(s,id){ const p=player(s), x=intlOf(p,id), cost=buyoutCost(s,id); if (!x || x.mode!=='partner') return {ok:false, why:'No partner to buy out'};
+  if (p.cash<cost) return {ok:false, why:'Not enough cash'};
+  payNow(p,cost,'other',`Buying out the ${INTL[id].name} partner`); x.mode='own'; x.units=isBrand(s)?0:Math.round(x.units); x.mkt=1; x.ready=Math.min(x.ready,s.t);
+  addNews(s,`${p.name} buys out its partner in ${INTL[id].name}.`,'player',true); return {ok:true, cost}; }
+// US unit economics from the month just closed: what a typical location (or the national business) earns and spends.
+function usEcon(s,c){ const r=s.history.months[s.history.months.length-1]; if (!r || !r.rev) return null;
+  const n=Math.max(1, openLocs(c).filter(l=>!l.hq).length), intl=(r.revByProduct||{}).intl||0, rev=Math.max(1,r.rev-intl);
+  const cogs=clamp((r.cogs-(c.intlCogs||0))/rev,0.05,0.9), op=clamp(((r.payroll||0)+(r.rent||0)+(r.overhead||0)-(c.intlOpex||0))/rev*0.85,0.05,0.8);
+  return {rev, perUnit:rev/n, cogs, op}; }
+// Book every international market into this month's results. Called from bookMonth (player only).
+function bookIntl(s,c,b){
+  const E=usEcon(s,c); c.intlCogs=0; c.intlOpex=0; if (!c.intl) return;
+  const brand=isBrand(s), pl=priceLevel(s);
+  for (const id in c.intl){ const x=c.intl[id], R=INTL[id], k=intlCosts(s,id,x.mode), fit=intlFit(s,id), fxv=fxIdx(s,id);
+    let rev=0, cogs=0, opex=k.office, mkt=0, partnerRev=0;
+    const tariff=(x.local?0:R.tariff)+((x.tUntil||0)>s.t?x.tAdd:0), smult=((x.sUntil||0)>s.t?x.sMult:1), cut=x.cut||1;
+    while (x.building.length && x.building[0]<=s.t){ x.building.shift(); x.units++; }
+    if (s.t>=x.ready && E){
+      const ramp=0.35+0.65*Math.min(1,x.aw/0.8), inc=Math.pow(R.income,0.6), econ=econMult(s)*seasonMult(s);
+      if (!brand){
+        if (x.mode==='partner'){ x.units=Math.min(intlCap(s,id), x.units+0.25);
+          partnerRev=Math.floor(x.units)*E.perUnit*inc*fit*ramp*fxv*econ*smult; rev=partnerRev*k.royalty*cut; opex+=rev*0.15; }
+        else { const sales=x.units*E.perUnit*inc*fit*ramp*fxv*econ*smult; rev=sales; cogs=sales*E.cogs*(1+tariff*0.5); opex+=x.units*E.perUnit*inc*E.op*R.cost*fxv; }
+      } else {
+        /* presence abroad is measured against home: 1.0 means as well known there as you are in the US */
+        const sales=E.rev*R.size*inc*x.aw*fxv*econ*0.4*smult;
+        if (x.mode==='partner'){ partnerRev=sales; rev=sales*k.wholesale*cut; cogs=sales*Math.min(E.cogs,0.45)*(1+tariff); }
+        else { rev=sales; cogs=sales*E.cogs*(1+tariff); opex+=sales*0.12*R.cost; }
+      }
+      mkt = x.mode==='own' ? INTL_MKT[x.mkt||0]*R.size*pl : 0;
+    }
+    // presence (0 to about 1, relative to home) builds with time on the ground and local marketing; a partner builds it more slowly
+    const tgt=fit, rate=(x.mode==='own'?0.018:0.014)+0.014*(x.mode==='own'?(x.mkt||0):0)+(s.t>=x.ready?0.005:0);
+    x.aw=clamp(x.aw+(tgt-x.aw)*rate,0,1.1);
+    b.revenue+=rev; b.cogs+=cogs; b.overhead+=opex; b.marketing+=mkt; if (rev) b.revByProduct.intl=(b.revByProduct.intl||0)+rev;
+    c.intlCogs+=cogs; c.intlOpex+=opex;
+    x.last={rev, cogs, opex, mkt, profit:rev-cogs-opex-mkt, partnerRev, units:Math.floor(x.units)};
+  }
+}
+// Currencies drift every month; a strong dollar shrinks what foreign sales are worth.
+function intlMonth(s){
+  const fx=(s.fxIdx ||= {});
+  for (const R of INTL_REGIONS){ const v=fx[R.id] ?? 1; fx[R.id]=round2(clamp(v+(1-v)*0.05+gauss(s)*R.vol+modSum(s,'fx_'+R.id),0.7,1.3)); }
+}
 
 /* ------------------------------ SUPPLY CHAIN ------------------------- */
 // Who you buy from, on what terms. Three vendors per industry trade price against reliability and quality.
@@ -3969,6 +4064,39 @@ const EVENTS = [
     resolve:(s,d)=>{ if (chance(s,0.55)){ giveRaise(s,d.pid,0.07); return `${d.name} accepts, a little reluctantly.`; } leavePerson(s,d.pid); return `${d.name} turns it down and resigns.`; }},
    {label:'Refuse', desc:'Hold the line on pay.', cost:()=>0,
     resolve:(s,d)=>{ if (chance(s,0.6)){ leavePerson(s,d.pid); return `${d.name} resigns.`; } const f=findPerson(player(s),d.pid); if(f) f.p.morale=clamp(f.p.morale-20,0,100); return `${d.name} stays, but their heart is not in it.`; }},
+  ]},
+ {id:'intl_fx', cat:'Economy', choice:false, cd:10,
+  weight:s=>Object.keys(player(s).intl||{}).length ? 0.3 : 0,
+  apply:s=>{ const ids=Object.keys(player(s).intl||{}); if (!ids.length) return null; const id=pick(s,ids), R=INTL[id], up=chance(s,0.4);
+    addMod(s,{kind:'fx_'+id, add:up?0.03:-0.04, months:3});
+    return up ? `The ${R.money} strengthens against the dollar: your ${R.name} sales are worth more.` : `The ${R.money} slides against the dollar. Your ${R.name} sales are worth less when they come home.`; }},
+ {id:'intl_tariff', cat:'Problem', choice:true, cd:24,
+  weight:s=>isBrand(s) && s.industry!=='apps' && Object.entries(player(s).intl||{}).some(([id,x])=>!x.local && s.t>=x.ready) ? 0.2 : 0,
+  title:'A trade dispute hits your exports',
+  data:s=>{ const ids=Object.entries(player(s).intl).filter(([id,x])=>!x.local && s.t>=x.ready).map(([id])=>id), id=pick(s,ids);
+    return {id, name:INTL[id].name, cost:Math.round(intlCosts(s,id,'own').setup*0.4/1000)*1000}; },
+  text:(s,d)=>`${d.name} slaps an extra 10% tariff on American ${IND(s).short.toLowerCase()} for the next year.`,
+  options:[
+   {label:'Absorb it', desc:'Keep prices. Your margin there shrinks for a year.', cost:()=>0,
+    resolve:(s,d)=>{ const x=intlOf(player(s),d.id); if (x){ x.tAdd=0.10; x.tUntil=s.t+13; } return 'You eat the tariff and keep your shelf space.'; }},
+   {label:'Raise prices there', desc:'Pass it on. Sales there drop about 12% for a year.', cost:()=>0,
+    resolve:(s,d)=>{ const x=intlOf(player(s),d.id); if (x){ x.sMult=0.88; x.sUntil=s.t+13; } return 'Prices go up; some shoppers walk.'; }},
+   {label:'Make it locally', desc:(s,d)=>`Pay ${fmtMoney(d.cost)} to set up local production: no tariffs there, now or later.`, cost:(s,d)=>d.cost,
+    resolve:(s,d)=>{ const x=intlOf(player(s),d.id); if (x) x.local=true; return `Production starts in ${d.name}. Tariffs no longer touch you there.`; }},
+  ]},
+ {id:'intl_partner', cat:'Opportunity', choice:true, cd:24,
+  weight:s=>Object.values(player(s).intl||{}).some(x=>x.mode==='partner' && s.t-x.since>=12 && !x.cut) ? 0.25 : 0,
+  title:'Your overseas partner wants a better deal',
+  data:s=>{ const id=Object.entries(player(s).intl).find(([id,x])=>x.mode==='partner' && s.t-x.since>=12 && !x.cut)[0];
+    return {id, name:INTL[id].name, buy:buyoutCost(s,id), leave:chance(s,0.4)}; },
+  text:(s,d)=>`Your partner in ${d.name} says the business has outgrown the original terms. They want to keep a bigger share of the money.`,
+  options:[
+   {label:'Agree', desc:'Your cut there falls by 20%. The partnership stays happy.', cost:()=>0,
+    resolve:(s,d)=>{ const x=intlOf(player(s),d.id); if (x) x.cut=0.8; return 'New terms are signed.'; }},
+   {label:'Refuse', desc:'Hold them to the contract. They might walk away.', cost:()=>0,
+    resolve:(s,d)=>{ const x=intlOf(player(s),d.id); if (!x) return 'Moot.'; if (d.leave){ exitIntl(s,d.id); return `Your partner walks away. You are out of ${d.name}.`; } x.cut=1; return 'They grumble, but the contract stands.'; }},
+   {label:'Buy them out', desc:(s,d)=>`Pay ${fmtMoney(d.buy)} and run ${d.name} yourself: you keep everything, and carry the costs.`, cost:()=>0,
+    resolve:(s,d)=>{ const r=buyoutPartner(s,d.id); return r.ok ? `${d.name} is now your own operation.` : `The buyout falls through: ${r.why.toLowerCase()}.`; }},
   ]},
  {id:'vendor_hike', cat:'Problem', choice:true, size:[1,4], cd:18,
   weight:s=>contractLive(s,player(s)) ? 0 : 0.22,
@@ -5423,6 +5551,7 @@ function endMonth(s){
   for (const c of s.companies) if (c.alive){ c.books = newBooks(c); for (const l of c.locations) l.fteStart=l.staff.fte; }
   for (const c of s.companies) if (c.alive) industryOps(s,c);
   if (p.alive) runDelegation(s,ctx);   // executives' delegated jobs land in next month's books
+  intlMonth(s);   // currencies move
   if (p.alive) supplyMonth(s,ctx);   // contracts expire; a vendor may miss next month's deliveries
   if (p.alive && s.t%12===11) startExecReview(s,ctx);   // December closes the year: time for executive reviews
   // 7. rival AI turns
@@ -5779,6 +5908,7 @@ function resolveExecReview(s,choices){
   if (p.pub && boardD){ p.pub.sat=clamp(p.pub.sat+boardD,0,100); out.push(boardD>0?'The board approves of the tough call.':'The board questions why weak executives are being rewarded.'); }
   s.lastExecReview={t:s.t, year:R.year, items:R.items.map(it=>({role:it.role,name:it.name,rating:it.rating,label:it.label,action:REVIEW_ACTIONS[choices[it.role]]?choices[it.role]:'keep'})), out};
   s.execReview=null;
+  pruneDecisions(s);   // a let-go executive can leave decisions about them behind
   if (out.length) addNews(s,`${p.name} wraps up its ${R.year} executive reviews.`,'player',false);
   return {ok:true, out, bonusTotal};
 }
@@ -5834,6 +5964,11 @@ function adviceAll(s){
     add({id:'hire-'+r, pri:54, icon:'🧑‍💼', area:'People', title:`Hire a ${EXEC_ROLES[r].name}`, text:`At your size, a ${EXEC_ROLES[r].title} pays off: they ${why}. Expect about ${fmtMoney(sal)} a month.`, go:'people'}); break; }
   for (const r of EXEC_IDS){ const x=p.execs[r], ts=delegateTasks(s,r); if (!x || !ts.length || ts.some(t=>isDelegated(p,r,t.id))) continue;
     add({id:'delegate-'+r, pri:48, icon:'📋', area:'People', title:`Delegate to your ${EXEC_ROLES[r].name}`, text:`${x.name} could run ${ts.map(t=>t.name.toLowerCase()).join(' and ')} for you every month.`, btn:'Delegate all', ok:true, run:()=>{ for (const t of ts) setDelegate(s,r,t.id,true); return {ok:true}; }}); break; }
+  // going abroad
+  if (intlUnlocked(s) && !Object.keys(p.intl||{}).length && p.cash>intlCosts(s,'can','partner').setup*4)
+    add({id:'intl', pri:42, icon:'🌍', area:'Locations', title:'You are big enough to go international', text:`Canada is the easy first step: close to home, little currency risk. A local partner costs ${fmtMoney(intlCosts(s,'can','partner').setup)} to set up and pays you a share; your own operation costs more but keeps all the profit. See the International tab on Locations.`, go:'locs'});
+  for (const id in p.intl||{}){ const x=p.intl[id]; if (x.mode==='own' && s.t-x.ready>=12 && x.last && x.last.profit<0)
+    add({id:'intl-loss-'+id, pri:60, icon:'🌍', area:'Locations', title:`${INTL[id].name} is still losing money`, text:`A year after opening you lost ${fmtMoney(-x.last.profit)} there last month. Market harder, add locations, buy time, or pull out.`, go:'locs'}); }
   // supply chain
   { const sp=supplyOf(p), recent=(sp.shortages||[]).filter(t=>s.t-t<12).length, cm=s.economy.commodity, ivn=vendorInfo(s,sp.vendor);
     if (recent>=2 && !sp.backup) add({id:'sup-backup', pri:58, icon:'🚚', area:'Operations', title:'Line up a backup supplier', text:`${ivn.vendor} missed deliveries ${recent} times this year. A backup supplier costs about 1.5% more on goods and takes most of the sting out of shortages.`, btn:'Add a backup', ok:true, run:()=>setBackup(s,true)});
@@ -6000,6 +6135,7 @@ function autoDecide(s,policy){
   pruneDecisions(s);
   if (s.execReview) resolveExecReview(s, Object.fromEntries(s.execReview.items.map(it=>[it.role, policy==='first'?'keep':it.suggest])));
   while (s.pendingDecisions.length){
+    if (decisionStale(s,s.pendingDecisions[0])){ s.pendingDecisions.shift(); continue; }
     const v = decisionView(s,s.pendingDecisions[0]);
     let best = 0;
     if (policy==='first') best=0; else if (EVENT[v.id].bot!=null) best=EVENT[v.id].bot; else { let mc=Infinity; v.options.forEach((o,i)=>{ const c=o.cost+o.capex; if(c<mc){mc=c;best=i;} }); }
@@ -6094,6 +6230,7 @@ return {
   // people & finance
   TRAITS, RATING_KEYS, RATING_NAMES, EXEC_ROLES, EXEC_IDS, BENEFITS, RATINGS, avgR, mgrFx, effRatings, cultureParts, quitRate,
   benefitCost, mgrMarketSalary, execMarketSalary, interview, recruitSearch, hireManager, hireExec, fireManager, fireExec, giveRaise,
+  INTL_REGIONS, INTL, intlFit, intlUnlocked, intlOf, fxIdx, intlCosts, intlCap, enterIntl, openIntlUnit, setIntlMkt, exitIntl, buyoutCost, buyoutPartner,
   VENDOR_TIERS, VENDOR_IDS, CONTRACTS, supplyScale, supplyOf, vendorInfo, contractLive, commod, supplyCostMult, switchVendorCost, breakCost, shortageOdds, setVendor, setContract, setBackup,
   REGIONS, DIR_MIN, regionsOn, regionInfo, dirOf, dirForLoc, dirBoost, dirMarketSalary, dirSearchCost, directorSearch, hireDirector, fireDirector, setDirectorAuto,
   candidateCost, salaryTotal, allPeople, debtTotal, creditScore, creditTerms, takeLoan, prepayLoan, drawCredit, repayCredit,
@@ -6948,14 +7085,66 @@ function locRows(){
 }
 function renderLocs(){
   const p=P();
-  const tabs=[['list','Your locations'],['franchise','Franchising'],['deals','Acquisitions']].filter(([k])=>k!=='franchise'||IND().franchise);
+  const tabs=[['list','Your locations'],['franchise','Franchising'],['deals','Acquisitions'],['intl','International']].filter(([k])=>k!=='franchise'||IND().franchise);
   if (locsTab==='franchise' && !IND().franchise) locsTab='list';
   const head=`<div class="pagehead"><div><h2>Locations</h2><p>${BE.openLocs(p).length} open${p.locations.some(l=>l.status==='building')?' · '+p.locations.filter(l=>l.status==='building').length+' being built':''} in ${new Set(p.locations.map(l=>l.cityId)).size} cit${new Set(p.locations.map(l=>l.cityId)).size===1?'y':'ies'}${BE.frUnits(p).length?' · '+BE.frUnits(p).length+' franchised':''}. ${({sneakers:'Grow by selling in more cities, new product lines, hype drops, flagship stores and acquisitions.',apps:'Grow users in every city with marketing, new features (R&amp;D), funding rounds and acquisitions.',drinks:'Grow by winning shelf space city by city, new flavors (R&amp;D), bigger co-packer contracts and acquisitions.'})[IND().id] || `Grow on four tracks: new ${esc(IND().locs)}, new products (R&amp;D)${IND().franchise?', franchising':''} and acquisitions.`}</p></div>
     <div class="r seg">${tabs.map(([k,n])=>`<button class="${locsTab===k?'on':''}" data-locstab="${k}">${n}</button>`).join('')}</div></div>`;
   if (locsTab==='franchise') return head+renderFranchise();
   if (locsTab==='list') return head+delegNote('coo','expansion','expansion')+delegNote('coo','upkeep','renovations')+renderLocList();
   if (locsTab==='deals') return head+renderDeals();
+  if (locsTab==='intl') return head+renderIntl();
   return head+renderLocList();
+}
+// International: a few big world regions, each entered with a partner or your own operation.
+function renderIntl(){
+  const p=P(), ind=IND(), brand=BE.isBrand(S), unlocked=BE.intlUnlocked(S), pl=BE.priceLevel(S);
+  const intro = brand
+    ? `Sell abroad through a <b>distributor</b> (cheap to start; they buy wholesale and handle everything) or set up your <b>own subsidiary</b> (costs more and loses money at first, but you keep the full price). Sales follow how well known you are there compared with home.`
+    : `Go abroad with a <b>local partner</b> (a master franchisee opens ${esc(ind.loc)}s and pays you ${Math.round(5)}% of their sales) or your <b>own operation</b> (a local office plus every ${esc(ind.loc)} you build; you keep all the profit and carry all the costs). Each location earns like your US ones, adjusted for local incomes and costs.`;
+  if (!unlocked) return `<div class="card"><h3>International</h3><p>${intro}</p><p class="warn" style="margin-bottom:0">Opens once you are a Growing company (see the HQ). Foreign markets need a business that already runs well at home.</p></div>`;
+  const cards=BE.INTL_REGIONS.map(R=>{ const x=BE.intlOf(p,R.id), fit=BE.intlFit(S,R.id), fx=BE.fxIdx(S,R.id), kp=BE.intlCosts(S,R.id,'partner'), ko=BE.intlCosts(S,R.id,'own');
+    const facts=`<div class="kv" style="margin:8px 0">
+      <div class="k">${T('Fit','How well your kind of business travels there. Affects sales and how far your name can spread.')}</div><div class="v">${Math.round(fit*100)}%</div>
+      <div class="k">${T('Market size','Spending power compared with the US.')}</div><div class="v">${Math.round(R.size*100)}% of US</div>
+      <div class="k">${T('Costs','Local wages, rent and supplies compared with the US.')}</div><div class="v">${R.cost>1?'+':''}${Math.round((R.cost-1)*100)}%</div>
+      <div class="k">${T('Currency',`The ${R.money} against the dollar; 100 is where it started. Below 100, foreign sales are worth less at home.`)}</div><div class="v ${fx<0.95?'bad':fx>1.05?'good':''}">${Math.round(fx*100)}</div>
+      ${brand&&S.industry!=='apps'?`<div class="k">${T('Tariff','Import duty on goods you ship there.')}</div><div class="v">${Math.round(R.tariff*100)}%</div>`:''}</div>`;
+    let body;
+    if (!x){
+      body=`${facts}<div class="row" style="gap:6px;flex-wrap:wrap">
+        <button class="btn sm" data-intl="enter" data-id="${R.id}" data-imode="partner" data-tip="${brand?'A distributor buys from you wholesale (62% of the price) and builds your name slowly.':'A master franchisee opens and runs '+esc(ind.loc)+'s; you get 5% of their sales.'} Ready in about ${Math.ceil(R.setup/2)} months.">${brand?'Distributor':'Partner'} · ${fmtMoney(kp.setup)}</button>
+        <button class="btn sm primary" data-intl="enter" data-id="${R.id}" data-imode="own" data-tip="Set up a local office (${fmtMoney(ko.office)}/month). Ready in ${R.setup} months.${brand?'':' Then build '+esc(ind.loc)+'s at '+fmtMoney(ko.unit)+' each.'}">Own operation · ${fmtMoney(ko.setup)}</button></div>`;
+    } else {
+      const L=x.last, ready=S.t>=x.ready;
+      const status = !ready ? `<span class="warn">Setting up: ready ${esc(dateLabel(S,x.ready))}</span>` : L ? `Last month: revenue ${fmtMoney(L.rev)} · <b class="${L.profit>=0?'good':'bad'}">${L.profit>=0?'profit':'loss'} ${fmtMoney(Math.abs(L.profit))}</b>` : 'First results next month.';
+      const units = brand ? '' : `<div class="row between" style="margin-top:6px"><span>${x.mode==='own'?'Your':'Partner'} ${esc(ind.loc)}s: <b>${Math.floor(x.units)}</b>${x.building.length?` + ${x.building.length} building`:''} <span class="dim">of ${BE.intlCap(S,R.id)}</span></span>
+        ${x.mode==='own'?`<button class="btn sm" data-intl="unit" data-id="${R.id}" ${ready?'':'disabled'} data-tip="Build-out at local costs.">Open one · ${fmtMoney(ko.unit)}</button>`:''}</div>`;
+      const mkt = x.mode==='own' ? `<div class="row between" style="margin-top:6px"><span>${T('Local marketing','Builds your name faster. Spend scales with the market.')}</span><span class="seg">${['None','Steady','Heavy'].map((n,i)=>`<button class="${(x.mkt||0)===i?'on':''}" data-intl="mkt" data-id="${R.id}" data-lvl="${i}" data-tip="${fmtMoney(BE.INTL_REGIONS.find(r=>r.id===R.id).size*[0,15000,45000][i]*pl)}/month">${n}</button>`).join('')}</span></div>` : '';
+      const extra = [x.local?'local production (no tariffs)':'', (x.tUntil||0)>S.t?`extra tariff until ${dateLabel(S,x.tUntil)}`:'', (x.sUntil||0)>S.t?`higher prices until ${dateLabel(S,x.sUntil)}`:'', x.cut&&x.cut<1?'partner keeps a bigger share':''].filter(Boolean).join(' · ');
+      body=`<div style="margin:6px 0"><span class="pill ${x.mode==='own'?'good':''}">${x.mode==='own'?'own operation':brand?'distributor':'partner'}</span> <span class="hint">since ${esc(dateLabel(S,x.since))}</span></div>
+        <div>${status}</div>
+        <div class="row between" style="margin-top:6px"><span>${T('Presence','How well known you are there, compared with home (100%). Grows with time and marketing, up to your fit.')}</span><span class="mono">${Math.round(x.aw*100)}%</span></div>
+        <div class="meter" style="margin-top:3px"><i style="width:${clamp(x.aw/1.1*100,0,100)}%"></i></div>
+        ${units}${mkt}${extra?`<div class="hint" style="margin-top:6px">${esc(extra)}</div>`:''}${facts}
+        <div class="row" style="gap:6px;flex-wrap:wrap">${x.mode==='partner'?`<button class="btn sm" data-intl="buyout" data-id="${R.id}" data-tip="Buy the partner's business and run it yourself.">Buy out partner · ${fmtMoney(BE.buyoutCost(S,R.id))}</button>`:''}
+          <button class="btn sm danger" data-intl="exit" data-id="${R.id}">Pull out</button></div>`;
+    }
+    return `<div class="card"><h3>${R.icon} ${esc(R.name)}<span class="r hint" style="margin:0">${esc(R.cities)}</span></h3>${body}</div>`; }).join('');
+  const tot=Object.values(p.intl||{}).reduce((a,x)=>{ if (x.last){ a.rev+=x.last.rev; a.profit+=x.last.profit; } return a; },{rev:0,profit:0});
+  return `<div class="card"><h3>International<span class="r">${Object.keys(p.intl||{}).length?`last month: ${fmtMoney(tot.rev)} revenue · ${tot.profit>=0?'profit':'loss'} ${fmtMoney(Math.abs(tot.profit))}`:''}</span></h3><p style="margin-bottom:0">${intro}</p></div>
+    <div class="sp"></div><div class="grid g2">${cards}</div>`;
+}
+function intlAction(d){
+  const p=P(), R=BE.INTL[d.id];
+  switch(d.intl){
+    case 'enter': { const k=BE.intlCosts(S,d.id,d.imode);
+      askConfirm(`Enter ${R.name}?`, d.imode==='own' ? `Pay ${fmtMoney(k.setup)} now to set up your own team, then ${fmtMoney(k.office)} a month for the office. Expect losses for the first year or so.` : `Pay ${fmtMoney(k.setup)} now for legal work and training. Your ${BE.isBrand(S)?'distributor':'partner'} carries the rest.`,
+        ()=>{ const r=BE.enterIntl(S,d.id,d.imode); if (!r.ok) return toast(r.why); afterAction(`Welcome to ${R.name}.`); },'Go'); break; }
+    case 'unit': { const r=BE.openIntlUnit(S,d.id); if (!r.ok) return toast(r.why); afterAction(`Building a new ${IND().loc} in ${R.name}.`); break; }
+    case 'mkt': { const r=BE.setIntlMkt(S,d.id,+d.lvl); if (!r.ok) return toast(r.why); afterAction(); break; }
+    case 'buyout': askConfirm(`Buy out your ${R.name} partner?`,`Pay ${fmtMoney(BE.buyoutCost(S,d.id))} now. You keep everything they earn, and pay all the costs.`,()=>{ const r=BE.buyoutPartner(S,d.id); if (!r.ok) return toast(r.why); afterAction(`${R.name} is now yours to run.`); },'Buy out'); break;
+    case 'exit': { const x=BE.intlOf(p,d.id); askConfirm(`Pull out of ${R.name}?`, x&&x.mode==='own' ? 'Closing the office and selling off locations costs three months of office costs plus closing fees. Everything you built there is lost.' : 'The partnership ends. Nothing more comes in from there.', ()=>{ const r=BE.exitIntl(S,d.id); if (!r.ok) return toast(r.why); afterAction(`Out of ${R.name}.`); },'Pull out'); break; }
+  }
 }
 function renderLocList(){
   const p=P(), ind=IND(), m=BE.simulateMarket(S);
@@ -7310,7 +7499,7 @@ function periods(){
 }
 function renderFin(){
   const ps = periods(), ind=IND(), p=P();
-  const prodNames = Object.fromEntries(ind.products.map(x=>[x.id,x.name])); prodNames.other='Catering & contracts'; prodNames.franchise='Franchise fees & royalties';
+  const prodNames = Object.fromEntries(ind.products.map(x=>[x.id,x.name])); prodNames.other='Catering & contracts'; prodNames.franchise='Franchise fees & royalties'; prodNames.intl='International';
   const pids = Array.from(new Set(ps.flatMap(x=>Object.keys(x.revByProduct||{}))));
   const th = ps.map(x=>`<th class="n">${esc(x.label)}</th>`).join('');
   const line=(label,key,cls='',tipText)=>`<tr class="${cls}"><td>${tipText?T(label,tipText):label}</td>${ps.map(x=>moneyCell(key==='cogs'||key==='payroll'||key==='rent'||key==='marketing'||key==='rnd'||key==='overhead'||key==='other'||key==='dep'||key==='writeoff'||key==='interest'||key==='tax'||key==='opex' ? -(x[key]||0) : (x[key]||0))).join('')}</tr>`;
@@ -8312,6 +8501,7 @@ document.addEventListener('click', e=>{ const b=e.target.closest('[data-adv],[da
   if (b.dataset.advhide){ BE.adviceHide(S,b.dataset.advhide); softSave(); renderScreen(); return; }
   const r=BE.adviceAct(S,b.dataset.adv); afterAction(r.ok? r.msg : r.why); });
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-rvc]'); if (!b) return; const [r,k]=b.dataset.rvc.split(':'); rvChoice[r]=k; showExecReview(); });
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-intl]'); if (!b || b.disabled) return; intlAction(b.dataset); });
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-vendor],[data-contract]'); if (!b || b.disabled) return; const p=P();
   if (b.dataset.vendor){ const id=b.dataset.vendor, v=BE.vendorInfo(S,id), fee=BE.switchVendorCost(S,p)+BE.breakCost(S,p);
     askConfirm(`Switch to ${v.vendor}?`,`${esc(v.desc)} Costs ${fmtMoney(fee)} now${BE.contractLive(S,p)?', including breaking your current contract':''}.`,()=>{ const r=BE.setVendor(S,id); if (!r.ok) return toast(r.why); afterAction(`${v.vendor} supplies you from next month.`); },'Switch'); return; }
@@ -8424,6 +8614,7 @@ const GUIDE = [
   ['Growing','Open new locations (Locations screen), launch products (R&D), franchise once you have 10 healthy locations, or buy other companies. Every new place needs a manager and takes months to ramp up, so grow when you have cash to spare.'],
   ['People','Managers are rated on operations, people, sales and cost control. Pay, benefits and training drive morale; unhappy staff quit. Executives (COO, CFO, CMO, CTO, HR) each make one part of the company better.'],
   ['Delegating','Once you hire an executive, switch on the jobs you want them to run under <b>People → Delegate to your executives</b>: the CMO can set the marketing budget and prices, the COO staffing, upkeep and expansion, the CFO supplier deals and debt, the CTO R&D and launches, and Head of HR manager hiring and retention. They act every month after the books close and report in the Month in Review. Skilled executives make better calls. Executives are expensive, so a small company cannot carry a full team.'],
+  ['International','Once you are a Growing company, the International tab on the Locations screen opens four world regions: Canada, Western Europe, East Asia and Latin America. Enter with a local partner (cheap; a master franchisee or distributor does the work and you take a share) or with your own operation (a costly local office, and for chains every location you build; you keep all the profit and carry all the costs). Results follow how well your US business runs, adjusted for local incomes and costs, how well your industry fits the region, and how well known you are there. Currencies drift: when the dollar is strong, foreign sales are worth less at home. Brands also face import tariffs, which local production removes. A partner can be bought out later.'],
   ['Regional directors','Once you have three locations in one region (Northeast, West, Midwest or South), you can hire a regional director there through a search firm. A director coaches every manager in their region (higher ratings and morale), lifts shift leads at locations with no manager, slows equipment wear and, if you switch it on, hires managers and handles their raises in that region instead of your Head of HR. Brands get regional sales directors instead, who make marketing in the region\'s cities up to 25% more effective once you sell in three of them. Directors are paid like executives, want raises, can be poached and may quit if unhappy. The organization chart on the People screen shows who reports to whom.'],
   ['Annual reviews','Every December, each executive who has been on the job for six months gets a review: one to five stars, from their area\'s results (satisfaction and growth for the COO, awareness for the CMO, interest costs and cash for the CFO, finished R&D for the CTO, morale and manager quits for HR), the delegated jobs they ran, and their skill. You choose a bonus, a raise, keep, a warning or letting them go. Rewards lift morale and help them grow; unrewarded stars sulk; warnings can make a weak executive step up or quit. If you are public, the board watches what you do with poor performers.'],
   ['Seasons','Every industry has busy and quiet months, shown in <b>Season ahead</b> on the HQ. Staff up (and order stock) before peaks and trim before quiet months. Seasonal opportunities such as a fall menu, a summer festival, a New Year promotion or holiday pop-ups arrive in their month. A delegated COO staffs for the coming month and a delegated CMO times the budget to the season.'],

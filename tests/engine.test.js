@@ -142,6 +142,24 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   const g=BE.newGame({seed:'supcars',industry:'cars'}); const gp=BE.player(g); BE.supplyOf(gp).vendor='premium';
   ok(BE.supplyCostMult(g,gp)<1.02, 'thin-margin industries feel smaller vendor price gaps'); }
 
+// 7d. International: locked until Growing, books stay balanced, a partner market pays, pulling out works
+{ const s=BE.newGame({seed:'intltest',industry:'coffee'}), p=BE.player(s);
+  ok(!BE.enterIntl(s,'can','partner').ok, 'international locked for a startup');
+  let i=0; while (!BE.intlUnlocked(s) && i<120 && !s.gameOver){ BE.BOTS.balanced(s); BE.autoDecide(s,'balanced'); BE.endMonth(s); i++; }
+  ok(BE.intlUnlocked(s), 'international unlocks as the company grows ('+i+' months)');
+  p.cash+=4e6; p.paidIn+=4e6; p.books.cashStart+=4e6;
+  ok(BE.enterIntl(s,'can','partner').ok && BE.enterIntl(s,'eu','own').ok, 'enter partner and own markets');
+  ok(!BE.enterIntl(s,'can','own').ok, 'cannot enter the same market twice');
+  for (let m=0;m<18 && !s.gameOver;m++){ BE.openIntlUnit(s,'eu'); BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  const can=BE.intlOf(p,'can'), eu=BE.intlOf(p,'eu');
+  ok(can.last && can.last.rev>0, 'partner market pays royalties');
+  ok(eu.units>=1 && eu.last.rev>0, 'own market has locations and sales');
+  ok((s.history.months.slice(-1)[0].revByProduct.intl||0)>0, 'international revenue booked');
+  ok(s.debugLog.length===0, 'international books reconcile: '+JSON.stringify(s.debugLog.slice(0,2)));
+  ok(BE.exitIntl(s,'eu').ok && !BE.intlOf(p,'eu'), 'pull out of a market');
+  const s2=BE.deserialize(BE.serialize(s)); for (let m=0;m<6;m++){ BE.autoDecide(s2,'balanced'); BE.endMonth(s2); }
+  ok(s2.debugLog.length===0, 'international save round trip runs clean'); }
+
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

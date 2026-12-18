@@ -306,6 +306,14 @@ Richer cities have more premium buyers, poorer ones more budget buyers, and big 
 - **The clock:** a health scare can force the question, and by 75 succession is due.
 - **Your record:** the career summary counts generations and divisions.
 
+### Update: easier to read
+- **Text:** no text is smaller than 12px. Grey labels and secondary numbers are brighter and pass the 4.5:1 contrast standard on every panel.
+- **Price boxes** on Operations fit their numbers, show a "$" and line up. Market prices have thousands separators.
+- **Charts** redraw at the width they actually get, so axis labels stay 12px and dates never overlap. Map labels stay 12px too.
+- **Wide tables** scroll inside their card instead of spilling past its edge.
+- **Narrow windows** (down to 1024px): three- and four-column layouts drop to two columns, and the top bar hides Net worth rather than wrapping. Tabs and buttons never break mid-word.
+- **Dropdowns and tooltips** are larger, and keyboard focus is outlined.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

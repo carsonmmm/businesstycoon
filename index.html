@@ -220,7 +220,8 @@ svg text{fill:var(--muted);font:10px var(--mono)}
 .choice .s{font-size:11px;color:var(--muted)}
 .field{display:flex;flex-direction:column;gap:6px;margin-bottom:18px}
 .field > label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-weight:600}
-.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+.slot.cur{border-color:var(--accent)}
 .slot{border:1px solid var(--line2);border-radius:8px;padding:10px;background:var(--panel);font-size:12px}
 .slot .t{font-weight:600;font-size:13px}
 
@@ -5633,9 +5634,27 @@ function finishRun(){
 function store(k,v){ try{ localStorage.setItem(KEY+k, v); return true; }catch(e){ console.warn('save failed',e); return false; } }
 function load(k){ try{ return localStorage.getItem(KEY+k); }catch(e){ return null; } }
 function drop(k){ try{ localStorage.removeItem(KEY+k); }catch(e){} }
-function saveTo(slot){ if(!S) return false; const ok = store(slot, BE.serialize(S)); store(slot+'.meta', JSON.stringify(BE.saveMeta(S))); return ok; }
-function metaOf(slot){ try{ return JSON.parse(load(slot+'.meta')||'null'); }catch(e){ return null; } }
-function loadFrom(slot){ const raw=load(slot); if(!raw) return false; try{ S=BE.deserialize(raw); startPlaying(); return true; }catch(e){ toast('Could not load that save: '+e.message); return false; } }
+/* Five save slots. Each game lives in its own slot and autosaves there; 'auto' always means the slot being played. */
+const SLOTS=['slot1','slot2','slot3','slot4','slot5'];
+let curSlot=null;
+function saveTo(slot){ if(!S) return false; if (slot==='auto'){ if(!curSlot) curSlot=freeSlot()||'slot1'; slot=curSlot; }
+  const ok = store(slot, BE.serialize(S)); store(slot+'.meta', JSON.stringify(BE.saveMeta(S))); if (slot===curSlot) store('last', slot); return ok; }
+function metaOf(slot){ if (slot==='auto') slot=curSlot||load('last'); if (!slot) return null; try{ return JSON.parse(load(slot+'.meta')||'null'); }catch(e){ return null; } }
+function freeSlot(){ return SLOTS.find(k=>!load(k))||null; }
+function lastSlot(){ const k=load('last'); return k&&load(k) ? k : SLOTS.filter(k=>metaOf(k)).sort((a,b)=>metaOf(b).savedAt-metaOf(a).savedAt)[0]||null; }
+function loadFrom(slot){ if (slot==='auto') slot=lastSlot(); const raw=slot&&load(slot); if(!raw) return false;
+  try{ S=BE.deserialize(raw); curSlot=slot; store('last',slot); startPlaying(); return true; }catch(e){ toast('Could not load that save: '+e.message); return false; } }
+function dropSlot(slot){ drop(slot); drop(slot+'.meta'); if (load('last')===slot) drop('last'); if (curSlot===slot && !S) curSlot=null; }
+/* Run cb(slot) with a free slot, or ask which saved game to replace when all five are full. */
+function withSlot(cb, verb){ const k=freeSlot(); if (k){ cb(k); return; }
+  openModal(`<div class="hd"><div class="k">Saves</div><h2>All five slots are full</h2></div>
+    <div class="bd"><p style="margin-top:0">Pick a saved game to replace. It will be deleted.</p><div class="slots">${SLOTS.map((s,i)=>slotCard(s,i,`<button class="btn sm danger" data-slotpick="${s}">Replace</button>`)).join('')}</div></div>
+    <div class="ft"><button class="btn" data-act="close">Cancel</button></div>`, {closable:true});
+  slotPickCb=k2=>{ closeModalSilently(); dropSlot(k2); cb(k2); }; }
+let slotPickCb=null;
+/* Older versions kept one autosave plus three manual slots: move the autosave into a free slot. */
+(function migrateSaves(){ const raw=load('auto'); if (!raw) return; const k=freeSlot();
+  if (k){ store(k, raw); const m=load('auto.meta'); if (m) store(k+'.meta', m); store('last', k); drop('auto'); drop('auto.meta'); } })();
 
 /* ------------------------------ HELPERS ----------------------------- */
 const P = ()=> BE.player(S);
@@ -7250,14 +7269,20 @@ function confetti(){
 }
 
 /* ------------------------------ SAVE / LOAD UI ---------------------- */
+function slotCard(k,i,btns){ const m=metaOf(k), playing=S&&k===curSlot&&!$('#setup').classList.contains('on');
+  return `<div class="slot${playing?' cur':''}"><div class="t">Slot ${i+1}${playing?' <span class="pill">Playing</span>':''}${m&&m.over?' <span class="pill dim">Finished</span>':''}</div>${m?`<div class="row" style="gap:6px;margin:6px 0"><span style="width:10px;height:10px;border-radius:2px;background:${esc(m.color)}"></span><b>${esc(m.name)}</b></div><div class="dim">${esc(m.industry)} · ${esc(m.date)}</div><div class="mono">${fmtMoney(m.valuation)}</div><div class="dim" style="font-size:11px">Saved ${esc(new Date(m.savedAt).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</div>`:'<div class="dim" style="margin:6px 0">Empty</div>'}
+    <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${btns}</div></div>`; }
 function showSaves(fromMenu){
-  const slot=(k,label)=>{ const m=metaOf(k);
-    return `<div class="slot"><div class="t">${label}</div>${m?`<div class="row" style="gap:6px;margin:6px 0"><span style="width:10px;height:10px;border-radius:2px;background:${esc(m.color)}"></span><b>${esc(m.name)}</b></div><div class="dim">${esc(m.industry)} · ${esc(m.date)}</div><div class="mono">${fmtMoney(m.valuation)}</div>`:'<div class="dim" style="margin:6px 0">Empty</div>'}
-      <div class="row" style="gap:6px;margin-top:8px">${S&&!fromMenu&&k!=='auto'?`<button class="btn sm" data-save="${k}">Save here</button>`:''}${m?`<button class="btn sm" data-load="${k}">Load</button>`:''}</div></div>`; };
-  openModal(`<div class="hd"><div class="k">Saves</div><h2>Save and load</h2></div>
-    <div class="bd"><div class="slots">${slot('auto','Autosave')}${slot('slot1','Slot 1')}${slot('slot2','Slot 2')}${slot('slot3','Slot 3')}</div>
-    <div class="row" style="margin-top:16px;gap:8px">${S&&!fromMenu?'<button class="btn" data-act="export">Export save (.json)</button><button class="btn" data-act="copysave">Copy save</button>':''}<button class="btn" data-act="pastesave">Paste save</button><label class="btn" style="cursor:pointer">Import file<input type="file" accept=".json,application/json" id="importfile" style="display:none"></label></div>
-    <p class="hint">The game autosaves every month in this browser. Export a file (or copy the save text) to move a save between browsers or keep a backup.</p></div>
+  const inGame=S&&!fromMenu;
+  const btns=k=>{ const m=metaOf(k), mine=inGame&&k===curSlot; let b='';
+    if (inGame && !mine) b+=`<button class="btn sm" data-save="${k}">${m?'Copy over':'Copy here'}</button>`;
+    if (m && !mine) b+=`<button class="btn sm" data-load="${k}">Load</button>`;
+    if (m && !mine) b+=`<button class="btn sm ghost" data-slotdel="${k}">Delete</button>`;
+    return b; };
+  openModal(`<div class="hd"><div class="k">Saves</div><h2>Save slots</h2></div>
+    <div class="bd"><div class="slots">${SLOTS.map((k,i)=>slotCard(k,i,btns(k))).join('')}</div>
+    <div class="row" style="margin-top:16px;gap:8px;flex-wrap:wrap">${inGame?'<button class="btn" data-act="export">Export save (.json)</button><button class="btn" data-act="copysave">Copy save</button>':''}<button class="btn" data-act="pastesave">Paste save</button><label class="btn" style="cursor:pointer">Import file<input type="file" accept=".json,application/json" id="importfile" style="display:none"></label></div>
+    <p class="hint">You can keep up to five games. Each one autosaves to its own slot every month. ${inGame?'<b>Copy here</b> saves a snapshot of this game in another slot, so you can come back to this point later. You keep playing in your own slot.':''} Export a file (or copy the save text) to move a save between browsers or keep a backup.</p></div>
     <div class="ft"><button class="btn" data-act="close">Close</button></div>`, {closable:true});
 }
 // When hosted as a Claude artifact the viewer handles downloads; opened as a local file, a plain download link works.
@@ -7280,10 +7305,10 @@ function pasteSave(){
     <div class="bd"><textarea id="pastebox" rows="8" style="width:100%;font:12px var(--mono);background:var(--bg2);color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:8px" placeholder="Paste the save text here"></textarea></div>
     <div class="ft"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="pastego">Load</button></div>`, {closable:true});
 }
-function pasteGo(){ const t=($('#pastebox')||{}).value||''; try{ S=BE.deserialize(t.trim()); closeModal(); startPlaying(); saveTo('auto'); }catch(e){ toast('That is not a valid Business Empire save.'); } }
+function pasteGo(){ const t=($('#pastebox')||{}).value||''; let g; try{ g=BE.deserialize(t.trim()); }catch(e){ toast('That is not a valid Business Empire save.'); return; } closeModal(); withSlot(k=>{ S=g; curSlot=k; startPlaying(); saveTo('auto'); }); }
 function importSave(file){
   const rd=new FileReader();
-  rd.onload=()=>{ try{ S=BE.deserialize(rd.result); closeModal(); startPlaying(); saveTo('auto'); }catch(e){ toast('That file is not a valid Business Empire save.'); } };
+  rd.onload=()=>{ let g; try{ g=BE.deserialize(rd.result); }catch(e){ toast('That file is not a valid Business Empire save.'); return; } closeModal(); withSlot(k=>{ S=g; curSlot=k; startPlaying(); saveTo('auto'); }); };
   rd.readAsText(file);
 }
 
@@ -7300,7 +7325,7 @@ const NAME_HINT=BE.NAME_HINTS;
 function startCash(){ return BE.DIFFICULTY[setup.difficulty].cash*(BE.INDUSTRIES[setup.industry].cashMult||1)*BE.BACKGROUNDS[setup.bg].cash; }
 function showMenu(){
   $('#setup').classList.add('on'); $('#app').style.visibility='hidden';
-  const auto=metaOf('auto');
+  const ls=lastSlot(), auto=ls&&metaOf(ls), used=SLOTS.filter(k=>load(k)).length;
   if (setup.view==='hof'){ $('#setup').innerHTML=`<div class="wrap"><div class="row" style="margin-bottom:14px"><button class="btn ghost" data-setup="menu">‹ Menu</button><h2 style="margin-left:8px">Hall of Fame</h2></div>${hofHTML()}<div class="sp"></div>${achHTML(null)}<div class="sp"></div>${highScoresHTML()}</div>`; return; }
   if (setup.view==='menu'){
     $('#setup').innerHTML = `<div class="wrap">
@@ -7311,7 +7336,7 @@ function showMenu(){
         <div class="card"><h4>Career</h4><p class="muted">Pick one of ten industries, from a single café, food truck or used-car lot to a hotel, grocery store or clothing label, and grow it into a national empire.</p><button class="btn primary" data-setup="new">New career</button></div>
         <div class="card"><h4>Challenge</h4><p class="muted">Five-year scenarios scored out of 1,000: Bootstrapped, Turnaround, David vs. Goliath, Race to IPO and more.</p><button class="btn primary" data-setup="challenge">New challenge</button></div>
         <div class="card"><h4>Daily Challenge · ${todayStr()}</h4><p class="muted">${(()=>{ const d=BE.dailySetup(todayStr()); return `${esc(BE.INDUSTRIES[d.industry].name)} in ${esc(BE.CITY[d.city].name)} as a ${esc(BE.BACKGROUNDS[d.bg].name)}. Same for everyone today.`; })()}</p><button class="btn primary" data-setup="daily">Play today's</button></div>
-        <div class="card"><h4>Saves</h4><p class="muted">Load a manual save slot or import a save file.</p><button class="btn" data-act="saves-menu">Load game</button></div>
+        <div class="card"><h4>Saves</h4><p class="muted">${used} of 5 slots used. Load another game, delete one, or import a save file.</p><button class="btn" data-act="saves-menu">Load game</button></div>
         <div class="card"><h4>Hall of Fame</h4><p class="muted">${metaGet('hof',[]).length} finished careers · ${Object.keys(metaGet('ach',{})).length} of ${BE.ACHIEVEMENTS.length+1} achievements.</p><button class="btn" data-act="hof-menu">View</button></div>
         <div class="card"><h4>How to play</h4><p class="muted">New here? Read the rules in one page, or look up any term in the glossary. The guided tour starts with your first game.</p><button class="btn" data-act="help">Help</button></div>
       </div>
@@ -7374,13 +7399,14 @@ function refreshSetupPreview(){
   $$('[data-shape]').forEach(el=>{ el.innerHTML=logoSVG(Object.assign({},pv,{logo:{shape:el.dataset.shape}}),34); });
 }
 function initialsPreview(name){ const w=name.replace(/&/g,' ').split(/\s+/).filter(x=>x&&!/^(co\.?|inc\.?|the)$/i.test(x)); return ((w[0]||'?')[0]+(w[1]?w[1][0]:'')).toUpperCase(); }
-function startNew(){
+function startNew(){ withSlot(startIn); }
+function startIn(slot){
   const name = (setup.name||'').trim() || NAME_HINT[setup.industry];
   const ch=setup.mode==='challenge', sc=ch && BE.SCEN[setup.scenario];
   const daily = sc && sc.daily ? BE.dailySetup(todayStr()) : null;
   S = BE.newGame(Object.assign({name, color:setup.color, shape:setup.shape, city:setup.city, difficulty:setup.difficulty, seed:setup.seed.trim()||undefined, industry:setup.industry, bg:setup.bg},
     ch?{mode:'challenge', scenario:setup.scenario}:{}, daily||{}));
-  saveTo('auto'); startPlaying(); offerTour();
+  curSlot=slot; saveTo('auto'); startPlaying(); offerTour();
 }
 function startPlaying(){
   $('#setup').classList.remove('on'); $('#app').style.visibility='visible';
@@ -7391,7 +7417,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen]');
+  const t = e.target.closest('[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -7409,8 +7435,12 @@ document.addEventListener('click', e=>{
   if (d.color){ setup.color=d.color; setAccent(d.color); showMenu(); return; }
   if (d.shape){ setup.shape=d.shape; showMenu(); return; }
   if (d.diff){ setup.difficulty=d.diff; showMenu(); return; }
-  if (d.load){ closeModalSilently(); loadFrom(d.load); return; }
-  if (d.save){ if (saveTo(d.save)) showSaves(); else toast('Could not save (storage full or blocked).'); return; }
+  if (d.slotpick){ const cb=slotPickCb; slotPickCb=null; if (cb) cb(d.slotpick); return; }
+  if (d.slotdel){ const k=d.slotdel, m=metaOf(k), fromMenu=$('#setup').classList.contains('on');
+    askConfirm('Delete this save?',`Slot ${SLOTS.indexOf(k)+1}: ${esc(m?m.name:'')}. This cannot be undone.`,()=>{ dropSlot(k); if (fromMenu) showMenu(); showSaves(fromMenu); },'Delete'); return; }
+  if (d.load){ if (S && curSlot && !$('#setup').classList.contains('on')) saveTo('auto'); closeModalSilently(); loadFrom(d.load); return; }
+  if (d.save){ const k=d.save, go=()=>{ const ok=store(k, BE.serialize(S)) && store(k+'.meta', JSON.stringify(BE.saveMeta(S))); if (ok){ toast('Copy saved to Slot '+(SLOTS.indexOf(k)+1)+'.'); showSaves(); } else toast('Could not save (storage full or blocked).'); };
+    if (metaOf(k)) askConfirm('Replace this save?',`Slot ${SLOTS.indexOf(k)+1} holds ${esc(metaOf(k).name)}. Copying over it deletes that game.`,go,'Replace'); else go(); return; }
   if (d.opt!=null){ chooseOption(+d.opt); return; }
   if (d.fin){ finPeriod=d.fin; renderScreen(); return; }
   if (d.compcity){ compCity=d.compcity; renderScreen(); return; }
@@ -7499,7 +7529,7 @@ document.addEventListener('click', e=>{
     case 'copysave': copySave(); break;
     case 'pastesave': pasteSave(); break;
     case 'pastego': pasteGo(); break;
-    case 'menu': closeModalSilently(); setup.view='menu'; showMenu(); break;
+    case 'menu': closeModalSilently(); if (S && !$('#setup').classList.contains('on')) saveTo('auto'); setup.view='menu'; showMenu(); break;
     case 'hof-menu': setup.view='hof'; showMenu(); break;
     case 'retire': { if (!S||S.gameOver) break; const p=P(); const take=p.pub? BE.founderShares(p)*p.pub.price*0.97 : p.cap.founder*p.valuation*0.92;
       askConfirm('Retire and sell?',`You sell your ${fmtPct(p.cap.founder,1)} stake for about ${fmtMoney(take)} and end this ${S.mode==='challenge'?'challenge':'career'}. The run goes into the Hall of Fame.`,()=>{ BE.retire(S); saveTo('auto'); renderAll(); showGameOver(); },'Retire'); break; }

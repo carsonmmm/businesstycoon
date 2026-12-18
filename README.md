@@ -38,7 +38,7 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 - Two rivals, a Discounter and a Premium Brand. They follow the same rules as you. They announce price moves a month before those moves take effect, and they can expand, close locations or go bankrupt.
 - 18 events, including choice events with partly hidden outcomes and follow-ups that come back months later.
 - Economy: a business cycle, inflation, and commodity prices for beans.
-- Saves: an autosave (every month end, after each change, and when the page closes), 3 manual slots, and JSON export/import.
+- Saves: five save slots (see the save-slot update below) and JSON export/import.
 - A seeded RNG (mulberry32), so a game is deterministic.
 
 ### Stage 2 contents
@@ -161,6 +161,13 @@ Ten industries now. The four new ones:
 - Other decisions scale with you. A bad review becomes a viral post and then a national story. A charity asks for more. A slip-and-fall suit can become a class action.
 
 **The advisor.** HQ has an *Advisor: ideas to grow* card with your current stage and up to five suggestions, ranked by how much they matter. Examples: add staff when you are turning customers away, renovate worn locations, adjust prices, raise marketing, expand, start R&D, launch finished products, pay off expensive loans, franchise, go public, hire or delegate to executives, and fix stockouts. Many suggestions have a button that does the job at once. Others open the right screen. **Hide** puts a suggestion away for six months.
+
+### Update: five save slots
+- You can keep up to five games at once. Each game has its own slot and autosaves there every month, after changes and when the page closes, so starting a new game no longer replaces the one you were playing.
+- A new game (or a pasted or imported save) goes into the first empty slot. When all five are full, the game asks which saved game to replace.
+- **Continue** on the menu opens the game you played last. **Load game** shows all five slots, with the company, industry, date, value and when it was saved. You can load or delete a slot there.
+- In a game, **Save / Load** can also copy the current game into another slot as a snapshot you can return to later. You keep playing in your own slot.
+- Older saves carry over: the old autosave moves into the first empty slot, and the old manual slots 1–3 stay where they were.
 
 ## Tests
 ```bash

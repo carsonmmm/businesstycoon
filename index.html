@@ -42,6 +42,7 @@ h2{font-size:20px} h3{font-size:15px} h4{font-size:13px;color:var(--muted);text-
 #nav button:hover{background:var(--panel);color:var(--text)}
 #nav button.on{background:var(--panel2);color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}
 #nav .k{margin-left:auto;font:11px var(--mono);color:var(--dim)}
+#main .screenalerts{margin:0 0 14px}
 #nav .badge{background:var(--bad);color:#fff;border-radius:9px;font-size:10px;padding:0 6px;margin-left:4px}
 #sidefoot{padding:10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
 #topbar{display:flex;align-items:center;gap:20px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel)}
@@ -283,6 +284,9 @@ svg text{fill:var(--muted);font:10px var(--mono)}
   @media (prefers-reduced-motion:reduce){#tour .hole,#tour .tcard{transition:none}}
 .dlg{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;white-space:nowrap}
 .dlg.off{opacity:.45;cursor:not-allowed}
+.dlgrow{display:flex;gap:6px 14px;align-items:baseline;flex-wrap:wrap;padding:3px 0}
+.dlgrow .dlg{min-width:170px}
+.dlgst{font-size:12px;line-height:1.4;flex:1;min-width:200px} .dlgst.good{color:var(--text)} .dlgst.good b{color:var(--good)}
 .dlglog{margin:0;padding-left:18px;font-size:13px;line-height:1.55}
 .dlglog li{margin:2px 0}
 .advice{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -5172,8 +5176,9 @@ const DELEGATE_TASKS = {
         {id:'debt',     name:'Debt management',  desc:'Pays down expensive debt and the credit line when cash piles up; keeps the credit line ready for emergencies.'} ],
   cto:[ {id:'research', name:'R&D pipeline',     desc:'Starts the next R&D project whenever a team is free and cash allows.'},
         {id:'launches', name:'Product launches', desc:'Launches products once R&D unlocks them and cash allows.'} ],
-  hr: [ {id:'managers', name:'Hiring managers',  desc:'Interviews candidates and hires managers for locations without one.', kinds:['store']},
-        {id:'retention',name:'Pay and retention',desc:'Gives raises to people about to quit and keeps staff wages where morale holds.'} ],
+  hr: [ {id:'managers', name:'Hiring managers',  desc:'Interviews candidates and hires managers for locations without one, and pays a recruiting firm when nobody good applies.', kinds:['store']},
+        {id:'mgrpay',   name:'Manager raises',   desc:'Keeps every manager paid at or a little above market rate, and gives ambitious managers regular raises so they stay happy.', kinds:['store']},
+        {id:'retention',name:'Pay and retention',desc:'Raises staff wages where morale is slipping and gives raises to unhappy executives before they quit.'} ],
 };
 function delegateTasks(s,role){ const ind=IND(s);
   return (DELEGATE_TASKS[role]||[]).filter(t=>(!t.kinds||t.kinds.includes(ind.kind)) && (!t.models||t.models.includes(ind.model)) && !(t.id==='pricing' && ind.model==='users')); }
@@ -5190,78 +5195,142 @@ function runDelegation(s,ctx){
   const p=player(s); if (!p.alive || !p.delegate) return [];
   const notes=[], ind=IND(s), h=s.history.months, last=h[h.length-1]; if (!last) return notes;
   const costs=costBase(s), q=r=>p.execs[r]? p.execs[r].skill/100 : 0, nm=r=>`${EXEC_ROLES[r].name} ${p.execs[r].name.split(' ')[0]}`;
-  const say=(r,text)=>notes.push({role:r, text:`${nm(r)} ${text}`});
+  const status=(p.delegate.status ||= {});
+  /* every delegated job reports each month: what it did (did=true, also listed in the Month in Review) or why it held off */
+  const rep=(r,k,text,did)=>{ status[r+':'+k]={t:s.t, text, did:!!did}; if (did) notes.push({role:r, task:k, text:`${nm(r)} ${text}`}); };
+  const on=(r,k)=>isDelegated(p,r,k);
   const noise=(r,w)=>1+(rnd(s)-0.5)*w*(1-q(r));
-  const tight = p.cash < costs*0.75 || !!s.crisis;
+  const tight = p.cash < costs*0.75 || !!s.crisis, tightWhy = s.crisis ? 'Held off: the company is in a cash crisis.' : `Held off: cash (${fmtMoney(p.cash)}) is below a safe cushion of ${fmtMoney(costs*0.75)}.`;
+  const RICH=5;   // months of costs in the bank that let an executive spend without waiting for six profitable months
+  const plural=(n,a,b)=>n===1?a:b, ln=l=>CITY[l.cityId].name;
   // --- CMO ---
-  if (isDelegated(p,'cmo','budget') && (s.t%3===0 || !!p.delegate.wasTight!==tight || !marketingSpend(p))){
-    p.delegate.wasTight=tight;
-    const aw=nationalAwareness(p), homeAw=(p.brand[p.home]||{aw:aw}).aw, cities=new Set(openLocs(p).map(l=>l.cityId)).size;
-    let pct = 0.055*(isBrand(s)?(ind.botMkt||1):1)*(homeAw<0.3?1.35:homeAw>0.7?0.8:1)*noise('cmo',0.5);
-    if (ind.model==='users') pct = 0.2;
-    // budgets follow gross profit, not revenue: 5% of a car dealer's revenue would eat most of its margin
-    let b = (ind.model==='users' ? last.rev : Math.max(0,last.gross||0)/0.7)*pct; if (tight) b*=s.crisis?0.5:0.7; b=Math.round(b/100)*100;
-    const plan = isBrand(s) ? {social:0.45, influencer:0.3, sponsor:0.15, tv:aw>0.15?0.1:0, local:0}
-      : cities>=5 ? {social:0.35, local:0.25, tv:0.25, sponsor:0.15, influencer:0} : {social:0.45, local:0.4, sponsor:0.15, tv:0, influencer:0};
-    const old=marketingSpend(p); p.marketing={}; for (const ch of ['social','local','tv','influencer','sponsor']) p.marketing[ch]=Math.round(b*(plan[ch]||0)/100)*100;
-    const now=marketingSpend(p); if (Math.abs(now-old)>Math.max(500,old*0.08)) say('cmo',`set marketing to ${fmtMoney(now)} a month${tight?' (cut back while cash is tight)':''}.`);
+  if (on('cmo','budget')){
+    const due = s.t%3===0 || !!p.delegate.wasTight!==tight || !marketingSpend(p);
+    if (due){
+      p.delegate.wasTight=tight;
+      const aw=nationalAwareness(p), homeAw=(p.brand[p.home]||{aw:aw}).aw, cities=new Set(openLocs(p).map(l=>l.cityId)).size;
+      let pct = 0.055*(isBrand(s)?(ind.botMkt||1):1)*(homeAw<0.3?1.35:homeAw>0.7?0.8:1)*noise('cmo',0.5);
+      if (ind.model==='users') pct = 0.2;
+      // budgets follow gross profit, not revenue: 5% of a car dealer's revenue would eat most of its margin
+      let b = (ind.model==='users' ? last.rev : Math.max(0,last.gross||0)/0.7)*pct; if (tight) b*=s.crisis?0.5:0.7; b=Math.max(b, last.rev>0?500:0); b=Math.round(b/100)*100;
+      const plan = isBrand(s) ? {social:0.45, influencer:0.3, sponsor:0.15, tv:aw>0.15?0.1:0, local:0}
+        : cities>=5 ? {social:0.35, local:0.25, tv:0.25, sponsor:0.15, influencer:0} : {social:0.45, local:0.4, sponsor:0.15, tv:0, influencer:0};
+      const old=marketingSpend(p); p.marketing={}; for (const ch of ['social','local','tv','influencer','sponsor']) p.marketing[ch]=Math.round(b*(plan[ch]||0)/100)*100;
+      const now=marketingSpend(p);
+      if (Math.abs(now-old)>Math.max(500,old*0.08)) rep('cmo','budget',`set marketing to ${fmtMoney(now)} a month${tight?' (cut back while cash is tight)':''}.`,true);
+      else rep('cmo','budget',`Reviewed the budget and kept it at ${fmtMoney(now)} a month.`);
+    } else rep('cmo','budget',`Budget is ${fmtMoney(marketingSpend(p))} a month. Next review in ${3-s.t%3} ${plural(3-s.t%3,'month','months')}.`);
   }
-  if (isDelegated(p,'cmo','pricing') && s.t%2===0){
-    // try a small cut, no change and a small rise against the forecast; keep whichever earns the most gross profit.
-    // Satisfaction suffers when prices run ahead of quality, so a rise has to clearly pay for itself.
-    const st=0.03, base=Object.assign({},p.prices), cap=(ind.botPriceCap||1.3)+0.05*q('cmo'), pi0=companyPriceIndex(s,p,p.home);
-    let best=1, bestV=-Infinity;
-    for (const k of [1-st,1,1+st]){ if (k>1 && pi0*k>cap) continue;
-      for (const id in base) p.prices[id]=round2(base[id]*k);
-      const v=projectedGross(s,p)*(k>1?0.985:k<1?0.99:1)*(k===1?1:noise('cmo',0.08));   /* cuts invite price wars */ if (v>bestV){ bestV=v; best=k; } }
-    for (const id in base) p.prices[id]=round2(base[id]*best);
-    if (best!==1) say('cmo',`${best>1?'raised':'cut'} prices ${fmtPct(st,0)}: the forecast says it earns more.`);
+  if (on('cmo','pricing')){
+    if (s.t%2===0){
+      // try a small cut, no change and a small rise against the forecast; keep whichever earns the most gross profit.
+      // Satisfaction suffers when prices run ahead of quality, so a rise has to clearly pay for itself.
+      const st=0.03, base=Object.assign({},p.prices), cap=(ind.botPriceCap||1.3)+0.05*q('cmo'), pi0=companyPriceIndex(s,p,p.home);
+      let best=1, bestV=-Infinity;
+      for (const k of [1-st,1,1+st]){ if (k>1 && pi0*k>cap) continue;
+        for (const id in base) p.prices[id]=round2(base[id]*k);
+        const v=projectedGross(s,p)*(k>1?0.985:k<1?0.99:1)*(k===1?1:noise('cmo',0.08));   /* cuts invite price wars */ if (v>bestV){ bestV=v; best=k; } }
+      for (const id in base) p.prices[id]=round2(base[id]*best);
+      if (best!==1) rep('cmo','pricing',`${best>1?'raised':'cut'} prices ${fmtPct(st,0)}: the forecast says it earns more.`,true);
+      else rep('cmo','pricing', pi0*(1+st)>cap ? `Checked prices: already ${fmtPct(pi0-1,0)} above the market, as high as quality supports.` : 'Checked prices: the forecast says current prices earn the most.');
+    } else rep('cmo','pricing','Prices are reviewed every other month. Next review next month.');
   }
   // --- COO ---
-  if (isDelegated(p,'coo','staffing')){
+  if (on('coo','staffing')){
     const ls=openLocs(p), old=ls.map(l=>l.staff.fte), before=sum(old); staffToDemand(s,p,s.crisis? 0.97 : 1.03+0.04*q('coo')*noise('coo',0.3));
     // small cuts are not worth the severance and the morale hit: only trim clear overstaffing (in a crisis, run lean)
     if (!s.crisis) ls.forEach((l,i)=>{ if (l.staff.fte<old[i] && l.staff.fte>old[i]*0.82) l.staff.fte=old[i]; });
     const after=sum(ls.map(l=>l.staff.fte));
-    if (Math.abs(after-before)>=1) say('coo',`${after>before?'added':'cut'} ${fmtNum(Math.abs(after-before))} ${after>before?'staff':'positions'} to match demand.`);
+    if (Math.abs(after-before)>=1) rep('coo','staffing',`${after>before?'added':'cut'} ${fmtNum(Math.abs(after-before))} ${after>before?'staff':'positions'} to match demand.`,true);
+    else rep('coo','staffing',`Staffing already matches demand (${fmtNum(after)} staff).`);
   }
-  if (isDelegated(p,'coo','upkeep')) for (const l of openLocs(p)){ if (l.hq || l.condition>0.68-0.08*q('coo')) continue;
-    const cost=Math.round(siteBuildCost(s,l.cityId,l.site,l.format,p)*0.22); if (p.cash < cost + costs*2) continue;
-    const r=locAction(s,l.id,'renovate'); if (r && r.ok){ say('coo',`ordered a renovation in ${CITY[l.cityId].name} (${fmtMoney(r.cost)}).`); break; } }
-  if (isDelegated(p,'coo','expansion') && !tight && s.t%2===0){
-    const r=growExpand(s,p,'balanced',{reserve:1.5-q('coo'), noLoan:true});
-    if (r) say('coo',`signed a lease for a new ${ind.sites[r.site].name.toLowerCase()} in ${CITY[r.cityId].name} (${fmtMoney(r.cost)}).`);
+  if (on('coo','upkeep')){ let done=false, why='';
+    const worn=openLocs(p).filter(l=>!l.hq && l.status==='open').sort((a,b)=>a.condition-b.condition);
+    for (const l of worn){ if (l.condition>0.68-0.08*q('coo')) break;
+      const cost=Math.round(siteBuildCost(s,l.cityId,l.site,l.format,p)*0.22); if (p.cash < cost + costs*2){ why=`Wants to renovate ${CITY[l.cityId].name} (${fmtMoney(cost)}) but is keeping two months of costs in the bank.`; continue; }
+      const r=locAction(s,l.id,'renovate'); if (r && r.ok){ rep('coo','upkeep',`ordered a renovation in ${CITY[l.cityId].name} (${fmtMoney(r.cost)}).`,true); done=true; break; } else why=`Could not renovate ${CITY[l.cityId].name}: ${(r&&r.why)||'not possible right now'}.`; }
+    if (!done) rep('coo','upkeep', why || (worn.length ? `Every location is in good shape (lowest ${Math.round(worn[0].condition*100)}% condition).` : 'No locations to look after.'));
   }
-  if (isDelegated(p,'coo','shelf') && !tight){ const n0=Object.keys(p.dist||{}).length; botShelf(s,p,'balanced'); const n1=Object.keys(p.dist||{}).length; if (n1>n0) say('coo',`won shelf space in ${n1-n0} new ${n1-n0>1?'cities':'city'}.`); }
+  if (on('coo','expansion')){
+    if (tight) rep('coo','expansion',tightWhy);
+    else if (s.t%2!==0) rep('coo','expansion','Looks for new sites every other month. Next look next month.');
+    else { const info={}; const r=growExpand(s,p,'balanced',{reserve:1.5-q('coo'), noLoan:true, rich:RICH, info});
+      if (r) rep('coo','expansion',`signed a lease for a new ${ind.sites[r.site].name.toLowerCase()} in ${CITY[r.cityId].name} (${fmtMoney(r.cost)}).`,true);
+      else rep('coo','expansion',`Not expanding yet: ${info.why||'no good opportunity'}.`); }
+  }
+  if (on('coo','shelf')){
+    if (tight) rep('coo','shelf',tightWhy);
+    else { const n0=Object.keys(p.dist||{}).length; botShelf(s,p,'balanced'); const n1=Object.keys(p.dist||{}).length;
+      if (n1>n0) rep('coo','shelf',`won shelf space in ${n1-n0} new ${plural(n1-n0,'city','cities')}.`,true);
+      else rep('coo','shelf',`No new shelf deals this month (on shelves in ${n1} ${plural(n1,'city','cities')}).`); }
+  }
   // --- CFO ---
-  if (isDelegated(p,'cfo','suppliers') && s.t-(p.delegate.cfoDealT??-99)>=12){
-    p.delegate.cfoDealT=s.t; const cut=0.01+0.025*q('cfo')*noise('cfo',0.4);
-    addMod(s,{kind:'cogs',companyId:p.id,mult:1-cut,months:12,label:'Supplier contract'});
-    say('cfo',`renegotiated supplier contracts: unit costs ${fmtPct(cut,1)} lower for the next 12 months.`);
+  if (on('cfo','suppliers')){ const since=s.t-(p.delegate.cfoDealT??-99);
+    if (since>=12){ p.delegate.cfoDealT=s.t; const cut=0.01+0.025*q('cfo')*noise('cfo',0.4);
+      addMod(s,{kind:'cogs',companyId:p.id,mult:1-cut,months:12,label:'Supplier contract'});
+      rep('cfo','suppliers',`renegotiated supplier contracts: unit costs ${fmtPct(cut,1)} lower for the next 12 months.`,true); }
+    else rep('cfo','suppliers',`Current supplier deal runs another ${12-since} ${plural(12-since,'month','months')}, then it gets renegotiated.`);
   }
-  if (isDelegated(p,'cfo','debt')){
+  if (on('cfo','debt')){ let did=false;
     p.credit.auto=true;
-    if (s.crisis && p.cash<0 && takeEmergency(s,p)) say('cfo',`took an emergency loan to get through the cash crisis.`); const spare=p.cash-costs*(3.5-q('cfo'));
-    if (spare>0 && p.credit.drawn>0){ const amt=Math.min(spare,p.credit.drawn); if (repayCredit(s,p,amt)) say('cfo',`paid ${fmtMoney(amt)} off the credit line.`); }
-    const spare2=p.cash-costs*(3.5-q('cfo')), L=p.loans.slice().sort((a,b)=>b.rate-a.rate)[0];
-    if (spare2>20000 && L && L.rate>=s.economy.rate+3){ const amt=Math.round(Math.min(spare2*0.6,L.balance)); if (amt>0 && prepayLoan(s,p,L.id,amt)) say('cfo',`prepaid ${fmtMoney(amt)} of a ${L.rate.toFixed(1)}% loan.`); }
+    if (s.crisis && p.cash<0 && takeEmergency(s,p)){ rep('cfo','debt','took an emergency loan to get through the cash crisis.',true); did=true; }
+    const keep=costs*(3.5-q('cfo')), spare=p.cash-keep;
+    if (spare>0 && p.credit.drawn>0){ const amt=Math.min(spare,p.credit.drawn); if (repayCredit(s,p,amt)){ rep('cfo','debt',`paid ${fmtMoney(amt)} off the credit line.`,true); did=true; } }
+    const spare2=p.cash-keep, L=p.loans.filter(x=>x.kind!=='family').sort((a,b)=>b.rate-a.rate)[0];
+    if (spare2>20000 && L && L.rate>=s.economy.rate+3){ const amt=Math.round(Math.min(spare2*0.6,L.balance)); if (amt>0 && prepayLoan(s,p,L.id,amt)){ rep('cfo','debt',`prepaid ${fmtMoney(amt)} of a ${L.rate.toFixed(1)}% loan.`,true); did=true; } }
+    if (!did) rep('cfo','debt', !p.loans.length && !p.credit.drawn ? 'No debt to manage. The credit line covers any shortfall automatically.'
+      : L && L.rate>=s.economy.rate+3 ? `Keeping ${fmtMoney(keep)} in the bank before paying down the ${L.rate.toFixed(1)}% loan early.`
+      : `Debt is on schedule. No loan costs enough to be worth paying off early.`);
   }
   // --- CTO ---
-  if (isDelegated(p,'cto','research') && !tight){ const st=growResearch(s,p,{mult:3-q('cto')}); for (const n of st) say('cto',`started R&D: ${n}.`); }
-  if (isDelegated(p,'cto','launches') && !tight){ const st=growLaunch(s,p,{mult:4.5-1.5*q('cto')}); for (const n of st) say('cto',`launched ${n}.`); }
-  // --- HR ---
-  if (isDelegated(p,'hr','managers') && !tight){
-    for (const l of openLocs(p)){ if (l.manager || l.hq) continue;
-      const c=s.pool.filter(x=>x.kind==='manager'&&!x.rejected).sort((a,b)=>sum(Object.values(b.est).map(e=>e[0]+e[1]))-sum(Object.values(a.est).map(e=>e[0]+e[1])))[0];
-      if (!c) break; if (p.cash < c.salary*6 + costs) break; if (!c.known) interview(s,c.id);
-      if (avgR(c)>=58+8*q('hr')){ if (hireManager(s,c.id,l.id)) say('hr',`hired ${c.name} to run ${CITY[l.cityId].name}.`); } else c.rejected=true;
-      break; }   // one hire a month
+  if (on('cto','research')){
+    if (tight) rep('cto','research',tightWhy);
+    else { const info={}, st=growResearch(s,p,{mult:3-q('cto'), rich:RICH, info});
+      if (st.length) for (const n of st) rep('cto','research',`started R&D: ${n}.`,true);
+      else { const free=rndSlots(p)-p.research.active.length, left=ind.rnd.some(x=>rndState(s,p,x)==='available');
+        rep('cto','research', free<=0 ? `Every R&D team is busy (${p.research.active.length} ${plural(p.research.active.length,'project','projects')}).` : !left ? 'Nothing is available to research right now.' : `Not starting R&D: ${info.why||'waiting for cash'}.`); } }
   }
-  if (isDelegated(p,'hr','retention')){
-    for (const f of allPeople(p)){ const x=f.p; if (x.morale<38 && s.t-(x.lastRaiseT??x.hiredT??0)>=6 && p.cash>x.salary*3){ giveRaise(s,x.id,0.06); say('hr',`gave ${x.name} a 6% raise to keep them.`); break; } }
-    for (const l of openLocs(p)){ const w=l.staff.wage;
-      if (l.morale<48 && w<1.06+0.06*q('hr') && s.t-(l.hrRaiseT??-99)>=4){ l.staff.wage=round2(w+0.03); l.hrRaiseT=s.t; say('hr',`raised pay in ${CITY[l.cityId].name} (morale ${Math.round(l.morale)}).`); }
+  if (on('cto','launches')){
+    if (tight) rep('cto','launches',tightWhy);
+    else { const info={}, st=growLaunch(s,p,{mult:4.5-1.5*q('cto'), rich:RICH, info});
+      if (st.length) for (const n of st) rep('cto','launches',`launched ${n}.`,true);
+      else rep('cto','launches', info.why ? `Not launching: ${info.why}.` : 'No new products are ready. R&D unlocks them.'); }
+  }
+  // --- HR ---
+  if (on('hr','managers')){
+    const need=openLocs(p).concat(p.locations.filter(l=>l.status==='building')).filter(l=>!l.manager && !l.hq).sort((a,b)=>(a.id===p.founderLoc)-(b.id===p.founderLoc));   /* the founder's own location last: you run it at a 45 rating */
+    if (!need.length) rep('hr','managers','Every location has a manager.');
+    else if (tight) rep('hr','managers',tightWhy);
+    else { const l=need[0], bar=58+8*q('hr');
+      let c=s.pool.filter(x=>x.kind==='manager'&&!x.rejected).sort((a,b)=>sum(Object.values(b.est).map(e=>e[0]+e[1]))-sum(Object.values(a.est).map(e=>e[0]+e[1])))[0];
+      /* nobody worth interviewing: after two empty months, pay a recruiting firm for a shortlist */
+      if (!c && s.t-(p.delegate.hrSearchT??-99)>=2 && p.cash>costs*1.5){ recruitSearch(s,'manager'); p.delegate.hrSearchT=s.t; c=s.pool.filter(x=>x.kind==='manager'&&!x.rejected).slice(-1)[0]; }
+      if (!c) rep('hr','managers',`Looking for a manager for ${ln(l)}: no candidates this month.`);
+      else if (p.cash < c.salary*6 + costs) rep('hr','managers',`Found a candidate for ${ln(l)} but is keeping six months of their pay in the bank first.`);
+      else { if (!c.known) interview(s,c.id);
+        if (avgR(c)>=bar){ if (hireManager(s,c.id,l.id)) rep('hr','managers',`hired ${c.name} to run ${ln(l)}${l.id===p.founderLoc?', so you no longer run it yourself':''}.`,true); else rep('hr','managers',`Could not hire ${c.name}.`); }
+        else { c.rejected=true; rep('hr','managers',`Interviewed ${c.name} for ${ln(l)} (rated ${Math.round(avgR(c))}, needs ${Math.round(bar)}) and kept looking.`); } } }
+  }
+  if (on('hr','mgrpay')){
+    /* keep managers at or a little above market pay, and don't let ambitious ones go 15 months without a raise */
+    const tgt=1.02+0.04*q('hr'), given=[]; let low=null;
+    for (const l of p.locations){ const m=l.manager; if (!m) continue; const mkt=mgrMarketSalary(s,avgR(m),l.cityId), ratio=m.salary/mkt, since=s.t-(m.lastRaiseT??m.hiredT??0);
+      if (!low || m.morale<low.morale) low=m;
+      const want = ratio<tgt-0.03 || m.morale<55 || (m.ambition>65 && since>=13);
+      const gap = since>=6 || (m.morale<40 && since>=1);   /* about to quit: act now */
+      if (!want || !gap || p.cash < m.salary*3) continue;
+      const pct=clamp(tgt/ratio-1, 0.03, 0.12); giveRaise(s,m.id,pct); given.push([m.name,fmtPct(pct,0)]); }
+    if (given.length) rep('hr','mgrpay', given.length===1 ? `gave ${given[0][0]} a ${given[0][1]} raise to keep their pay at market.` : `gave raises to ${given.length>2 ? given.length+' managers' : given.map(g=>`${g[0]} (${g[1]})`).join(' and ')} to keep pay at market.`,true);
+    else rep('hr','mgrpay', low ? `Managers are paid fairly (lowest morale ${Math.round(low.morale)}).` : 'No managers on the payroll yet.');
+  }
+  if (on('hr','retention')){ let did=false; const mgrs=on('hr','mgrpay');
+    for (const f of allPeople(p)){ const x=f.p; if (mgrs && f.loc) continue;
+      if (x.morale<38 && s.t-(x.lastRaiseT??x.hiredT??0)>=6 && p.cash>x.salary*3){ giveRaise(s,x.id,0.06); rep('hr','retention',`gave ${x.name} a 6% raise to keep them.`,true); did=true; break; } }
+    let lowest=100;
+    for (const l of openLocs(p)){ const w=l.staff.wage; lowest=Math.min(lowest,l.morale);
+      if (l.morale<50 && w<1.12+0.06*q('hr') && s.t-(l.hrRaiseT??-99)>=4){ l.staff.wage=round2(w+0.03); l.hrRaiseT=s.t; rep('hr','retention',`raised pay in ${CITY[l.cityId].name} (morale ${Math.round(l.morale)}).`,true); did=true; }
       else if (l.morale>78 && w>1.02 && tight) l.staff.wage=round2(w-0.02); }
+    if (!did) rep('hr','retention', lowest<50 ? `Staff morale is low (${Math.round(lowest)}), but pay is already as high as HR will go or was raised recently.` : `Morale is healthy (lowest ${Math.round(lowest)}).`);
   }
   if (ctx) ctx.delegated=notes;
   if (notes.length){ const lg=(p.delegateLog ||= []); for (const n of notes) lg.unshift({t:s.t, role:n.role, text:n.text}); if (lg.length>40) lg.length=40; }
@@ -5373,7 +5442,8 @@ function ttm6(s){ return sum(s.history.months.slice(-6).map(x=>x.ni)); }
 function growExpand(s,p,mode,opts={}){
   const h=s.history.months, last=h[h.length-1]; if (!last) return null;
   const costs = Math.max(20000, last.rev-last.ni), ttm=sum(h.slice(-6).map(x=>x.ni)), reserve=opts.reserve||0;
-  if (p.locations.some(l=>l.status==='building')) return null;
+  const no=w=>{ if (opts.info) opts.info.why=w; return null; };
+  if (p.locations.some(l=>l.status==='building')) return no('a new location is still being built');
   const mature=openLocs(p).filter(l=>s.t-l.openedT>=4 && l.last && !l.last.building);
   const avgP = mature.length? sum(mature.map(l=>l.last.profit))/mature.length : 0;
   const cands = CITIES.map(city=>{ const have=locsIn(p,city.id).length; if (have>=Math.floor(cityCap(s,city.id)*0.6)) return null;
@@ -5388,29 +5458,36 @@ function growExpand(s,p,mode,opts={}){
     os.sort((a,b)=>(b.traffic*Math.min(1.2,b.cap)/(b.rent+b.cost/60))-(a.traffic*Math.min(1.2,a.cap)/(a.rent+a.cost/60))); site=os[0]&&os[0].key;
     if (ind.botSite && os.some(o=>o.key===ind.botSite)) site=ind.botSite; }   // capital-heavy industries grow with a sensible mid-size site
   else if (c0 && ind.model==='goods' && p.locations.length<6 && p.cash>3e6){ const os=siteOptions(s,p,c0.id).filter(o=>!o.why); site=os[0]&&os[0].key; }
-  if (!(c0 && site)) return null;
+  if (!(c0 && site)) return no(c0 ? 'no suitable site is available' : 'every good city is already covered');
   const cost=siteBuildCost(s,c0.id,site,fmt,p), camp=c0.have?0:campaignCost(s,c0.id);
-  const healthy = avgP > 4000 && ttm > 0;
+  /* a delegated COO with a deep cash cushion does not wait for six profitable months (hiring them costs money too) */
+  const healthy = opts.rich ? avgP > 0 && (ttm > 0 || p.cash > cost + costs*opts.rich) : avgP > 4000 && ttm > 0;
   if (mode!=='max' && !opts.noLoan && healthy && p.cash < cost*1.3+camp+costs*(0.75+reserve) && p.cash > cost*0.5+costs*0.5 && debtTotal(p) < cost){
     const t=creditTerms(s,p), want=Math.min(t.max, Math.round(cost*0.7/1000)*1000);
     if (want>=cost*0.4 && t.terms[2].rate!=null && t.terms[2].rate<12) takeLoan(s,p,want,60,'term'); }
   const go = mode==='max' ? p.cash > cost*1.05
     : (p.cash > cost*1.3 + camp + costs*(0.75+reserve) && healthy);
-  if (!go) return null;
+  if (!go) return no(!healthy ? (avgP<=0 ? 'locations are not profitable yet' : 'waiting for steadier profits') : `a new ${(ind.sites[site]||{name:'site'}).name.toLowerCase()} in ${CITY[c0.id].name} needs about ${fmtMoney(cost*1.3+camp+costs*(0.75+reserve))} in the bank`);
   const r=openLocation(s,c0.id,site,{format:fmt, campaign: mode!=='max' && !c0.have && p.cash>cost+camp*2});
-  return r && r.ok ? {cityId:c0.id, site, cost} : null;
+  if (!(r && r.ok)) return no((r&&r.why)||'the lease fell through');
+  return {cityId:c0.id, site, cost};
 }
 function growResearch(s,p,opts={}){
   const costs=costBase(s), ttm=ttm6(s), out=[];
   const order= IND(s).id==='coffee' ? ['pos','menulab','loyalty','app','kitchen','energy','direct','nitro','delivery','ai_sched','roasting','drivethru'] : IND(s).rnd.map(x=>x.id);
   for (const id of order){ const proj=IND(s).rnd.find(x=>x.id===id);
-    if (rndState(s,p,proj)==='available' && p.research.active.length<rndSlots(p) && ttm>0 && p.cash>rndCost(s,p,proj)*(opts.mult||2.5)+costs*2){ const r=startResearch(s,id); if (r && r.ok) out.push(proj.name); } }
+    if (rndState(s,p,proj)!=='available' || p.research.active.length>=rndSlots(p)) continue;
+    const need=rndCost(s,p,proj)*(opts.mult||2.5)+costs*2, fin = ttm>0 || (opts.rich && p.cash>need+costs*opts.rich);
+    if (fin && p.cash>need){ const r=startResearch(s,id); if (r && r.ok) out.push(proj.name); }
+    else if (opts.info && !opts.info.why) opts.info.why = !fin ? `holding off on ${proj.name} until the company is profitable` : `${proj.name} needs about ${fmtMoney(need)} in the bank`; }
   return out;
 }
 function growLaunch(s,p,opts={}){
   const costs=costBase(s), ttm=ttm6(s), out=[];
   for (const pr of IND(s).products){ if (p.products[pr.id] || !productUnlocked(p,pr)) continue;
-    if (p.cash > launchCost(s,p,pr)*(opts.mult||4) + costs*2 && ttm>0){ const r=launchProduct(s,pr.id); if (r && r.ok) out.push(pr.name); } }
+    const need=launchCost(s,p,pr)*(opts.mult||4) + costs*2, fin = ttm>0 || (opts.rich && p.cash>need+costs*opts.rich);
+    if (fin && p.cash > need){ const r=launchProduct(s,pr.id); if (r && r.ok) out.push(pr.name); else if (opts.info) opts.info.why=(r&&r.why)||`could not launch ${pr.name}`; }
+    else if (opts.info && !opts.info.why) opts.info.why = !fin ? `holding off on ${pr.name} until the company is profitable` : `launching ${pr.name} needs about ${fmtMoney(need)} in the bank`; }
   return out;
 }
 function botHire(s){
@@ -5780,7 +5857,8 @@ const SCREEN_KEYS = ['1','2','3','4','5','6','7','8','9','0','-'];
 function renderNav(){
   const al = alerts();
   $('#nav').innerHTML = SCREENS.map((sc,i)=>{
-    const badge = al.some(a=>a.go===sc.id && a.cls==='bad') ? '<span class="badge">!</span>' : '';
+    const bad = al.filter(a=>a.go===sc.id && a.cls==='bad');
+    const badge = bad.length ? `<span class="badge" title="${esc(W(bad.map(a=>a.text).join('\n')))}">!</span>` : '';
     return `<button class="${screen===sc.id?'on':''}" data-screen="${sc.id}"><span style="width:16px;text-align:center">${sc.id==='ops'?IND().icon:sc.icon}</span>${sc.name}${badge}<span class="k">${SCREEN_KEYS[i]||''}</span></button>`;
   }).join('');
 }
@@ -5832,9 +5910,18 @@ function W(str,...vals){
 function renderScreen(){
   const main=$('#main'); const y=main.scrollTop;
   const f = {hq:renderHQ, ops:renderOps, locs:renderLocs, rnd:renderRnd, mkt:renderMkt, people:renderPeople, fin:renderFin, comp:renderComp, news:renderNews, markets:renderMarkets, history:renderHistory}[screen];
-  main.innerHTML = W(f()); main.scrollTop=y;
+  main.innerHTML = W(withScreenAlerts(f())); main.scrollTop=y;
   if (screen==='ops') updateOps();
   if (screen==='mkt') updateMkt();
+}
+/* Alerts that point at this screen show at its top, so a ! on the nav always has its explanation where it leads. */
+function withScreenAlerts(html){
+  if (screen==='hq' || !S || S.gameOver) return html;
+  const al=alerts().filter(a=>a.go===screen && (a.cls==='bad' || a.cls==='warn' || a.cls==='info')).sort((a,b)=>({bad:0,warn:1,info:2}[a.cls]-{bad:0,warn:1,info:2}[b.cls]));
+  if (!al.length) return html;
+  const strip=`<div class="alerts screenalerts">${al.slice(0,4).map(a=>`<div class="alert ${a.cls}"><div>${esc(a.text)}</div></div>`).join('')}${al.length>4?`<div class="hint">and ${al.length-4} more on the HQ To do list.</div>`:''}</div>`;
+  const m=html.match(/<div class="pagehead">[\s\S]*?<\/div><\/div>/);
+  return m ? html.replace(m[0], m[0]+strip) : strip+html;
 }
 function go(id){ screen=id; $('#main').scrollTop=0; renderNav(); renderScreen(); }
 
@@ -5847,7 +5934,7 @@ function alerts(){
   if (S.crisis) out.push({cls:'bad', go:'fin', text:`Cash crisis: ${S.crisis.monthsLeft} month${S.crisis.monthsLeft===1?'':'s'} to get back above $0 or the company goes bankrupt. Cut costs, raise prices, or raise money.`, act:'crisis', btn:'Options'});
   if (p.cash<0 && !S.crisis) out.push({cls:'bad', go:'fin', text:`Cash is negative (${fmtMoney(p.cash)}). End the month like this and a cash crisis starts. Draw on credit, borrow, or cut spending.`});
   for (const l of p.locations){
-    if (l.manager && l.manager.morale<40) out.push({cls:'warn', go:'people', text:`${l.manager.name}, your ${BE.CITY[l.cityId].name} manager, is unhappy (morale ${Math.round(l.manager.morale)}) and may quit. Pay vs. market and raises matter.`});
+    if (l.manager && l.manager.morale<40) out.push({cls:'warn', go:'people', text:`${l.manager.name}, your ${BE.CITY[l.cityId].name} manager, is unhappy (morale ${Math.round(l.manager.morale)}) and may quit. ${BE.isDelegated(p,'hr','mgrpay')?'Your Head of HR reviews manager pay at the end of the month.':'Pay vs. market and raises matter: give a raise on the People screen, or let your Head of HR handle manager raises.'}`});
     if (!l.manager && l.status==='open' && p.founderLoc!==l.id) out.push({cls:'bad', go:'people', text:`No manager at ${locName(l)}. Shift leads are covering at a 30 rating. Hire one from the People screen.`});
   }
   for (const r of BE.EXEC_IDS){ const x=p.execs[r]; if (x && x.morale<38) out.push({cls:'warn', go:'people', text:`Your ${BE.EXEC_ROLES[r].name}, ${x.name}, is unhappy (morale ${Math.round(x.morale)}).`}); }
@@ -5862,7 +5949,10 @@ function alerts(){
   if (p.credit.drawn>0 && p.credit.drawn>p.credit.limit) out.push({cls:'warn', go:'fin', text:`You owe ${fmtMoney(p.credit.drawn)} on a ${fmtMoney(p.credit.limit)} credit line. The bank will claw back the difference.`});
   for (const l of BE.openLocs(p)){
     const L=l.last; if (!L || L.building) continue;
-    if (L.util>1.02) out.push({cls:'bad', go:'ops', text:`Turning customers away in ${BE.CITY[l.cityId].name}: demand was ${fmtPct(L.util-1,0)} above capacity (${fmtNum(L.lost)} ${ind.units} lost). ${L.staffCap<L.equipCap?'Add staff':'The café is physically full; raise prices'}.`});
+    if (L.util>1.02){ const city=BE.CITY[l.cityId].name, staffBound=L.staffCap<L.equipCap*0.97, coo=BE.isDelegated(p,'coo','staffing');
+      /* short-staffed is fixable on the Ops screen: a warning, and urgent only when a lot of demand is lost. A full building is a good problem: info only. */
+      if (staffBound) out.push({cls: coo ? 'info' : L.util>1.12 ? 'bad' : 'warn', go:'ops', text:`Short-staffed in ${city}: about ${fmtNum(L.lost)} ${ind.units} were turned away last month because there were not enough staff on shift (demand was ${fmtPct(L.util-1,0)} above what the team could serve). ${coo?'Your COO sets staffing at the end of each month.':'Add staff in the Staffing section of Operations.'}`});
+      else out.push({cls:'info', go:'locs', text:`${city} is full: demand was ${fmtPct(L.util-1,0)} above what the café can hold (about ${fmtNum(L.lost)} ${ind.units} turned away). Higher prices earn more from the same space, or expand the café on the Locations screen.`}); }
     else if (L.util<0.6 && l.staff.fte>ind.staff.minCrew) out.push({cls:'warn', go:'ops', text:`Overstaffed in ${BE.CITY[l.cityId].name}: baristas were busy only ${fmtPct(L.util,0)} of the time.`});
     if (l.morale<45) out.push({cls:'warn', go:'ops', text:`Staff morale is low (${Math.round(l.morale)}). Expect quits, slower service and unhappy customers. Pay vs. market and overwork drive it.`});
     if (l.sat<55) out.push({cls:'warn', go:'ops', text:`Customer satisfaction is slipping (${Math.round(l.sat)}). It feeds word of mouth and your reputation.`});
@@ -6579,6 +6669,7 @@ function renderPeople(){
       <td class="n" style="white-space:nowrap">${known?'':`<button class="btn sm" data-pp="interview" data-id="${x.id}">Interview · ${fmtMoney(BE.candidateCost(S,x))}</button> `}<button class="btn sm primary" data-pp="hireexec" data-id="${x.id}" data-tip="Signing bonus: ${fmtMoney(x.salary*0.5)} now${p.execs[x.role]?'. Replaces '+esc(p.execs[x.role].name)+' (3 months severance)':''}.">Hire</button></td></tr>`; };
   return `
   <div class="pagehead"><div><h2>People</h2><p>Managers run your ${esc(ind.loc)}s, executives lift the whole company, and culture decides who stays and who wants to join.</p></div></div>
+  ${delegNote('hr','mgrpay','manager raises')}${delegNote('hr','managers','manager hiring')}
   <div class="grid g3">
     <div class="card"><h3>Culture<span class="r">${Math.round(p.people.culture)} / 100</span></h3>
       ${meter(p.people.culture,p.people.culture>=60?'good':p.people.culture<35?'bad':'warn')}
@@ -7163,23 +7254,28 @@ function afterAction(msg){ softSave(); renderAll(); if (msg) toast(msg); }
 function toast(msg){ let el=$('#toast'); if(!el){ el=document.createElement('div'); el.id='toast'; document.body.appendChild(el); }
   el.textContent=msg; el.className='on'; clearTimeout(el._t); el._t=setTimeout(()=>el.className='',2600); }
 // Delegation: switch on the jobs each executive runs for you every month.
+function delegStatus(role,task){ const p=P(), st=((p.delegate||{}).status||{})[role+':'+task];
+  if (!BE.isDelegated(p,role,task)) return null;
+  if (!st) return {cls:'dim', icon:'…', text:'Starts at the end of this month.'};
+  return {cls:st.did?'good':'dim', icon:st.did?'✓':'·', text:(st.did?`${BE.EXEC_ROLES[role].name} `:'')+st.text, when:dateLabel(S,st.t)}; }
 function delegationCard(){
   const p=P(), dl=p.delegate||{}, log=(p.delegateLog||[]);
   const rows=BE.EXEC_IDS.map(role=>{ const R=BE.EXEC_ROLES[role], x=p.execs[role], tasks=BE.delegateTasks(S,role); if (!tasks.length) return '';
-    const sw=tasks.map(t=>{ const on=!!(dl[role]&&dl[role][t.id]);
-      return `<label class="dlg ${x?'':'off'}" data-tip="${esc(t.desc)}"><input type="checkbox" data-dlg="${role}:${t.id}" ${on&&x?'checked':''} ${x?'':'disabled'}> ${esc(t.name)}</label>`; }).join('');
-    const last=log.find(l=>l.role===role);
-    return `<tr><td style="width:150px"><b>${R.name}</b><div class="hint">${x?esc(x.name)+' · skill '+x.skill:'<span class="dim">vacant</span>'}</div></td>
-      <td><div class="row" style="gap:6px 14px;flex-wrap:wrap">${sw}</div>${x&&last?`<div class="hint" style="margin-top:4px">Last: ${esc(dateLabel(S,last.t))}: ${esc(last.text)}</div>`:''}</td></tr>`; }).join('');
+    const sw=tasks.map(t=>{ const on=!!(dl[role]&&dl[role][t.id]), st=x&&delegStatus(role,t.id);
+      return `<div class="dlgrow"><label class="dlg ${x?'':'off'}" data-tip="${esc(t.desc)}"><input type="checkbox" data-dlg="${role}:${t.id}" ${on&&x?'checked':''} ${x?'':'disabled'}> ${esc(t.name)}</label>
+        ${st?`<span class="dlgst ${st.cls}" title="${esc(st.when||'')}"><b>${st.icon}</b> ${st.when?`<span class="dim">${esc(st.when)}:</span> `:''}${esc(st.text)}</span>`:`<span class="dlgst dim">${x?'You run this yourself.':''}</span>`}</div>`; }).join('');
+    return `<tr><td style="width:150px;vertical-align:top"><b>${R.name}</b><div class="hint">${x?esc(x.name)+' · skill '+x.skill:'<span class="dim">vacant: hire one to delegate</span>'}</div></td>
+      <td>${sw}</td></tr>`; }).join('');
   const recent=log.slice(0,6).map(l=>`<li><span class="dim">${esc(dateLabel(S,l.t))}</span> ${esc(l.text)}</li>`).join('');
-  return `<div class="card"><h3>Delegate to your executives<span class="r">${T('How it works','Each job you switch on runs once a month after the books close, so its moves show up in next month\'s results. Stronger executives make better calls; weaker ones are noisier and more timid. Anything you change by hand on a delegated job gets revisited next month.')}</span></h3>
+  return `<div class="card"><h3>Delegate to your executives<span class="r">${T('How it works','Each job you switch on runs once a month after the books close, so its moves show up in next month\'s results. Every job reports each month: a ✓ means it acted; a dot means it checked and explains why it held off (nothing needed, waiting for cash, or a review that is not due yet). Stronger executives make better calls; weaker ones are noisier and more timid.')}</span></h3>
     <table><tbody>${rows}</tbody></table>
     ${recent?`<h4 style="margin:12px 0 4px">Recent moves</h4><ul class="dlglog">${recent}</ul>`:`<p class="hint" style="margin-bottom:0">Hire an executive, then switch on the jobs you want them to run. Delegated jobs carry on every month until you switch them off.</p>`}</div>`;
 }
 // A note on screens where an executive runs the job, so hand edits are not a surprise.
 function delegNote(role,task,what){
   const p=P(); if (!BE.isDelegated(p,role,task)) return '';
-  return `<div class="alert info" style="margin-bottom:12px"><div>Your ${BE.EXEC_ROLES[role].name}, ${esc(p.execs[role].name)}, runs ${what} every month. Changes you make here will be revisited.</div><button class="btn sm" data-dlgoff="${role}:${task}">Take it back</button></div>`;
+  const st=delegStatus(role,task);
+  return `<div class="alert info" style="margin-bottom:12px"><div>Your ${BE.EXEC_ROLES[role].name}, ${esc(p.execs[role].name)}, runs ${what} every month. Changes you make here will be revisited.${st?`<div class="hint" style="margin-top:3px">${st.when?esc(st.when)+': ':''}${esc(st.text)}</div>`:''}</div><button class="btn sm" data-dlgoff="${role}:${task}">Take it back</button></div>`;
 }
 function peopleAction(d,el){
   const p=P();

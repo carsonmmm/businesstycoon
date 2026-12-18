@@ -169,6 +169,12 @@ Ten industries now. The four new ones:
 - In a game, **Save / Load** can also copy the current game into another slot as a snapshot you can return to later. You keep playing in your own slot.
 - Older saves carry over: the old autosave moves into the first empty slot, and the old manual slots 1–3 stay where they were.
 
+### Update: delegation that reports back, manager raises, clearer alerts
+- **Every delegated job reports each month.** On People → *Delegate to your executives*, each job shows a ✓ with what the executive did, or a short reason for holding off: nothing needed, waiting for cash, a cash crisis, or a review that is not due yet. Screens your team runs show the same status line.
+- **Fixes to delegated jobs.** An audit (a scenario per job where the job clearly needed doing) found that R&D, product launches and expansion waited for six profitable months. Hiring the executive pushed that figure negative, so a new CTO or COO could sit idle for half a year. With at least five months of costs in the bank, they now act. HR also hires a manager for the location you run yourself, and pays a recruiting firm when nobody good applies.
+- **New Head of HR job: Manager raises.** It keeps every manager paid at or slightly above market, gives ambitious managers a raise before they go 15 months without one, and acts at once when a manager is close to quitting.
+- **Clearer alerts.** The "Turning customers away" alert used to put a red ! on Operations almost every month in food, grocery and hotels, with no explanation on that screen. Now a short-staffed location is a warning (urgent only when a lot of demand is lost, and informational when your COO runs staffing). A location that is simply full is a note pointing to Locations. Each screen lists its own alerts at the top, and hovering over a ! on the menu shows why it is there.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

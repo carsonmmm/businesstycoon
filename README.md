@@ -176,7 +176,7 @@ Ten industries now. The four new ones:
 - **Clearer alerts.** The "Turning customers away" alert used to put a red ! on Operations almost every month in food, grocery and hotels, with no explanation on that screen. Now a short-staffed location is a warning (urgent only when a lot of demand is lost, and informational when your COO runs staffing). A location that is simply full is a note pointing to Locations. Each screen lists its own alerts at the top, and hovering over a ! on the menu shows why it is there.
 
 ### Update 1 of the expansion plan: executive reviews and seasons
-This is the first of several planned steps. Still to come: customer segments, multiple divisions and a legacy mode.
+This is the first of several planned steps. Still to come: multiple divisions and a legacy mode.
 
 **Annual executive reviews.** Every December, each executive who has been on the job for six months gets a review of one to five stars, with the reasons spelled out.
 - **What counts:** results in their area:
@@ -269,6 +269,26 @@ Each region is shown with its market size, local costs, currency, import tariff 
 **Events.** Currencies jump and slump; trade disputes add tariffs on brands (absorb them, raise prices, or set up local production for good); and partners ask for a bigger share (agree, refuse and risk losing them, or buy them out). You can buy out a partner or pull out of a market at any time.
 
 **Fix.** If an annual review let an executive go while a decision about them was still waiting, that decision could crash. Fixed.
+
+### Update 5 of the expansion plan: customer segments
+**Who your customers are.** Every city now has four kinds of customers:
+- **Budget:** low prices above all.
+- **Mainstream:** fair prices and standard quality.
+- **Premium:** the best quality, and happy to pay for it.
+- **Business:** reliability, convenience and many locations. What this means depends on the industry: business travelers for hotels, office workers for coffee, teams for apps, fleet buyers for cars.
+
+Richer cities have more premium buyers, poorer ones more budget buyers, and big cities more business buyers.
+
+**Targeting.** A new Customers card on the Marketing screen shows how well your prices and quality fit each group, what targeting each would do, and who actually buys from you.
+- **Aim at one group:** if you fit what they want, more of them choose you (up to about 13%) and your marketing works harder.
+- **A poor fit backfires:** aiming premium prices at budget shoppers costs you customers.
+- **Business customers** also care about your supplier's reliability and how many locations you have.
+- **Everyone** (the default) is neutral, so existing games play exactly as before.
+- **Limit:** you can change your target every three months.
+
+**Events and advice.**
+- Each target brings its own events: a corporate account (business), a luxury magazine feature (premium), and a rival's price war (budget).
+- The advisor points out a group you already suit, and warns when you are aiming at the wrong one.
 
 ## Tests
 ```bash

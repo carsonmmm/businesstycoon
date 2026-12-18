@@ -160,6 +160,18 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   const s2=BE.deserialize(BE.serialize(s)); for (let m=0;m<6;m++){ BE.autoDecide(s2,'balanced'); BE.endMonth(s2); }
   ok(s2.debugLog.length===0, 'international save round trip runs clean'); }
 
+// 7e. Customer segments: mixes add up, targeting a fitting group helps, a poor fit hurts, changes are rate-limited
+{ const s=BE.newGame({seed:'segtest',industry:'coffee'}), p=BE.player(s);
+  for (let i=0;i<6;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  for (const c of BE.CITIES){ const m=BE.segMix(s,c.id), t=BE.SEG_IDS.reduce((a,k)=>a+m[k],0); if (Math.abs(t-1)>1e-9) ok(false,'segment mix sums to 1 in '+c.id); }
+  const cm=BE.customerMix(s,p); ok(Math.abs(BE.SEG_IDS.reduce((a,k)=>a+cm[k],0)-1)<1e-9, 'customer mix sums to 1');
+  p.quality=BE.IND(s).tiers.length-1; for (const k in p.prices) p.prices[k]*=1.25;
+  ok(BE.setTarget(s,'premium').ok && BE.segAttract(s,p,p.home)>1, 'premium positioning helps when targeting premium');
+  ok(!BE.setTarget(s,'budget').ok, 'target changes are rate-limited');
+  p.targetT=-99; BE.setTarget(s,'budget'); ok(BE.segAttract(s,p,p.home)<1, 'targeting budget with premium prices backfires');
+  p.targetT=-99; BE.setTarget(s,null); ok(BE.segAttract(s,p,p.home)===1, 'targeting everyone is neutral');
+  for (let i=0;i<6;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); } ok(s.debugLog.length===0, 'segment game runs clean'); }
+
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

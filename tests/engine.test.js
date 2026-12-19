@@ -184,7 +184,7 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   ok(s.debugLog.length===0, 'division books reconcile: '+JSON.stringify(s.debugLog.slice(0,2)));
   ok(BE.divisionsValue(s,p)>0, 'divisions have value');
   ok(BE.fundDivision(s,d.id,100000).ok, 'fund a division');
-  const r=BE.sellDivision(s,p.divisions[0].id); ok(r.ok && p.divisions.length===1, 'sell a division');
+  const nd=p.divisions.length, r=BE.sellDivision(s,p.divisions[0].id); ok(r.ok && p.divisions.length===nd-1, 'sell a division');
   for (let i=0;i<2;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
   ok(s.debugLog.length===0, 'books reconcile after a sale: '+JSON.stringify(s.debugLog.slice(0,2)));
   const c=BE.ceoOf(s); ok(!BE.successionReady(s) || c.age>=55, 'succession not ready for a young founder');
@@ -193,6 +193,25 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   for (let i=0;i<6;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); } ok(s.debugLog.length===0, 'second generation runs clean');
   const s2=BE.deserialize(BE.serialize(s)); ok(BE.ceoOf(s2).gen===2 && BE.player(s2).divisions.length===p.divisions.length, 'divisions and dynasty survive a save'); }
 
+// 7g. Brand identity: name ideas, logos, a reserved ticker, rebranding with its cost and cooldown
+{ const ideas=BE.suggestNames('cars',{city:'Austin',surname:'Okafor'},Math.random,6);
+  ok(ideas.length===6 && new Set(ideas).size===6 && ideas.every(n=>n.length<=28), 'six distinct name ideas: '+ideas.join(', '));
+  ok(BE.suggestTaglines('hotels',Math.random,4).length===4, 'tagline ideas');
+  ok(BE.cleanTicker('br-3w!x')==='BRWX', 'ticker cleaned to letters');
+  const L=BE.normLogo({shape:'nope',icon:'cup',style:'split',color2:'#123456'}); ok(L.shape==='circle'&&L.icon==='cup'&&L.style==='split', 'logo normalized');
+  const s=BE.newGame({seed:'brand',industry:'coffee',name:'Brevio Coffee',tagline:'Hi there.',ticker:'brev',logo:{shape:'shield',icon:'cup'}}), p=BE.player(s);
+  ok(p.tagline==='Hi there.' && p.tkWant==='BREV' && p.logo.shape==='shield' && /Brevio Coffee opens/.test(s.news[0].text), 'identity set at the start');
+  ok(s.companies.filter(c=>!c.isPlayer).every(c=>BE.SHAPES.includes(c.logo.shape)), 'rivals get valid logos');
+  ok(!BE.rebrand(s,{name:s.companies[1].name}).ok, 'cannot take a rival name');
+  ok(!BE.rebrand(s,{}).ok, 'nothing to change');
+  p.cash+=1e6; p.paidIn+=1e6; p.books.cashStart+=1e6;
+  const aw0=p.brand[p.home].aw, c0=p.cash, r=BE.rebrand(s,{name:'Copper Coffee'});
+  ok(r.ok && p.name==='Copper Coffee' && p.cash===c0-r.cost && p.brand[p.home].aw<aw0 && p.formerNames[0]==='Brevio Coffee', 'rename costs cash and some recognition');
+  ok(!BE.rebrand(s,{logo:{shape:'hex'}}).ok, 'one rebrand a year');
+  for (let i=0;i<12;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  const r2=BE.rebrand(s,{logo:{shape:'hex',icon:'star'}}); ok(r2.ok && !r2.nameChange && r2.cost<BE.rebrandCost(s,true), 'a new look is cheaper than a new name');
+  ok(s.debugLog.length===0, 'books reconcile after rebrands: '+JSON.stringify(s.debugLog.slice(0,2)));
+}
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

@@ -185,6 +185,8 @@ input[type=range]{accent-color:var(--accent);width:100%}
 #modal{position:fixed;inset:0;background:rgba(4,7,10,.72);display:none;align-items:center;justify-content:center;z-index:50;backdrop-filter:blur(2px)}
 #modal.on{display:flex}
 #modal .box{background:var(--panel);border:1px solid var(--line2);border-radius:12px;width:720px;max-width:94vw;max-height:90vh;overflow:auto;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+#modal .box.wide{width:1040px}
+#modal .box.wide .bp-col{position:static}
 #modal .hd{padding:18px 22px 12px;border-bottom:1px solid var(--line)}
 #modal .hd .k{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--accent);font-weight:700}
 #modal .bd{padding:18px 22px}
@@ -222,6 +224,24 @@ svg text{fill:var(--muted);font:12px var(--mono)}
 .swatches{display:flex;gap:8px;flex-wrap:wrap}
 .swatch{width:28px;height:28px;border-radius:6px;cursor:pointer;border:2px solid transparent}
 .swatch.on{border-color:#fff}
+button.swatch{padding:0} .swatch.sm{width:22px;height:22px}
+.brand-ed{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,1fr);gap:24px;align-items:start}
+.bp-col{position:sticky;top:0}
+.bp{padding:18px} .bp-hero{display:flex;gap:16px;align-items:center}
+.bp-name{font-size:22px;font-weight:700;line-height:1.2;overflow-wrap:anywhere} .bp-tag{color:var(--muted);font-style:italic;margin-top:4px}
+.bp-small{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:16px 0;padding:10px 12px;background:var(--bg2);border-radius:8px}
+.bp-paper{background:#f3efe6;color:#1a1a1a;border-radius:6px;padding:12px 14px;font-family:Georgia,'Times New Roman',serif}
+.bp-mast{font-size:12px;letter-spacing:.12em;border-bottom:1px solid #1a1a1a;padding-bottom:4px;margin-bottom:8px;font-weight:700}
+.bp-head{font-size:19px;font-weight:700;line-height:1.25} .bp-sub{font-size:14px;color:#444;margin-top:4px}
+.logo-grid{display:flex;flex-wrap:wrap;gap:8px}
+.brand-ed .seg{align-self:flex-start}
+.lchoice{background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:5px;line-height:0;cursor:pointer}
+.lchoice:hover{border-color:var(--muted)} .lchoice.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{background:var(--panel2);border:1px solid var(--line2);border-radius:14px;padding:5px 12px;font-size:13px;cursor:pointer;color:var(--text)}
+.chip:hover{border-color:var(--accent)}
+.colorpick{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);cursor:pointer;margin-left:4px}
+.colorpick input{width:28px;height:28px;padding:0;border:1px solid var(--line2);border-radius:6px;background:none;cursor:pointer}
 .choice-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
 .steps{display:flex;gap:6px;flex-wrap:wrap}
 .step{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:999px;border:1px solid var(--line2);color:var(--muted);font-size:13px}
@@ -1189,7 +1209,73 @@ const FIRST = ['Maya','Jordan','Priya','Marcus','Elena','Dev','Grace','Tomás','
 const LAST = ['Okafor','Chen','Alvarez','Brooks','Novak','Patel','Kim','Hughes','Moreno','Lindqvist','Shah','Romero','Baptiste','Walsh','Nakamura','Reyes','Fischer','Osei','Kowalski','Dubois','Hart','Sato','Mensah','Quinn','Vargas','Bell','Ito','Haddad','Larsen','Price'];
 
 const COLORS = ['#d98b3a','#e5534b','#2fbf71','#4aa3ff','#a371f7','#f0b429','#ec6cb9','#3dd6c6','#8fd14f','#ff7b39'];
-const SHAPES = ['circle','square','hex','diamond'];
+const SHAPES = ['circle','square','hex','diamond','shield','badge','octagon','tag'];
+// ---- Brand identity: logos, names, taglines, tickers ----
+const LOGO_STYLES = ['solid','outline','split'];
+// Symbols a logo can show instead of initials. 'ind' lists the industries each one suits (empty = any).
+const LOGO_ICONS = {
+  cup:{name:'Cup',ind:['coffee','food']}, bean:{name:'Bean',ind:['coffee']}, fork:{name:'Fork & knife',ind:['food','hotels']},
+  flame:{name:'Flame',ind:['food','gym','drinks']}, dumbbell:{name:'Dumbbell',ind:['gym']}, bolt:{name:'Bolt',ind:['gym','drinks','apps','cars']},
+  shoe:{name:'Sneaker',ind:['sneakers']}, shirt:{name:'Shirt',ind:['clothing','sneakers']}, phone:{name:'Phone',ind:['apps']},
+  drop:{name:'Drop',ind:['drinks']}, car:{name:'Car',ind:['cars']}, cart:{name:'Cart',ind:['grocery']}, leaf:{name:'Leaf',ind:['grocery','coffee','drinks']},
+  bed:{name:'Bed',ind:['hotels']}, key:{name:'Key',ind:['hotels','cars']}, crown:{name:'Crown',ind:[]}, star:{name:'Star',ind:[]},
+  mountain:{name:'Mountain',ind:[]}, wave:{name:'Wave',ind:[]}, heart:{name:'Heart',ind:[]}, anchor:{name:'Anchor',ind:[]}, sun:{name:'Sun',ind:[]},
+};
+function iconsFor(ind){ return Object.keys(LOGO_ICONS).filter(k=>!LOGO_ICONS[k].ind.length || LOGO_ICONS[k].ind.includes(ind)); }
+// A random logo. rnd() returns 0..1 (the seeded game RNG for rivals, Math.random in the setup screen).
+function randomLogo(ind, rnd, color){
+  const pk=a=>a[Math.floor(rnd()*a.length)%a.length];
+  const suited=Object.keys(LOGO_ICONS).filter(k=>LOGO_ICONS[k].ind.includes(ind));
+  const icon = rnd()<0.45 ? null : (rnd()<0.6 && suited.length ? pk(suited) : pk(iconsFor(ind)));
+  const style = rnd()<0.6 ? 'solid' : pk(LOGO_STYLES);
+  const others=COLORS.filter(c=>c!==color);
+  return {shape:pk(SHAPES), icon, style, color2: style==='split' ? pk(others) : null};
+}
+const NAME_PLACES = ['Northside','Riverside','Harbor','Summit','Juniper','Cedar','Copper','Lantern','Maple','Atlas','Beacon','Union','Granite','Meridian','Willow','Ironwood','Bluebird','Golden Hour','Second Street','Highline','Foxglove','Redwood','Pioneer','Silver Lake'];
+const NAME_NOUNS = {
+  coffee:['Coffee','Roasters','Espresso','Beanery','Coffee House','Brew Bar'], food:['Kitchen','Eats','Grill','Taqueria','Street Food','Smokehouse'],
+  gym:['Fitness','Strength','Athletic Club','Gym','Training','Barbell Club'], sneakers:['Athletics','Footwear','Kicks','Runners','Sole Co.','Sport'],
+  apps:['Labs','Apps','Studio','Software','Digital','Works'], drinks:['Hydration','Refreshment','Sports Drinks','Electrolytes','Fuel','Sport'],
+  cars:['Motors','Auto','Autoworks','Car Co.','Motor Group','Auto Sales'], grocery:['Market','Grocers','Foods','Pantry','Fresh Market','Provisions'],
+  hotels:['Lodge','Hotel','Inn','Suites','House','Hotels'], clothing:['Apparel','Clothing','Supply','Outfitters','Goods','Wear'],
+};
+const COIN_A = ['Bre','Zo','Lu','Ka','No','Vel','Ari','Sol','Ty','Mo','Fen','Qui','Ora','Ves','Ilo','Pax'];
+const COIN_B = ['vio','ra','mo','lix','nda','ro','va','tto','sa','ly','ze','na','rel','vo'];
+const NAME_SUFFIXES = ['','Co.','Inc.','Group','& Co.','Labs','Brothers','Holdings','& Sons'];
+// A handful of name ideas for an industry. opts: {city, surname}. Never returns rival names or duplicates.
+function suggestNames(ind, opts, rnd, n=6){
+  const pk=a=>a[Math.floor(rnd()*a.length)%a.length], nouns=NAME_NOUNS[ind]||['Co.'];
+  const coin=()=>pk(COIN_A)+pk(COIN_B);
+  const makers=[
+    ()=>pk(NAME_PLACES)+' '+pk(nouns),
+    ()=>pk(NAME_PLACES)+' '+pk(nouns),
+    ()=>coin()+(ind==='apps'||ind==='clothing'||rnd()<0.4?'':' '+pk(nouns)),
+    ()=>opts&&opts.surname ? (rnd()<0.5? opts.surname+' & Sons' : opts.surname+' '+pk(nouns)) : coin()+' '+pk(nouns),
+    ()=>opts&&opts.city ? opts.city+' '+pk(nouns) : pk(NAME_PLACES)+' '+pk(nouns),
+    ()=>'The '+pk(NAME_PLACES)+' '+pk(nouns),
+  ];
+  const out=[], seen=new Set((opts&&opts.avoid)||[]);
+  for (let i=0;out.length<n && i<n*12;i++){ const nm=makers[i%makers.length](); if (nm.length<=28 && !seen.has(nm)){ seen.add(nm); out.push(nm); } }
+  return out;
+}
+const TAGLINES = {
+  coffee:['Coffee worth waking up for.','Good coffee, close to home.','Roasted right, poured with care.','Your morning, sorted.'],
+  food:['Real food, made fast.','Flavor first.','Come hungry.','Cooked with fire, served with a smile.'],
+  gym:['Stronger every day.','No excuses, just results.','Train hard, feel great.','Your best rep starts here.'],
+  sneakers:['Made to move.','Every step counts.','Run your city.','Built for the street.'],
+  apps:['Simple tools for busy people.','Your life, one tap away.','Software that just works.','Less clutter, more done.'],
+  drinks:['Hydrate like you mean it.','Fuel for the long game.','Drink to win.','Thirst, solved.'],
+  cars:['Drive away happy.','Honest cars, fair prices.','Your next car is here.','Keys in hand by tonight.'],
+  grocery:['Fresh food, fair prices.','Your neighborhood market.','Fill your basket, not your worries.','Fresh every morning.'],
+  hotels:['Feel at home, away from home.','Rest easy.','Stay a little longer.','Every guest, a regular.'],
+  clothing:['Wear it your way.','Made to last, made to love.','Everyday clothes, done right.','Style without the fuss.'],
+  any:['Built to last.','Small start, big plans.','Quality you can count on.','Proudly local.','Done right, every time.'],
+};
+function suggestTaglines(ind, rnd, n=4){ const pool=(TAGLINES[ind]||[]).concat(TAGLINES.any), out=[];
+  while (out.length<Math.min(n,pool.length)){ const t=pool[Math.floor(rnd()*pool.length)%pool.length]; if (!out.includes(t)) out.push(t); } return out; }
+function cleanTicker(t){ return String(t||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,5); }
+function suggestTicker(name){ return tickerFor(name, new Set()); }
+
 
 /* ------------------------------ PEOPLE DATA ------------------------- */
 const TRAITS = {
@@ -1648,6 +1734,39 @@ function makeCompany(s, o){
   for (const p of ind.products) if (p.starter) c.products[p.id]=true;
   return c;
 }
+function normLogo(l){ l=l||{}; return {shape:SHAPES.includes(l.shape)?l.shape:'circle', icon:LOGO_ICONS[l.icon]?l.icon:null,
+  style:LOGO_STYLES.includes(l.style)?l.style:'solid', color2:/^#[0-9a-f]{6}$/i.test(l.color2||'')?l.color2:null}; }
+// ---- Rebranding ----
+const REBRAND_GAP = 12;
+function rebrandCost(s, nameChange){
+  const p=player(s), h=s.history.months, rev=h.length? h[h.length-1].revenue||0 : 0, pl=priceLevel(s);
+  const base = Math.max(25000*pl, rev*0.35) + (isBrand(s)?0:p.locations.length*6000*pl);
+  return Math.round((nameChange? base : base*0.25)/500)*500;
+}
+function rebrandReady(s){ const p=player(s); return p.lastRebrand==null || s.t-p.lastRebrand>=REBRAND_GAP; }
+// o: {name, tagline, color, logo}. A new name costs more and loses some recognition; a new look is cheap.
+function rebrand(s, o){
+  const p=player(s); o=o||{};
+  const name=String(o.name==null?p.name:o.name).trim().slice(0,28);
+  if (!name) return {ok:false, why:'Pick a name.'};
+  if (s.companies.some(c=>c!==p && c.name.toLowerCase()===name.toLowerCase())) return {ok:false, why:'A rival already uses that name.'};
+  if (!rebrandReady(s)) return {ok:false, why:`You rebranded recently. Wait ${REBRAND_GAP-(s.t-p.lastRebrand)} more months.`};
+  const nameChange = name!==p.name;
+  const logo=normLogo(o.logo||p.logo), color=/^#[0-9a-f]{6}$/i.test(o.color||'')?o.color:p.color;
+  const looks = nameChange || color!==p.color || JSON.stringify(logo)!==JSON.stringify(normLogo(p.logo)) || (o.tagline!=null && o.tagline!==(p.tagline||''));
+  if (!looks) return {ok:false, why:'Nothing has changed.'};
+  const cost=rebrandCost(s,nameChange); if (p.cash<cost) return {ok:false, why:'Not enough cash.'};
+  payNow(p,cost,'other',(nameChange?'Rebrand to '+name:'New brand look'));
+  const old=p.name;
+  if (nameChange){ (p.formerNames ||= []).push(old); p.name=name; p.initials=initialsOf(name);
+    for (const k in p.brand) p.brand[k].aw=round4(p.brand[k].aw*0.85);
+    if (p.intl) for (const k in p.intl) if (p.intl[k] && p.intl[k].aw!=null) p.intl[k].aw=round4(p.intl[k].aw*0.9); }
+  else p.rep=Math.min(100,p.rep+1);
+  p.color=color; p.logo=logo; if (o.tagline!=null) p.tagline=String(o.tagline).slice(0,60)||undefined;
+  p.lastRebrand=s.t;
+  addNews(s, nameChange ? `${old} renames itself ${name}${p.tagline?' and promises "'+p.tagline.replace(/[.!?]+$/,'')+'"':''}. Some regulars are confused at first.` : `${name} unveils a fresh new look.`, 'player', true, 'p');
+  return {ok:true, cost, nameChange};
+}
 function initialsOf(name){
   const w = name.replace(/&/g,' ').split(/\s+/).filter(x=>x && !/^(co\.?|inc\.?|the)$/i.test(x));
   return ((w[0]||'?')[0] + (w[1]?w[1][0]:'')).toUpperCase();
@@ -1681,7 +1800,9 @@ function newGame(opts){
   const bg = BACKGROUNDS[opts.bg] ? opts.bg : null; s.bg = bg;
   const cash0 = Math.round(diff.cash*(ind.cashMult||1)*(bg?BACKGROUNDS[bg].cash:1)/1000)*1000;
   const p = makeCompany(s,{id:'p', name:opts.name||NAME_HINTS[s.industry]||'Northside Co.', isPlayer:true, color:opts.color||COLORS[0],
-    logo:{shape:opts.shape||'circle'}, founder:opts.founder||'You', cash:cash0, home, tier:1, rep:50, bg});
+    logo:normLogo(opts.logo||{shape:opts.shape}), founder:opts.founder||'You', cash:cash0, home, tier:1, rep:50, bg});
+  if (opts.tagline) p.tagline=String(opts.tagline).slice(0,60);
+  if (cleanTicker(opts.ticker).length>=2) p.tkWant=cleanTicker(opts.ticker);
   setCompanyPrices(s,p,1.0,home);
   p.marketing.social = 1000; p.marketing.local = 500;
   const pl = makeLocation(s,p,home,ind.startSite||(isBrand(s)?'hq':'street'),{open:true, ramp:isBrand(s)?1:0.72, fte:ind.startFte||5, wage:1.0, morale:62, sat:60,
@@ -1713,7 +1834,7 @@ function newGame(opts){
     const P = PERSONALITIES[pers];
     const nm = names.splice(Math.floor(rnd(s)*names.length),1)[0];
     let col = pick(s,COLORS.filter(x=>!usedColors.has(x))); usedColors.add(col);
-    const r = makeCompany(s,{id:'r'+(i+1), name:nm, color:col, logo:{shape:pick(s,SHAPES)},
+    const r = makeCompany(s,{id:'r'+(i+1), name:nm, color:col, logo:randomLogo(s.industry,()=>rnd(s),null),
       founder: pick(s,FIRST)+' '+pick(s,LAST), personality:pers, home, cash:0, tier:P.tier,
       rep: pers==='premium'?70:46});
     setCompanyPrices(s,r,P.price,home);
@@ -1756,7 +1877,8 @@ function newGame(opts){
   s.scenario = s.mode==='challenge' ? (opts.scenario||'daily') : null; s.flags={}; s.achieved={};
   if (s.mode==='challenge') applyScenario(s);
   s.startVal = p.valuation; s.startCash = p.cash;
-  addNews(s, say(s,'open',[
+  if (p.tagline) addNews(s, `${p.name} opens for business in ${CITY[home].name}, promising "${p.tagline.replace(/[.!?]+$/,'')}."`, 'player', true);
+  else addNews(s, say(s,'open',[
     '{co} opens for business in {city}. Founder promises {tag}',
     'A new {kind}, {co}, launches in {city} to take on {r1} and {r2}.',
   ],{co:p.name, city:CITY[home].name, r1:(s.companies.find(c=>!c.isPlayer&&c.locations.some(l=>l.cityId===home))||s.companies[1]).name, r2:s.companies[2].name, tag:ind.words.tagline, kind:ind.short.toLowerCase()==='coffee'?'café':ind.name.toLowerCase().replace(/s$/,'')+' company'}), 'player', true);
@@ -1810,7 +1932,7 @@ function addRivalLocation(s,r,cityId,shape,opts={}){
 // A store chain rival: sized to its home city, older locations, cash to match.
 function createStoreRival(s,pers,id,rhome,names,usedColors,opts={}){
   const ind=IND(s), P=PERSONALITIES[pers], sh=RIVAL_SHAPE[pers];
-  const r = makeCompany(s,{id, name:rivalName(s,names), color:rivalColor(s,usedColors), logo:{shape:pick(s,SHAPES)},
+  const r = makeCompany(s,{id, name:rivalName(s,names), color:rivalColor(s,usedColors), logo:randomLogo(s.industry,()=>rnd(s),null),
     founder: pick(s,FIRST)+' '+pick(s,LAST), personality:pers, home:rhome, cash:0, tier:P.tier, rep:sh.rep});
   setCompanyPrices(s,r,P.price,rhome);
   const slots = slotsInCity(s,rhome);
@@ -1843,7 +1965,7 @@ function createBrandRival(s,pers,id,names,usedColors,opts={}){
     const nm=rivalName(s,names);
     const col=rivalColor(s,usedColors);
     const rhome=pers==='copycat' ? (CITIES.filter(c=>c.region===CITY[s.home].region && c.id!==s.home)[0]||big[0]).id : pick(s,(prem?rich:big).slice(0,6)).id;
-    const r=makeCompany(s,{id, name:nm, color:col, logo:{shape:pick(s,SHAPES)}, founder:pick(s,FIRST)+' '+pick(s,LAST), personality:pers, home:rhome, cash:0, tier:P.tier, rep:prem?68:48});
+    const r=makeCompany(s,{id, name:nm, color:col, logo:randomLogo(s.industry,()=>rnd(s),null), founder:pick(s,FIRST)+' '+pick(s,LAST), personality:pers, home:rhome, cash:0, tier:P.tier, rep:prem?68:48});
     const age=rint(s,36,110);
     const hq=makeLocation(s,r,rhome,'hq',{open:true, ramp:1, fte:6, wage:P.wage, morale:prem?70:55, sat:prem?72:60});
     hq.openedT=s.t-age; hq.accumDep=Math.min(hq.equipCost*0.8, hq.equipCost/ind.site.life*age); hq.skill=prem?0.68:0.55;
@@ -5112,7 +5234,8 @@ function initMarket(s){
   for (const r of s.companies) if (!r.isPlayer && r.alive && (r.personality==='giant')) listRival(s,r,true);
   s.industryCos = makeIndustryCos(s);
 }
-function tickerFor(name, used){
+function tickerFor(name, used, want){
+  const wt=cleanTicker(want); if (wt.length>=2 && !used.has(wt)) return wt;
   const w=name.toUpperCase().replace(/[^A-Z ]/g,'').split(' ').filter(Boolean);
   let t=(w.length>1? w[0].slice(0,2)+w[1].slice(0,2) : w[0].slice(0,4)); let k=0;
   while (used.has(t)) t = t.slice(0,3)+String.fromCharCode(65+(k++%26));
@@ -5244,7 +5367,7 @@ function ipoPrice(s,range,float,secondary){
   p.cap.investors.push({name:'Public shareholders', pct:(v.newShares+sold)/total, amount:Math.round(v.gross), t:s.t, round:'IPO'});
   p.cash += Math.round(v.net); p.books.equityIn += Math.round(v.net);
   s.founder.cash += Math.round(sold*v.price*(1-v.bank.fee));
-  p.pub = {tk:tickerFor(p.name,allTickers(s)), shares:total, price:open, ipoPrice:v.price, hist:[open], ipoT:s.t,
+  p.pub = {tk:tickerFor(p.name,allTickers(s),p.tkWant), shares:total, price:open, ipoPrice:v.price, hist:[open], ipoT:s.t,
     sat:clamp(60+pop*40,25,90), guidance:'cautious', est:null, qlog:[], div:0, poison:false, warn:0, splitN:0, optionsT:-99, lastBuybackT:-99};
   p.ipo=null;
   setEstimates(s,p);
@@ -6474,7 +6597,8 @@ function deserialize(str){
 }
 function saveMeta(s){ const p=player(s); return {name:p.name, color:p.color, date:dateLabel(s), valuation:p.valuation, industry:IND(s).name, savedAt:Date.now(), over:!!s.gameOver}; }
 
-return {
+return {LOGO_STYLES, LOGO_ICONS, iconsFor, randomLogo, normLogo, suggestNames, suggestTaglines, NAME_SUFFIXES, cleanTicker, suggestTicker, rebrand, rebrandCost, rebrandReady, REBRAND_GAP,
+    
   // data
   CITIES, CITY, INDUSTRIES, CHANNELS, PERSONALITIES, DIFFICULTY, PHASES, COLORS, SHAPES, MILESTONES, MONTHS,
   // util
@@ -6600,20 +6724,68 @@ const IND = ()=> BE.IND(S);
 const hist = ()=> S.history.months;
 const lastRec = ()=> hist()[hist().length-1] || null;
 function setAccent(color){
+  color=accentFor(color);
   document.documentElement.style.setProperty('--accent', color);
   const c = color.replace('#',''); const r=parseInt(c.substr(0,2),16), g=parseInt(c.substr(2,2),16), b=parseInt(c.substr(4,2),16);
   document.documentElement.style.setProperty('--accent-ink', (r*0.299+g*0.587+b*0.114)>150 ? '#111' : '#fff');
 }
+// ---- Logos ----
+const SHAPE_NAMES={circle:'Circle',square:'Rounded square',hex:'Hexagon',diamond:'Diamond',shield:'Shield',badge:'Badge',octagon:'Octagon',tag:'Petal'};
+const STYLE_NAMES={solid:'Solid',outline:'Outline',split:'Two-tone'};
+function lumOf(hex){ const c=(hex||'#888888').replace('#',''); return parseInt(c.substr(0,2),16)*0.299+parseInt(c.substr(2,2),16)*0.587+parseInt(c.substr(4,2),16)*0.114; }
+function shadeOf(hex,k){ const c=hex.replace('#',''); return '#'+[0,2,4].map(i=>Math.max(0,Math.min(255,Math.round(parseInt(c.substr(i,2),16)*k)))).map(v=>v.toString(16).padStart(2,'0')).join(''); }
+function shapePath(sh){
+  if (sh==='square') return `<rect x="4" y="4" width="92" height="92" rx="18"/>`;
+  if (sh==='hex') return `<polygon points="50,2 92,26 92,74 50,98 8,74 8,26"/>`;
+  if (sh==='diamond') return `<polygon points="50,2 98,50 50,98 2,50"/>`;
+  if (sh==='shield') return `<path d="M50 3 L92 15 V47 C92 73 73 90 50 98 C27 90 8 73 8 47 V15 Z"/>`;
+  if (sh==='octagon') return `<polygon points="31,3 69,3 97,31 97,69 69,97 31,97 3,69 3,31"/>`;
+  if (sh==='tag') return `<path d="M50 3 H83 A14 14 0 0 1 97 17 V50 A47 47 0 0 1 50 97 H17 A14 14 0 0 1 3 83 V50 A47 47 0 0 1 50 3 Z"/>`;
+  if (sh==='badge'){ let pts=[]; for (let i=0;i<24;i++){ const a=i*Math.PI/12-Math.PI/2, r=i%2?43:49; pts.push((50+r*Math.cos(a)).toFixed(1)+','+(50+r*Math.sin(a)).toFixed(1)); } return `<polygon points="${pts.join(' ')}"/>`; }
+  return `<circle cx="50" cy="50" r="48"/>`;
+}
+// Symbol artwork on a 100x100 grid. ink = the symbol colour, bg = the colour behind it (for cut-outs).
+function iconArt(id,ink,bg){
+  const F=`fill="${ink}"`, S=w=>`fill="none" stroke="${ink}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`, B=`fill="${bg}"`;
+  switch(id){
+    case 'cup': return `<path ${F} d="M28 36 H66 V54 A19 19 0 0 1 47 73 A19 19 0 0 1 28 54 Z"/><circle cx="69" cy="47" r="8" ${S(5)}/><rect x="22" y="77" width="52" height="5" rx="2.5" ${F}/>`;
+    case 'bean': return `<ellipse cx="50" cy="50" rx="17" ry="26" transform="rotate(30 50 50)" ${F}/><path d="M40 30 C52 40 46 60 60 70" fill="none" stroke="${bg}" stroke-width="4" stroke-linecap="round"/>`;
+    case 'fork': return `<rect x="29" y="24" width="4" height="20" ${F}/><rect x="35" y="24" width="4" height="20" ${F}/><rect x="41" y="24" width="4" height="20" ${F}/><rect x="29" y="42" width="16" height="7" rx="3" ${F}/><rect x="35" y="46" width="4" height="30" rx="2" ${F}/><path ${F} d="M60 24 C71 29 71 46 66 52 V76 H60 Z"/>`;
+    case 'flame': return `<path ${F} d="M50 20 C58 34 71 41 71 58 A21 21 0 0 1 29 58 C29 47 37 41 40 32 C44 41 47 44 50 45 C50 36 48 28 50 20 Z"/>`;
+    case 'dumbbell': return `<rect x="21" y="38" width="7" height="24" rx="2" ${F}/><rect x="30" y="31" width="8" height="38" rx="2" ${F}/><rect x="62" y="31" width="8" height="38" rx="2" ${F}/><rect x="72" y="38" width="7" height="24" rx="2" ${F}/><rect x="38" y="46" width="24" height="8" ${F}/>`;
+    case 'bolt': return `<polygon ${F} points="55,18 30,55 47,55 42,82 70,42 53,42"/>`;
+    case 'shoe': return `<path ${F} d="M20 62 C20 50 27 43 34 41 L45 51 C52 56 61 56 68 58 C76 60 80 64 80 68 V71 H20 Z"/><rect x="20" y="73" width="60" height="5" rx="2" ${F}/>`;
+    case 'shirt': return `<path ${F} d="M38 24 L27 29 L18 42 L29 49 L34 45 V78 H66 V45 L71 49 L82 42 L73 29 L62 24 C60 31 56 34 50 34 C44 34 40 31 38 24 Z"/>`;
+    case 'phone': return `<rect x="34" y="18" width="32" height="64" rx="7" ${F}/><rect x="39" y="27" width="22" height="42" rx="2" ${B}/><circle cx="50" cy="75" r="2.6" ${B}/>`;
+    case 'drop': return `<path ${F} d="M50 18 C61 36 71 47 71 60 A21 21 0 0 1 29 60 C29 47 39 36 50 18 Z"/>`;
+    case 'car': return `<path ${F} d="M18 64 V55 C18 50 22 48 26 47 L35 35 C37 33 40 32 43 32 H58 C61 32 64 33 66 35 L74 46 C79 47 82 50 82 55 V64 Z"/><polygon ${B} points="38,46 44,37 49,37 49,46"/><polygon ${B} points="53,46 53,37 58,37 65,46"/><circle cx="33" cy="65" r="8" ${F} stroke="${bg}" stroke-width="3"/><circle cx="67" cy="65" r="8" ${F} stroke="${bg}" stroke-width="3"/>`;
+    case 'cart': return `<path ${S(6)} d="M22 28 H32 L39 60 H70 L77 38 H35"/><circle cx="44" cy="72" r="5.5" ${F}/><circle cx="66" cy="72" r="5.5" ${F}/>`;
+    case 'leaf': return `<path ${F} d="M24 76 C24 46 42 26 78 24 C78 58 58 76 24 76 Z"/><path d="M28 72 L60 40" fill="none" stroke="${bg}" stroke-width="4" stroke-linecap="round"/>`;
+    case 'bed': return `<rect x="18" y="30" width="7" height="44" rx="2" ${F}/><rect x="18" y="52" width="64" height="13" rx="3" ${F}/><rect x="29" y="42" width="17" height="9" rx="4" ${F}/><rect x="75" y="62" width="7" height="12" rx="2" ${F}/>`;
+    case 'key': return `<circle cx="34" cy="50" r="12" ${S(7)}/><rect x="45" y="46" width="35" height="8" rx="2" ${F}/><rect x="66" y="53" width="6" height="11" rx="1" ${F}/><rect x="75" y="53" width="5" height="8" rx="1" ${F}/>`;
+    case 'crown': return `<polygon ${F} points="22,68 26,33 39,51 50,27 61,51 74,33 78,68"/><rect x="22" y="71" width="56" height="8" rx="2" ${F}/>`;
+    case 'star': { let pts=[]; for (let i=0;i<10;i++){ const a=i*Math.PI/5-Math.PI/2, r=i%2?13:31; pts.push((50+r*Math.cos(a)).toFixed(1)+','+(52+r*Math.sin(a)).toFixed(1)); } return `<polygon ${F} points="${pts.join(' ')}"/>`; }
+    case 'mountain': return `<polygon ${F} points="16,76 40,34 53,54 62,42 84,76"/><polygon ${B} points="40,34 34,45 40,42 46,45"/>`;
+    case 'wave': return `<path ${S(7)} d="M18 42 C28 32 38 32 50 42 S72 52 82 42"/><path ${S(7)} d="M18 60 C28 50 38 50 50 60 S72 70 82 60"/>`;
+    case 'heart': return `<path ${F} d="M50 77 C24 60 19 47 19 40 A15 15 0 0 1 50 33 A15 15 0 0 1 81 40 C81 47 76 60 50 77 Z"/>`;
+    case 'anchor': return `<circle cx="50" cy="25" r="6" ${S(5)}/><path ${S(6)} d="M50 31 V77 M37 40 H63 M26 57 C28 70 39 77 50 77 C61 77 72 70 74 57"/>`;
+    case 'sun': { let r=''; for (let i=0;i<8;i++){ const a=i*Math.PI/4; r+=`<line x1="${(50+20*Math.cos(a)).toFixed(1)}" y1="${(50+20*Math.sin(a)).toFixed(1)}" x2="${(50+30*Math.cos(a)).toFixed(1)}" y2="${(50+30*Math.sin(a)).toFixed(1)}" stroke="${ink}" stroke-width="6" stroke-linecap="round"/>`; } return `<circle cx="50" cy="50" r="14" ${F}/>${r}`; }
+  }
+  return '';
+}
+let logoSeq=0;
 function logoSVG(c,size=28){
-  const col=c.color, sh=(c.logo&&c.logo.shape)||'circle', h=size, ini=esc(c.initials||'?');
-  const cs=col.replace('#',''); const lum=parseInt(cs.substr(0,2),16)*0.299+parseInt(cs.substr(2,2),16)*0.587+parseInt(cs.substr(4,2),16)*0.114;
-  const ink = lum>150?'#111':'#fff';
-  let shape='';
-  if (sh==='circle') shape=`<circle cx="50" cy="50" r="48" fill="${col}"/>`;
-  else if (sh==='square') shape=`<rect x="4" y="4" width="92" height="92" rx="18" fill="${col}"/>`;
-  else if (sh==='hex') shape=`<polygon points="50,2 92,26 92,74 50,98 8,74 8,26" fill="${col}"/>`;
-  else shape=`<polygon points="50,2 98,50 50,98 2,50" fill="${col}"/>`;
-  return `<svg width="${h}" height="${h}" viewBox="0 0 100 100" style="flex:none">${shape}<text x="50" y="51" text-anchor="middle" dominant-baseline="central" style="fill:${ink};font:800 ${ini.length>1?38:46}px var(--ui)">${ini}</text></svg>`;
+  const col=c.color||'#d98b3a', L=c.logo||{}, sh=L.shape||'circle', style=L.style||'solid', h=size, ini=esc(c.initials||'?');
+  const c2=L.color2 || shadeOf(col, lumOf(col)>150?0.62:1.45);
+  const shp=shapePath(sh); let body='', ink, bg;
+  if (style==='outline'){ bg='#0e131a'; ink=col;
+    body=`<g fill="#0e131a" stroke="${col}" stroke-width="7" transform="translate(50 50) scale(.92) translate(-50 -50)">${shp}</g>`; }
+  else if (style==='split'){ const id='lg'+(++logoSeq); bg=col; ink=lumOf(col)*0.5+lumOf(c2)*0.5>150?'#111':'#fff';
+    body=`<defs><clipPath id="${id}">${shp}</clipPath></defs><g clip-path="url(#${id})"><rect width="100" height="100" fill="${col}"/><polygon points="100,0 100,100 0,100" fill="${c2}"/></g>`; }
+  else { bg=col; ink=L.color2 && Math.abs(lumOf(L.color2)-lumOf(col))>60 ? L.color2 : (lumOf(col)>150?'#111':'#fff'); body=`<g fill="${col}">${shp}</g>`; }
+  const mark = L.icon ? `<g transform="translate(50 50) scale(.86) translate(-50 -50)">${iconArt(L.icon,ink,style==='split'?col:bg)}</g>`
+    : `<text x="50" y="51" text-anchor="middle" dominant-baseline="central" style="fill:${ink};font:800 ${ini.length>1?36:44}px var(--ui)${style==='split'?';paint-order:stroke;stroke:rgba(0,0,0,.25);stroke-width:3px':''}">${ini}</text>`;
+  return `<svg width="${h}" height="${h}" viewBox="0 0 100 100" style="flex:none" role="img" aria-label="${esc(c.name||'')} logo">${body}${mark}</svg>`;
 }
 function signCls(v){ return v>0.0001?'good':(v<-0.0001?'bad':''); }
 function moneyCell(v){ return `<td class="n ${v<0?'neg':''}">${fmtFull(v)}</td>`; }
@@ -7256,6 +7428,27 @@ function updateOps(){
 
 /* ------------------------------ MARKETING --------------------------- */
 const CH_MAX = {social:15000, local:15000, tv:120000, influencer:20000, sponsor:20000};
+// Your name, look and tagline, and the option to rebrand.
+function identityCard(){
+  const p=P(), ready=BE.rebrandReady(S), wait=p.lastRebrand==null?0:BE.REBRAND_GAP-(S.t-p.lastRebrand);
+  return `<div class="card"><h3>Brand identity<span class="r">${p.formerNames&&p.formerNames.length?'formerly '+p.formerNames.map(esc).join(', '):''}</span></h3>
+    <div class="row" style="gap:16px">${logoSVG(p,64)}<div style="flex:1;min-width:200px"><div style="font-size:18px;font-weight:700">${esc(p.name)}</div>
+      <div class="muted">${p.tagline?'"'+esc(p.tagline)+'"':'No tagline'}${p.pub?` · <span class="mono">${esc(p.pub.tk)}</span>`:p.tkWant?` · ticker <span class="mono">${esc(p.tkWant)}</span> if you go public`:''}</div></div>
+      <div style="text-align:right"><button class="btn" data-act="rebrand" ${ready?'':'disabled'} data-tip="${ready?`A new look costs about ${fmtMoney(BE.rebrandCost(S,false))}. A new name costs about ${fmtMoney(BE.rebrandCost(S,true))} and customers forget about 15% of what they knew about you.`:`You can rebrand again in ${wait} months.`}">Rebrand…</button>
+      <div class="hint" style="margin:4px 0 0">${ready?'Once a year at most':`Available in ${wait} mo`}</div></div></div></div>`;
+}
+function openRebrand(keep){
+  const p=P();
+  if (!keep || !rbDraft) rbDraft={name:p.name, suffix:'', tagline:p.tagline||'', ticker:'', color:p.color, logo:BE.normLogo(p.logo)};
+  openModal(`<div class="hd"><div class="k">Marketing</div><h2>Rebrand ${esc(p.name)}</h2></div>
+    <div class="bd">${brandEditorHTML(rbDraft,'rb',S.industry)}</div>
+    <div class="ft row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="close">Cancel</button>${rebrandButton()}</div>`,{closable:true});
+  $('#modalbox').classList.add('wide');
+}
+function rebrandButton(){
+  const p=P(), B=rbDraft, nm=brandFull(B,S.industry), nameCh=nm!==p.name, cost=BE.rebrandCost(S,nameCh), tooLong=nm.length>28;
+  return `<button class="btn primary" id="rb-go" data-br="dorebrand" data-brctx="rb" ${tooLong||p.cash<cost?'disabled':''} data-tip="${nameCh?'Customers forget about 15% of what they knew about your brand while they learn the new name.':'Same name, new look: a small reputation boost.'}">${nameCh?'Rename':'Update look'} · ${fmtMoney(cost)}</button>`;
+}
 // Who your customers are, and which group you aim at.
 function segmentCard(){
   const p=P(), mix=BE.customerMix(S,p), cityMix=BE.segMix(S,p.home), m=BE.segMatch(S,p,p.home), tgt=p.target||null;
@@ -7317,7 +7510,8 @@ function renderMkt(){
         return `<tr><td>${dateLabel(S,x.t)}</td><td class="n">${fmtMoney(tot)}</td><td class="dim">${esc(mix)}</td><td class="n">${fmtPct(x.aw,1)} <span class="${prev?signCls(x.aw-prev.aw):''}">${prev?fmtSigned((x.aw-prev.aw)*100,v=>v.toFixed(1)):''}</span></td><td class="n">${fmtMoney(x.rev)}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">No campaigns yet.</td></tr>'}
       </tbody></table></div>
   </div>
-  <div class="sp"></div>${segmentCard()}`;
+  <div class="sp"></div>${segmentCard()}
+  <div class="sp"></div>${identityCard()}`;
 }
 function updateMkt(){
   const p=P(), home=p.home, g=BE.estAwarenessGain(S,p,home);
@@ -8211,9 +8405,9 @@ function renderRankings(){
 }
 
 /* ------------------------------ MODALS ------------------------------ */
-function openModal(html, opts={}){ $('#modalbox').innerHTML=W(html); fitTables($('#modalbox')); fitCharts($('#modalbox')); $('#modal').classList.add('on'); $('#modal').dataset.closable = opts.closable?'1':''; }
+function openModal(html, opts={}){ $('#modalbox').classList.remove('wide'); $('#modalbox').innerHTML=W(html); fitTables($('#modalbox')); fitCharts($('#modalbox')); $('#modal').classList.add('on'); $('#modal').dataset.closable = opts.closable?'1':''; }
 let rvShownFor=null;
-function closeModal(){ $('#modal').classList.remove('on'); $('#modalbox').innerHTML=''; const next=modalQueue.shift(); if (next){ next(); return; }
+function closeModal(){ $('#modal').classList.remove('on'); $('#modalbox').innerHTML=''; $('#modalbox').classList.remove('wide'); const next=modalQueue.shift(); if (next){ next(); return; }
   /* the yearly executive review opens once the month's other pop-ups and decisions are done */
   if (S && S.execReview && rvShownFor!==S.execReview.t && !S.pendingDecisions.length && !S.gameOver && !modalOpen()){ rvShownFor=S.execReview.t; showExecReview(); } }
 function modalOpen(){ return $('#modal').classList.contains('on'); }
@@ -8557,13 +8751,14 @@ function importSave(file){
 }
 
 /* ------------------------------ SETUP / MENU ------------------------ */
-const setup = {view:'menu', step:0, mode:'career', scenario:'bootstrapped', industry:'coffee', bg:'veteran', name:'', color:BE.COLORS[0], shape:'circle', city:'aus', difficulty:'normal', seed:''};
-const STEP_NAMES={mode:'Mode', scenario:'Scenario', industry:'Industry', city:'Hometown', bg:'Founder', company:'Company'};
+const setup = {view:'menu', step:0, mode:'career', scenario:'bootstrapped', industry:'coffee', bg:'veteran', city:'aus', difficulty:'normal', seed:'',
+  brand:{name:'', suffix:'', tagline:'', ticker:'', color:BE.COLORS[0], logo:{shape:'circle', icon:null, style:'solid', color2:null}}, ideas:null, tagIdeas:null};
+const STEP_NAMES={mode:'Mode', scenario:'Scenario', industry:'Industry', city:'Hometown', bg:'Founder', brand:'Brand', review:'Review'};
 function setupSteps(){
-  if (setup.mode!=='challenge') return ['mode','industry','city','bg','company'];
+  if (setup.mode!=='challenge') return ['mode','industry','city','bg','brand','review'];
   const sc=BE.SCEN[setup.scenario]||{};
-  if (sc.daily) return ['mode','scenario','company'];
-  return ['mode','scenario'].concat(sc.industry?[]:['industry'],['city','bg','company']);
+  if (sc.daily) return ['mode','scenario','brand','review'];
+  return ['mode','scenario'].concat(sc.industry?[]:['industry'],['city','bg','brand','review']);
 }
 const NAME_HINT=BE.NAME_HINTS;
 function startCash(){ return BE.DIFFICULTY[setup.difficulty].cash*(BE.INDUSTRIES[setup.industry].cashMult||1)*BE.BACKGROUNDS[setup.bg].cash; }
@@ -8594,8 +8789,8 @@ function showMenu(){
     else if (sc.kinds && !sc.kinds.includes(BE.INDUSTRIES[setup.industry].kind)) setup.industry='coffee'; }
   const steps=setupSteps(); if (setup.step>=steps.length) setup.step=steps.length-1;
   const ind=BE.INDUSTRIES[setup.industry], st=setup.step, key=steps[st];
-  const nm=setup.name||'Your Company';
-  const preview = {name:nm, color:setup.color, logo:{shape:setup.shape}, initials:initialsPreview(nm)};
+  const nm=brandFull(setup.brand,setup.industry);
+  const preview = brandPreviewCo(setup.brand,setup.industry);
   const lvl=v=>v>=1.4?'very high':v>=1.15?'high':v>=0.95?'average':'low';
   let body='';
   if (key==='mode') body=`<div class="grid g2" style="gap:12px;max-width:720px">
@@ -8613,17 +8808,9 @@ function showMenu(){
     body=`<div class="choice-grid" style="grid-template-columns:repeat(5,1fr)">${cityCards}</div>`; }
   if (key==='bg') body=`<div class="grid g3" style="gap:12px">${Object.entries(BE.BACKGROUNDS).map(([k,b])=>
       `<div class="choice ${setup.bg===k?'on':''}" data-bg="${k}" style="padding:14px"><div class="t" style="font-size:15px">${esc(b.name)}</div><div class="s" style="margin:6px 0">${esc(b.desc)}</div><div class="s mono">Starting cash ×${b.cash}</div></div>`).join('')}</div>`;
-  if (key==='company') body=`<div class="grid g2" style="grid-template-columns:1.1fr 1fr;gap:28px">
-      <div>
-        <div class="field"><label>Company name</label><input type="text" id="su-name" maxlength="28" placeholder="e.g. ${esc(NAME_HINT[setup.industry])}" value="${esc(setup.name)}" style="font-size:16px;padding:8px 10px"></div>
-        <div class="field"><label>Color</label><div class="swatches">${BE.COLORS.map(c=>`<div class="swatch ${setup.color===c?'on':''}" style="background:${c}" data-color="${c}"></div>`).join('')}</div></div>
-        <div class="field"><label>Logo</label><div class="row" style="gap:10px">${BE.SHAPES.map(sh=>`<div class="choice ${setup.shape===sh?'on':''}" data-shape="${sh}" style="padding:6px">${logoSVG(Object.assign({},preview,{logo:{shape:sh}}),34)}</div>`).join('')}</div></div>
-      </div><div>
-        ${setup.mode==='challenge'&&(BE.SCEN[setup.scenario]||{}).daily?`<div class="alert"><div>Daily Challenge: ${esc(BE.INDUSTRIES[setup.industry].name)} in ${esc(BE.CITY[setup.city].name)}, ${esc(BE.BACKGROUNDS[setup.bg].name)}, Normal difficulty, today's seed.</div></div>`:`
-        <div class="field"><label>Difficulty</label><div class="grid g2" style="gap:8px">${Object.entries(BE.DIFFICULTY).map(([k,d])=>`<div class="choice ${setup.difficulty===k?'on':''}" data-diff="${k}" data-tip="${esc(d.desc)}"><div class="t">${d.name}</div><div class="s">${esc(d.desc)}</div></div>`).join('')}</div></div>
-        <div class="field"><label>Seed (optional)</label><input type="text" id="su-seed" placeholder="random" value="${esc(setup.seed)}"><span class="hint">Same seed + same decisions = the same game.</span></div>`}
-      </div></div>`;
-  const titles={mode:'How do you want to play?', scenario:'Pick a scenario', industry:'Choose an industry', city:'Choose your hometown', bg:'Who are you?', company:'Name your company'};
+  if (key==='brand') body=brandEditorHTML(setup.brand,'su',setup.industry);
+  if (key==='review') body=reviewHTML(ind);
+  const titles={mode:'How do you want to play?', scenario:'Pick a scenario', industry:'Choose an industry', city:'Choose your hometown', bg:'Who are you?', brand:'Build your brand', review:'Ready to open?'};
   $('#setup').innerHTML = `<div class="wrap">
     <div class="row" style="margin-bottom:14px"><button class="btn ghost" data-setup="menu">‹ Menu</button><h2 style="margin-left:8px">${setup.mode==='challenge'?'New challenge':'New career'}</h2></div>
     <div class="steps">${steps.map((k,i)=>`<div class="step ${i===st?'on':''} ${i<st?'done':''}" ${i<st?`data-step="${i}"`:''}><span>${i<st?'✓':i+1}</span>${STEP_NAMES[k]}</div>`).join('')}</div>
@@ -8634,21 +8821,124 @@ function showMenu(){
       <div class="row" style="margin-left:auto;gap:8px">${st>0?`<button class="btn" data-step="${st-1}">‹ Back</button>`:''}
       ${st<steps.length-1?`<button class="btn primary" data-step="${st+1}">Next ▸</button>`:`<button class="btn primary endbtn" data-setup="start">${ind.kind==='brand'?'Launch ▸':'Open the doors ▸'}</button>`}</div></div>
   </div>`;
-  if (key==='company'){ const i=$('#su-name'); if (i && !setup.name) i.focus(); }
-}
-function refreshSetupPreview(){
-  const nm=(setup.name||'Your Company'); const pv={name:nm,color:setup.color,logo:{shape:setup.shape},initials:initialsPreview(nm)};
-  const box=$('#su-preview'); if(!box) return;
-  box.querySelector('.pv-logo').innerHTML=logoSVG(pv,54); box.querySelector('.pv-name').textContent=nm;
-  $$('[data-shape]').forEach(el=>{ el.innerHTML=logoSVG(Object.assign({},pv,{logo:{shape:el.dataset.shape}}),34); });
+  if (key==='brand'){ const i=$('[data-brf="name"]'); if (i && !setup.brand.name) i.focus(); }
 }
 function initialsPreview(name){ const w=name.replace(/&/g,' ').split(/\s+/).filter(x=>x&&!/^(co\.?|inc\.?|the)$/i.test(x)); return ((w[0]||'?')[0]+(w[1]?w[1][0]:'')).toUpperCase(); }
+// ---- Brand editor (new game and rebrand) ----
+function brandFull(B,indId){ const base=(B.name||'').trim()||NAME_HINT[indId]||'Your Company'; return (B.suffix? base+' '+B.suffix : base).slice(0,40); }
+function brandPreviewCo(B,indId){ const nm=brandFull(B,indId); return {name:nm, color:B.color, logo:B.logo, initials:initialsPreview(nm)}; }
+let rbDraft=null;
+function brandTarget(ctx){ return ctx==='rb' ? rbDraft : setup.brand; }
+function brandInd(ctx){ return ctx==='rb' ? S.industry : setup.industry; }
+// The interface accent follows the company color, lightened if it is too dark to read on the dark panels.
+function mixHex(a,b,t){ const pa=a.replace('#',''), pb=b.replace('#',''); return '#'+[0,2,4].map(i=>Math.round(parseInt(pa.substr(i,2),16)*(1-t)+parseInt(pb.substr(i,2),16)*t).toString(16).padStart(2,'0')).join(''); }
+function accentFor(col){ if (!/^#[0-9a-f]{6}$/i.test(col||'')) return '#d98b3a'; let t=0, c=col; while (lumOf(c)<110 && t<0.9){ t+=0.1; c=mixHex(col,'#ffffff',t); } return c; }
+function brandIdeas(ctx){ const ind=brandInd(ctx); const city=ctx==='rb'?BE.CITY[S.home].name:BE.CITY[setup.city].name;
+  return BE.suggestNames(ind,{city, avoid:ctx==='rb'?S.companies.map(c=>c.name):[]},Math.random,6); }
+function brandPreviewHTML(B,ctx,indId){
+  const co=brandPreviewCo(B,indId), I=BE.INDUSTRIES[indId], city=ctx==='rb'?BE.CITY[S.home].name:BE.CITY[setup.city].name;
+  const tk=B.ticker||BE.suggestTicker(co.name), tag=(B.tagline||'').trim();
+  const head = ctx==='rb' ? `${esc(co.name)} unveils a new look` : `${esc(co.name)} opens its first ${esc(I.loc||'location')} in ${esc(city)}`;
+  return `<div class="bp-hero">${logoSVG(co,112)}<div style="min-width:0"><div class="bp-name">${esc(co.name)}</div>${tag?`<div class="bp-tag">"${esc(tag)}"</div>`:'<div class="bp-tag dim">No tagline yet</div>'}
+      <div class="row" style="gap:6px;margin-top:8px"><span class="pill mono">${esc(tk)}</span><span class="pill">${I.icon} ${esc(I.name)}</span></div></div></div>
+    <div class="bp-small"><span class="hint">In the game:</span><span class="row" style="gap:8px">${logoSVG(co,30)}<b>${esc(co.name)}</b></span><span class="row" style="gap:6px">${logoSVG(co,20)}<span class="muted">${esc(co.name)}</span></span></div>
+    <div class="bp-paper"><div class="bp-mast">THE EMPIRE STREET JOURNAL</div><div class="bp-head">${head}</div><div class="bp-sub">${tag?`"${esc(tag.replace(/[.!?]+$/,''))}${/[!?]$/.test(tag)?tag.slice(-1):','}" the founder says.`:'The founder promises to do things differently.'}</div></div>`;
+}
+function brandGridsHTML(B,ctx,indId){
+  const co=brandPreviewCo(B,indId), L=B.logo, X=`data-brctx="${ctx}"`;
+  const suited=new Set(Object.keys(BE.LOGO_ICONS).filter(k=>BE.LOGO_ICONS[k].ind.includes(indId)));
+  const icons=[null].concat(Object.keys(BE.LOGO_ICONS).sort((a,b)=>(suited.has(b)-suited.has(a))));
+  return `<div class="field"><label>Shape</label><div class="logo-grid">${BE.SHAPES.map(sh=>`<button class="lchoice ${L.shape===sh?'on':''}" data-br="shape" data-v="${sh}" ${X} data-tip="${SHAPE_NAMES[sh]}" aria-label="${SHAPE_NAMES[sh]}">${logoSVG(Object.assign({},co,{logo:Object.assign({},L,{shape:sh})}),40)}</button>`).join('')}</div></div>
+    <div class="field"><label>Symbol</label><div class="logo-grid">${icons.map(ic=>`<button class="lchoice ${L.icon===ic?'on':''}" data-br="icon" data-v="${ic||''}" ${X} data-tip="${ic?esc(BE.LOGO_ICONS[ic].name)+(suited.has(ic)?' (suits your industry)':''):'Your initials'}" aria-label="${ic?esc(BE.LOGO_ICONS[ic].name):'Initials'}">${logoSVG(Object.assign({},co,{logo:Object.assign({},L,{icon:ic})}),40)}</button>`).join('')}</div></div>
+    <div class="field"><label>Style</label><div class="seg">${BE.LOGO_STYLES.map(st=>`<button class="${L.style===st?'on':''}" data-br="style" data-v="${st}" ${X}>${STYLE_NAMES[st]}</button>`).join('')}</div></div>
+    <div class="field"><label>Colors</label><div class="swatches">${BE.COLORS.map(c=>`<button class="swatch ${B.color===c?'on':''}" style="background:${c}" data-br="color" data-v="${c}" ${X} aria-label="Main color ${c}"></button>`).join('')}
+      <label class="colorpick" data-tip="Any main color"><input type="color" value="${B.color}" data-brf="color" ${X}> Custom</label></div>
+      <div class="row" style="gap:10px;margin-top:8px"><span class="hint">Second color</span><span class="swatches">${['',...BE.COLORS.filter(c=>c!==B.color).slice(0,6),'#ffffff','#111111'].map(c=>`<button class="swatch sm ${ (L.color2||'')===c?'on':''}" style="background:${c||'transparent'};${c?'':'border:1px dashed var(--muted)'}" data-br="color2" data-v="${c}" ${X} aria-label="${c?'Second color '+c:'Automatic second color'}" data-tip="${c?'':'Automatic'}"></button>`).join('')}</span>
+      <label class="colorpick"><input type="color" value="${L.color2||'#ffffff'}" data-brf="color2" ${X}> Custom</label></div></div>`;
+}
+function brandEditorHTML(B,ctx,indId){
+  const ideas = (ctx==='rb'? rbDraft._ideas : setup.ideas) || [];
+  const tags = (ctx==='rb'? rbDraft._tags : setup.tagIdeas) || [];
+  const X=`data-brctx="${ctx}"`, full=brandFull(B,indId), tooLong=full.length>28;
+  const saved=metaGet('brands',[]);
+  return `<div class="brand-ed">
+    <div>
+      <div class="field"><label>Company name</label><div class="row" style="gap:8px;flex-wrap:nowrap">
+        <input type="text" data-brf="name" ${X} maxlength="28" placeholder="e.g. ${esc(NAME_HINT[indId]||'')}" value="${esc(B.name)}" style="font-size:16px;padding:8px 10px;flex:1;min-width:0">
+        <select data-brsel="suffix" ${X} aria-label="Name ending" data-tip="Add an ending to the name">${BE.NAME_SUFFIXES.map(x=>`<option value="${esc(x)}" ${B.suffix===x?'selected':''}>${x?esc(x):'No ending'}</option>`).join('')}</select>
+        <button class="btn" data-br="ideas" ${X} data-tip="Suggest names that suit your industry">🎲 Ideas</button></div>
+        ${ideas.length?`<div class="chips">${ideas.map(n=>`<button class="chip" data-br="pickname" data-v="${esc(n)}" ${X}>${esc(n)}</button>`).join('')}</div>`:''}
+        <span class="hint ${tooLong?'bad':''}" id="br-len-${ctx}">${tooLong?'Too long: keep the full name to 28 characters.':'Shown everywhere: the top bar, the papers, the stock exchange.'}</span></div>
+      <div class="field"><label>Tagline <span class="dim" style="text-transform:none;letter-spacing:0">(optional)</span></label><div class="row" style="gap:8px;flex-wrap:nowrap">
+        <input type="text" data-brf="tagline" ${X} maxlength="60" placeholder="A short promise to customers" value="${esc(B.tagline)}" style="flex:1;min-width:0">
+        <button class="btn" data-br="tags" ${X}>🎲 Ideas</button></div>
+        ${tags.length?`<div class="chips">${tags.map(n=>`<button class="chip" data-br="picktag" data-v="${esc(n)}" ${X}>${esc(n)}</button>`).join('')}</div>`:''}</div>
+      ${ctx==='su'?`<div class="field"><label>Stock ticker</label><div class="row" style="gap:8px"><input type="text" data-brf="ticker" ${X} maxlength="5" placeholder="${esc(BE.suggestTicker(full))}" value="${esc(B.ticker)}" style="width:110px;font-family:var(--mono);text-transform:uppercase"><span class="hint">2 to 5 letters, used if you go public. Leave blank for the one shown.</span></div></div>`:''}
+      <div id="bg-${ctx}">${brandGridsHTML(B,ctx,indId)}</div>
+    </div>
+    <div class="bp-col"><div class="card bp" id="bp-${ctx}">${brandPreviewHTML(B,ctx,indId)}</div>
+      ${ctx==='su'?`<div class="row" style="gap:8px;margin-top:10px"><button class="btn" data-br="surprise" ${X} data-tip="Random name, tagline and logo">✨ Surprise me</button><button class="btn" data-br="save" ${X} data-tip="Keep this brand to reuse in another game">Save this brand</button></div>
+      ${saved.length?`<div class="card" style="margin-top:10px;padding:12px"><h4 style="margin-bottom:8px">Saved brands</h4>${saved.map((b,i)=>`<div class="row" style="gap:10px;padding:4px 0">${logoSVG(brandPreviewCo(b,indId),28)}<span style="flex:1;min-width:0">${esc(brandFull(b,indId))}</span><button class="btn sm" data-br="load" data-v="${i}" ${X}>Use</button><button class="btn sm ghost" data-br="unsave" data-v="${i}" ${X} aria-label="Delete saved brand">✕</button></div>`).join('')}</div>`:''}`:''}
+    </div></div>`;
+}
+function refreshBrand(ctx){
+  const B=brandTarget(ctx), ind=brandInd(ctx); if (!B) return;
+  const pv=$('#bp-'+ctx); if (pv) pv.innerHTML=brandPreviewHTML(B,ctx,ind);
+  const g=$('#bg-'+ctx); if (g) g.innerHTML=brandGridsHTML(B,ctx,ind);
+  const full=brandFull(B,ind), ln=$('#br-len-'+ctx); if (ln){ const bad=full.length>28; ln.classList.toggle('bad',bad); ln.textContent=bad?'Too long: keep the full name to 28 characters.':'Shown everywhere: the top bar, the papers, the stock exchange.'; }
+  const tk=document.querySelector(`[data-brf="ticker"][data-brctx="${ctx}"]`); if (tk) tk.placeholder=BE.suggestTicker(full);
+  if (ctx==='su'){ const box=$('#su-preview'); if (box){ box.querySelector('.pv-logo').innerHTML=logoSVG(brandPreviewCo(B,ind),54); box.querySelector('.pv-name').textContent=full; } }
+  else { const btn=$('#rb-go'); if (btn) btn.outerHTML=rebrandButton(); }
+}
+function surpriseBrand(B,indId){
+  const nm=BE.suggestNames(indId,{city:BE.CITY[setup.city].name},Math.random,1)[0];
+  B.name=nm; B.suffix=Math.random()<0.25?BE.NAME_SUFFIXES[1+Math.floor(Math.random()*3)]:''; if (brandFull(B,indId).length>28) B.suffix='';
+  B.tagline=BE.suggestTaglines(indId,Math.random,1)[0]; B.ticker='';
+  B.color=BE.COLORS[Math.floor(Math.random()*BE.COLORS.length)]; B.logo=BE.randomLogo(indId,Math.random,B.color);
+}
+function brandAction(d){
+  const ctx=d.brctx, B=brandTarget(ctx), ind=brandInd(ctx); if (!B) return;
+  const v=d.v;
+  if (d.br==='dorebrand'){ const r=BE.rebrand(S,{name:brandFull(B,ind),tagline:B.tagline.trim(),color:B.color,logo:B.logo});
+    if (!r.ok) return toast(r.why); closeModal(); rbDraft=null; setAccent(P().color); afterAction(r.nameChange?`You are now ${P().name}.`:'Your new look is live.'); return; }
+  switch(d.br){
+    case 'shape': B.logo.shape=v; break;
+    case 'icon': B.logo.icon=v||null; break;
+    case 'style': B.logo.style=v; if (v==='split' && !B.logo.color2) B.logo.color2=BE.COLORS.find(c=>c!==B.color); break;
+    case 'color': B.color=v; if (B.logo.color2===v) B.logo.color2=null; if (ctx==='su') setAccent(accentFor(v)); break;
+    case 'color2': B.logo.color2=v||null; break;
+    case 'ideas': if (ctx==='rb') rbDraft._ideas=brandIdeas(ctx); else setup.ideas=brandIdeas(ctx); break;
+    case 'tags': { const t=BE.suggestTaglines(ind,Math.random,4); if (ctx==='rb') rbDraft._tags=t; else setup.tagIdeas=t; break; }
+    case 'pickname': B.name=v; B.suffix=''; break;
+    case 'picktag': B.tagline=v; break;
+    case 'surprise': surpriseBrand(B,ind); setAccent(accentFor(B.color)); break;
+    case 'save': { const list=metaGet('brands',[]); const nm=brandFull(B,ind); const item={name:B.name.trim()||nm,suffix:B.suffix,tagline:B.tagline,ticker:B.ticker,color:B.color,logo:Object.assign({},B.logo)};
+      const i=list.findIndex(x=>brandFull(x,ind)===nm); if (i>=0) list[i]=item; else list.unshift(item); metaSet('brands',list.slice(0,8)); toast(`Brand saved: ${nm}`); break; }
+    case 'load': { const b=metaGet('brands',[])[+v]; if (b){ Object.assign(B,{name:b.name,suffix:b.suffix||'',tagline:b.tagline||'',ticker:b.ticker||'',color:b.color,logo:BE.normLogo(b.logo)}); setAccent(accentFor(B.color)); } break; }
+    case 'unsave': { const list=metaGet('brands',[]); list.splice(+v,1); metaSet('brands',list); break; }
+  }
+  if (ctx==='su') showMenu(); else openRebrand(true);
+}
+function reviewHTML(ind){
+  const B=setup.brand, co=brandPreviewCo(B,setup.industry), daily=setup.mode==='challenge'&&(BE.SCEN[setup.scenario]||{}).daily;
+  const steps=setupSteps(), go=k=>steps.indexOf(k)>=0?`<button class="btn sm ghost" data-step="${steps.indexOf(k)}">Change</button>`:'';
+  const row=(k,label,val)=>`<tr><td class="muted" style="width:120px">${label}</td><td>${val}</td><td class="n">${go(k)}</td></tr>`;
+  return `<div class="grid g2" style="gap:24px;grid-template-columns:1fr 1fr">
+    <div class="card"><h3>Your setup</h3><table><tbody>
+      ${row('industry','Industry',`${ind.icon} ${esc(ind.name)}`)}${row('city','Hometown',esc(BE.CITY[setup.city].name))}
+      ${row('bg','Founder',esc(BE.BACKGROUNDS[setup.bg].name))}
+      ${row('brand','Brand',`<span class="row" style="gap:8px;flex-wrap:nowrap">${logoSVG(co,26)}<b>${esc(co.name)}</b></span>${B.tagline?`<div class="hint" style="margin:2px 0 0">"${esc(B.tagline)}"</div>`:''}`)}
+      ${row('none','Starting cash',fmtMoney(startCash()))}</tbody></table></div>
+    <div>${daily?`<div class="alert"><div>Daily Challenge: ${esc(ind.name)} in ${esc(BE.CITY[setup.city].name)}, ${esc(BE.BACKGROUNDS[setup.bg].name)}, Normal difficulty, today's seed.</div></div>`:`
+      <div class="field"><label>Difficulty</label><div class="grid g2" style="gap:8px">${Object.entries(BE.DIFFICULTY).map(([k,d])=>`<div class="choice ${setup.difficulty===k?'on':''}" data-diff="${k}"><div class="t">${d.name}</div><div class="s">${esc(d.desc)}</div></div>`).join('')}</div></div>
+      <div class="field"><label>Seed (optional)</label><input type="text" id="su-seed" placeholder="random" value="${esc(setup.seed)}"><span class="hint">Same seed + same decisions = the same game.</span></div>`}</div></div>`;
+}
 function startNew(){ withSlot(startIn); }
 function startIn(slot){
-  const name = (setup.name||'').trim() || NAME_HINT[setup.industry];
+  const B=setup.brand, name = brandFull(B,setup.industry);
   const ch=setup.mode==='challenge', sc=ch && BE.SCEN[setup.scenario];
   const daily = sc && sc.daily ? BE.dailySetup(todayStr()) : null;
-  S = BE.newGame(Object.assign({name, color:setup.color, shape:setup.shape, city:setup.city, difficulty:setup.difficulty, seed:setup.seed.trim()||undefined, industry:setup.industry, bg:setup.bg},
+  S = BE.newGame(Object.assign({name, color:B.color, logo:B.logo, tagline:B.tagline.trim()||undefined, ticker:B.ticker||undefined, city:setup.city, difficulty:setup.difficulty, seed:setup.seed.trim()||undefined, industry:setup.industry, bg:setup.bg},
     ch?{mode:'challenge', scenario:setup.scenario}:{}, daily||{}));
   curSlot=slot; saveTo('auto'); startPlaying(); offerTour();
 }
@@ -8661,10 +8951,11 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen]');
+  const t = e.target.closest('[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
+  if (d.br){ brandAction(d); return; }
   if (d.screen){ if (d.locstabGo) locsTab=d.locstabGo; go(d.screen); return; }
   if (d.setup){ if (d.setup==='start'){ startNew(); return; }
     if (d.setup==='challenge'){ setup.view='new'; setup.mode='challenge'; setup.step=1; showMenu(); return; }
@@ -8676,8 +8967,6 @@ document.addEventListener('click', e=>{
   if (d.ind){ setup.industry=d.ind; showMenu(); return; }
   if (d.bg){ setup.bg=d.bg; showMenu(); return; }
   if (d.city){ setup.city=d.city; showMenu(); return; }
-  if (d.color){ setup.color=d.color; setAccent(d.color); showMenu(); return; }
-  if (d.shape){ setup.shape=d.shape; showMenu(); return; }
   if (d.diff){ setup.difficulty=d.diff; showMenu(); return; }
   if (d.slotpick){ const cb=slotPickCb; slotPickCb=null; if (cb) cb(d.slotpick); return; }
   if (d.slotdel){ const k=d.slotdel, m=metaOf(k), fromMenu=$('#setup').classList.contains('on');
@@ -8771,6 +9060,7 @@ document.addEventListener('click', e=>{
     case 'saves-menu': showSaves(true); break;
     case 'export': exportSave(); break;
     case 'help': showHelp(); break;
+    case 'rebrand': openRebrand(false); break;
     case 'guide': showGuide(); break;
     case 'glossary': showGlossary(); break;
     case 'tour': startTour(); break;
@@ -8797,7 +9087,11 @@ document.addEventListener('click', e=>{
 function closeModalSilently(){ modalQueue=[]; $('#modal').classList.remove('on'); }
 document.addEventListener('input', e=>{
   const t=e.target;
-  if (t.id==='su-name'){ setup.name=t.value; refreshSetupPreview(); return; }
+  if (t.dataset && t.dataset.brf){ const ctx=t.dataset.brctx, B=brandTarget(ctx); if (!B) return;
+    const f=t.dataset.brf; if (f==='color'||f==='color2'){ if (f==='color') B.color=t.value; else B.logo.color2=t.value; if (ctx==='su' && f==='color') setAccent(accentFor(B.color)); }
+    else B[f]= f==='ticker' ? BE.cleanTicker(t.value) : t.value;
+    if (f==='ticker' && t.value!==B.ticker) t.value=B.ticker;
+    refreshBrand(ctx); return; }
   if (t.id==='su-seed'){ setup.seed=t.value; return; }
   if (!S) return;
   if (t.dataset.wage!=null){ const l=opsL(); if(l){ l.staff.wage=+t.value; updateOps(); } }
@@ -8810,6 +9104,7 @@ document.addEventListener('input', e=>{
 document.addEventListener('change', e=>{
   const t=e.target;
   if (t.id==='importfile' && t.files[0]){ importSave(t.files[0]); return; }
+  if (t.dataset && t.dataset.brsel){ const B=brandTarget(t.dataset.brctx); if (B){ B[t.dataset.brsel]=t.value; refreshBrand(t.dataset.brctx); } return; }
   if (!S) return;
   if (t.dataset.ipofloat!=null){ ipoForm.float=(+t.value)/100; renderScreen(); return; }
   if (t.dataset.iposec!=null){ ipoForm.secondary=(+t.value)/100; renderScreen(); return; }

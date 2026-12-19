@@ -234,6 +234,7 @@ button.swatch{padding:0} .swatch.sm{width:22px;height:22px}
 .bp-mast{font-size:12px;letter-spacing:.12em;border-bottom:1px solid #1a1a1a;padding-bottom:4px;margin-bottom:8px;font-weight:700}
 .bp-head{font-size:19px;font-weight:700;line-height:1.25} .bp-sub{font-size:14px;color:#444;margin-top:4px}
 .logo-grid{display:flex;flex-wrap:wrap;gap:8px}
+.traits{display:grid;grid-template-columns:1fr;gap:8px}
 .brand-ed .seg{align-self:flex-start}
 .lchoice{background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:5px;line-height:0;cursor:pointer}
 .lchoice:hover{border-color:var(--muted)} .lchoice.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
@@ -1189,7 +1190,35 @@ const BACKGROUNDS = {
   family: {name:'Family Money',         cash:2.0, desc:'Twice the starting cash. Investors take you less seriously: funding and rescue offers value you 25% lower.'},
   hustler:{name:'Self-Taught Hustler',  cash:0.4, desc:'Lower costs: overhead −15% and build-outs −10%. A tiny starting bankroll.'},
   veteran:{name:'Industry Veteran',     cash:1.0, desc:'Better first managers: stronger candidates for your first two years, and you run a location better yourself.'},
+  engineer:{name:'Engineer',            cash:0.9, desc:'R&D projects finish 25% sooner and cost 10% less. A little less starting cash.'},
+  insider:{name:'Franchise Insider',    cash:1.0, needs:'franchise', desc:'Franchising opens at 7 healthy locations instead of 10, and franchisees sign up 30% faster.'},
 };
+function bgAllowed(bg,indId){ const b=BACKGROUNDS[bg]; return !!b && (!b.needs || !!(INDUSTRIES[indId]||{})[b.needs]); }
+// ---- The founder ----
+// A trait shapes the company while its founder runs it; it fades once you hand over to a successor.
+const FOUNDER_TRAITS = {
+  balanced:     {name:'Balanced',      up:'No strong quirks either way.', down:''},
+  charismatic:  {name:'Charismatic',   up:'Marketing works 15% harder.', down:'Executives ask for 5% more pay.'},
+  frugal:       {name:'Frugal',        up:'Overhead 8% lower.', down:'Frontline morale 3 points lower.'},
+  risktaker:    {name:'Risk-taker',    up:'Banks lend you 30% more.', down:'Every loan costs 1 point more interest.'},
+  workaholic:   {name:'Workaholic',    up:'Staff get 3% more done.', down:'Equipment and stores wear out 15% faster.'},
+  perfectionist:{name:'Perfectionist', up:'Customer satisfaction 4 points higher.', down:'Cost of goods 2% higher.'},
+  dealmaker:    {name:'Dealmaker',     up:'Investors value you 20% higher in funding rounds.', down:'Rivals start out cooler toward you.'},
+};
+const FOUNDER_AGES = {24:{name:'24 · Young', cash:0.85, skill:55, desc:'About 30 years before you think about a successor, but 15% less cash and less know-how.'},
+  34:{name:'34 · Established', cash:1, skill:60, desc:'The standard start.'},
+  46:{name:'46 · Seasoned', cash:1.15, skill:66, desc:'15% more cash and sharper judgment, but succession comes in under 10 years.'}};
+const FOUNDER_PRESETS = [
+  {id:'bootstrapper', name:'The Bootstrapper', bg:'hustler', trait:'frugal', age:24, desc:'Young, broke and careful with every dollar.'},
+  {id:'heir', name:'The Heir', bg:'family', trait:'charismatic', age:34, desc:'Family money and a famous smile.'},
+  {id:'operator', name:'The Operator', bg:'veteran', trait:'workaholic', age:46, desc:'Twenty years in the business and first in every morning.'},
+  {id:'strategist', name:'The Strategist', bg:'mba', trait:'dealmaker', age:34, desc:'Cheap money, sharp deals, few friends.'},
+  {id:'inventor', name:'The Inventor', bg:'engineer', trait:'perfectionist', age:34, desc:'Builds the best product in town, whatever it costs.'},
+  {id:'gambler', name:'The Gambler', bg:'sales', trait:'risktaker', age:24, desc:'Borrows big and sells harder.'},
+];
+function founderTraitOn(s){ return s && s.founderTrait && FOUNDER_TRAITS[s.founderTrait] && (!s.ceo || s.ceo.kind==='founder') ? s.founderTrait : null; }
+function mktMult(s,c){ return (c.bg==='sales'?1.2:1)*(c.isPlayer && founderTraitOn(s)==='charismatic'?1.15:1); }
+function fundMult(s,c){ return (c.bg==='family'?0.75:1)*(c.isPlayer && founderTraitOn(s)==='dealmaker'?1.2:1); }
 
 const DIFFICULTY = {
   easy:  {name:'Easy',  cash:250000, rivalAggro:0.7, harsh:0.7, econ:0.7, desc:'More cash, gentler rivals and events.'},
@@ -1313,7 +1342,7 @@ const RATING_SPREAD = [1.0,1.5,2.0,3.0,4.5,6.5,9.0,12.0,15.0,null];
 function personName(s){ return pick(s,FIRST)+' '+pick(s,LAST); }
 function avgR(m){ return (m.r.ops+m.r.people+m.r.sales+m.r.cost)/4; }
 function mgrMarketSalary(s,avg,cityId){ return (1500 + avg*38)*priceLevel(s)*Math.sqrt(CITY[cityId].wage); }
-function execMarketSalary(s,role,skill){ return EXEC_ROLES[role].base*(0.6+0.8*skill/100)*priceLevel(s); }
+function execMarketSalary(s,role,skill){ return EXEC_ROLES[role].base*(0.6+0.8*skill/100)*priceLevel(s)*(founderTraitOn(s)==='charismatic'?1.05:1); }
 function estRanges(s,r,narrow){
   const e={}; for (const k in r){ const w=narrow?rint(s,3,6):rint(s,9,17); const off=rint(s,-(w-2),w-2);
     e[k]=[clamp(r[k]+off-w,1,99),clamp(r[k]+off+w,1,99)]; } return e;
@@ -1598,12 +1627,13 @@ function creditTerms(s,c){
   const collateral = 0.5*bs.ppe + 0.3*bs.inventory;
   const cashflow = Math.min(Math.max(0,eb12)*3, rev12*0.6);
   const capacity = cr.idx<=5 ? Math.max(collateral,cashflow) : (cr.idx<=8 ? collateral*0.6 : 0);
-  const max = Math.max(0, Math.floor((capacity-debt)/1000)*1000);
+  const max = Math.max(0, Math.floor((capacity*(c.isPlayer&&founderTraitOn(s)==='risktaker'?1.3:1)-debt)/1000)*1000);
   const cfoCut = c.execs.cfo ? 1.5*c.execs.cfo.skill/100 : 0;
   const spread = RATING_SPREAD[cr.idx];
-  const rate = months => spread==null? null : round2(s.economy.rate + spread - cfoCut - (c.bg==='mba'?1.0:0) + (months>=60?0.75:months>=36?0.25:0));
+  const risk = c.isPlayer && founderTraitOn(s)==='risktaker';
+  const rate = months => spread==null? null : round2(s.economy.rate + spread - cfoCut - (c.bg==='mba'?1.0:0) + (risk?1:0) + (months>=60?0.75:months>=36?0.25:0));
   const avg3 = n? sum(h.slice(-3).map(x=>x.rev))/Math.min(3,n) : 0;
-  const locLimit = cr.idx<=4 ? Math.round(Math.max(25000,1.5*avg3)*(cr.idx<=2?1.5:1)/1000)*1000 : (cr.idx===5 ? Math.round(0.5*Math.max(25000,1.5*avg3)/1000)*1000 : 0);
+  const locLimit = (risk?1.3:1)*(cr.idx<=4 ? Math.round(Math.max(25000,1.5*avg3)*(cr.idx<=2?1.5:1)/1000)*1000 : (cr.idx===5 ? Math.round(0.5*Math.max(25000,1.5*avg3)/1000)*1000 : 0));
   const banned = c.isPlayer && s.rules && s.t < (s.rules.noLoansUntil||0);   // the Bootstrapped scenario
   return {cr, max: banned?0:max, terms:[24,36,60].map(m=>({months:m, rate:banned?null:rate(m), payment100k: banned||rate(m)==null?null:annuity(100000,rate(m),m)})),
     locLimit: banned?0:locLimit, locRate: spread==null?null:round2(s.economy.rate+spread+1-cfoCut), banned};
@@ -1645,7 +1675,7 @@ function rescueOffer(s,c){
   if (!s.crisis || s.crisis.investorUsed) return null;
   const h=s.history.months, last=h[h.length-1], costs=last? last.rev-last.ni : 40000;
   const amount = Math.round(Math.max(50000, -c.cash + 3*costs*0.5)/1000)*1000;
-  const pre = Math.max(100000, c.valuation*0.5)*(c.bg==='family'?0.75:1);   // investors take a trust-fund founder less seriously
+  const pre = Math.max(100000, c.valuation*0.5)*fundMult(s,c);   // investors take a trust-fund founder less seriously
   return {amount, pct: amount/(pre+amount), pre, name: pick({rng:hashSeed(s.seed+s.crisis.start)},['Rivera Family Office','Dunmore Capital','a local angel investor','Brightwater Partners'])};
 }
 function takeRescue(s,c){
@@ -1798,9 +1828,10 @@ function newGame(opts){
 
   // Player
   const bg = BACKGROUNDS[opts.bg] ? opts.bg : null; s.bg = bg;
-  const cash0 = Math.round(diff.cash*(ind.cashMult||1)*(bg?BACKGROUNDS[bg].cash:1)/1000)*1000;
+  const age = FOUNDER_AGES[opts.age] ? +opts.age : null; s.founderAge=age; s.founderTrait = FOUNDER_TRAITS[opts.trait] ? opts.trait : null;
+  const cash0 = Math.round(diff.cash*(ind.cashMult||1)*(bg?BACKGROUNDS[bg].cash:1)*(age?FOUNDER_AGES[age].cash:1)/1000)*1000;
   const p = makeCompany(s,{id:'p', name:opts.name||NAME_HINTS[s.industry]||'Northside Co.', isPlayer:true, color:opts.color||COLORS[0],
-    logo:normLogo(opts.logo||{shape:opts.shape}), founder:opts.founder||'You', cash:cash0, home, tier:1, rep:50, bg});
+    logo:normLogo(opts.logo||{shape:opts.shape}), founder:String(opts.founder||'').trim().slice(0,30)||'You', cash:cash0, home, tier:1, rep:50, bg});
   if (opts.tagline) p.tagline=String(opts.tagline).slice(0,60);
   if (cleanTicker(opts.ticker).length>=2) p.tkWant=cleanTicker(opts.ticker);
   setCompanyPrices(s,p,1.0,home);
@@ -1877,6 +1908,7 @@ function newGame(opts){
   s.scenario = s.mode==='challenge' ? (opts.scenario||'daily') : null; s.flags={}; s.achieved={};
   if (s.mode==='challenge') applyScenario(s);
   s.startVal = p.valuation; s.startCash = p.cash;
+  if (s.founderTrait==='dealmaker') for (const r of s.companies) if (!r.isPlayer && r.rel!=null && r.bornT==null) r.rel=clamp(r.rel-5,-100,100);
   if (p.tagline) addNews(s, `${p.name} opens for business in ${CITY[home].name}, promising "${p.tagline.replace(/[.!?]+$/,'')}."`, 'player', true);
   else addNews(s, say(s,'open',[
     '{co} opens for business in {city}. Founder promises {tag}',
@@ -1950,7 +1982,7 @@ function createStoreRival(s,pers,id,rhome,names,usedColors,opts={}){
   for (const ch in P.mix) r.marketing[ch] = 0;
   r.cash = Math.round(n*55000*(ind.site.buildout/220000)*(0.8+rnd(s)*0.6) + 60000 + (sh.vc||0)*(opts.startup?0.6:1));
   r.paidIn = r.cash + sum(r.locations.map(l=>l.equipCost-l.accumDep));
-  r.rel = sh.rel; r.bornT = opts.startup ? s.t : null;
+  r.rel = sh.rel - (opts.startup && founderTraitOn(s)==='dealmaker'?5:0); r.bornT = opts.startup ? s.t : null;
   s.companies.push(r);
   return r;
 }
@@ -1972,7 +2004,7 @@ function createBrandRival(s,pers,id,names,usedColors,opts={}){
     hq.manager=makeManager(s,prem?8:-2,rhome,{known:true}); hq.manager.hiredT=s.t-rint(s,2,age);
     r.locations.push(hq);
     for (const city of CITIES) r.brand[city.id]={aw:clamp((prem?0.17:0.22)*Math.sqrt(sz)*(0.75+rnd(s)*0.5)*(city.id===rhome?1.6:1),0.02,0.6)};
-    r.rel=RIVAL_SHAPE[pers].rel; r.bornT=opts.startup? s.t : null;
+    r.rel=RIVAL_SHAPE[pers].rel-(founderTraitOn(s)==='dealmaker'?5:0); r.bornT=opts.startup? s.t : null;
     if (ind.model==='goods'){
       for (const pid of ((ind.rivalProducts||{premium:['trail','apparel'],discounter:['court','kids']})[prem?'premium':'discounter'])) r.products[pid]=true;
       if (prem && !opts.startup) for (const city of rich.slice(0,pers==='premium'?3:1)){ const l=makeLocation(s,r,city.id,'flagship',{open:true, ramp:1, fte:4, wage:P.wage, morale:70, sat:72});
@@ -2582,7 +2614,7 @@ function fundingOffer(s,c){
   const users=totalUsers(c), g=userGrowth(s,c);
   if (users<r.minUsers) return {round:r, locked:true, why:`Investors want to see ${fmtNum(r.minUsers)} monthly users first`};
   if (s.t-(c.lastRaiseT??-99)<6) return {round:r, locked:true, why:'Investors want six months between rounds'};
-  const pre=Math.round(Math.max(c.valuation, users*r.perUser*clamp(0.6+g*6,0.5,1.8))*(c.bg==='family'?0.75:1)/10000)*10000;
+  const pre=Math.round(Math.max(c.valuation, users*r.perUser*clamp(0.6+g*6,0.5,1.8))*fundMult(s,c)/10000)*10000;
   const amount=Math.round(pre*r.pct/(1-r.pct)/10000)*10000;
   return {round:r, pre, pct:r.pct, amount, investor:VC_NAMES[(hashSeed(s.seed+r.name))%VC_NAMES.length], growth:g};
 }
@@ -2654,7 +2686,7 @@ function cityWeights(c,s){
   for (const k in w) w[k]/=t; return w;
 }
 function updateBrand(s,c,m){
-  const w = cityWeights(c,s), ind=IND(s), eff=(ind.mktEff||1)*(c.bg==='sales'?1.2:1);
+  const w = cityWeights(c,s), ind=IND(s), eff=(ind.mktEff||1)*mktMult(s,c);
   for (const cityId in w){
     const brandKind=isBrand(s), br = c.brand[cityId] ||= {aw:brandKind?0.0015:0.02};
     const ad = c.adstock[cityId] ||= {};
@@ -2681,7 +2713,7 @@ function avgSatIn(c,cityId){ const ls=openLocs(c).filter(l=>l.cityId===cityId); 
 function estAwarenessGain(s,c,cityId,marketingOverride){
   // marginal preview for the marketing screen: next-month paid gain per channel
   const w = cityWeights(c,s)[cityId]||1, ad=c.adstock[cityId]||{}, aw=(c.brand[cityId]||{aw:0}).aw, mk=marketingOverride||c.marketing;
-  const out={}; let tot=0; const cmo = (c.execs.cmo ? 1+0.4*c.execs.cmo.skill/100 : 1)*(IND(s).mktEff||1)*(c.bg==='sales'?1.2:1)*(isBrand(s) && CITY[cityId] ? dirBoost(dirOf(c,CITY[cityId].region)).mkt : 1)*(c.target?segMktMult(s,c):1);
+  const out={}; let tot=0; const cmo = (c.execs.cmo ? 1+0.4*c.execs.cmo.skill/100 : 1)*(IND(s).mktEff||1)*mktMult(s,c)*(isBrand(s) && CITY[cityId] ? dirBoost(dirOf(c,CITY[cityId].region)).mkt : 1)*(c.target?segMktMult(s,c):1);
   for (const ch of CHANNELS){ const a=(ad[ch.id]||0)*ch.carry + (mk[ch.id]||0)*w*cmo; const g=channelGain(s,ch,a,cityId)*(1-aw); out[ch.id]=g; tot+=g; }
   out.total=tot; out.decay = aw*0.035; return out;
 }
@@ -3016,7 +3048,7 @@ function hasTech(c,id){ return !!c.tech && c.tech[id]!=null; }
 const FX_ADD = new Set(['sat','morale','cardFee','quality','reach','pitch','lead','netShare']);
 const FXC = new WeakMap();
 function techFx(s,c){
-  const sp=c.supply, key = s.t+'|'+Object.keys(c.tech||{}).length+'|'+Object.keys(c.suppliers||{}).length+'|'+(c.bg||'')+'|'+s.industry+'|'+(sp?sp.vendor+(sp.backup?'b':'')+sp.contract.kind+(sp.contract.until||''):'');
+  const sp=c.supply, ft=c.isPlayer?founderTraitOn(s):null, key = s.t+'|'+(ft||'')+'|'+Object.keys(c.tech||{}).length+'|'+Object.keys(c.suppliers||{}).length+'|'+(c.bg||'')+'|'+s.industry+'|'+(sp?sp.vendor+(sp.backup?'b':'')+sp.contract.kind+(sp.contract.until||''):'');
   const hit = FXC.get(c); if (hit && hit.key===key) return hit.fx;
   const ind=IND(s), fx={demand:1,prod:1,overhead:1,wear:1,churn:1,viral:1,userCost:1,arpu:1,holding:1,hype:1,capacity:1,velocity:1,build:1,breach:1,copackFee:1,
     sat:0,morale:0,cardFee:0,quality:0,reach:0,pitch:0,lead:0,netShare:0,cogs:[]};
@@ -3025,6 +3057,9 @@ function techFx(s,c){
   if (c.tech) for (const p of ind.rnd) if (p.fx && c.tech[p.id]) add(p.fx);
   if (c.suppliers) for (const sp of ind.suppliers||[]) if (sp.fx && c.suppliers[sp.key]) add(sp.fx);
   if (c.bg==='hustler'){ fx.overhead*=0.85; fx.build*=0.9; }
+  if (ft==='frugal'){ fx.overhead*=0.92; fx.morale-=3; }
+  else if (ft==='workaholic'){ fx.prod*=1.03; fx.wear*=1.15; }
+  else if (ft==='perfectionist'){ fx.sat+=4; fx.cogs.push(()=>1.02); }
   if (sp){ const m=supplyCostMult(s,c); fx.cogs.push(()=>m); if (s.industry==='apps') fx.userCost*=m; fx.sat+=supplySat(c); }
   FXC.set(c,{key,fx});
   return fx;
@@ -3122,7 +3157,7 @@ const CEO_TRAITS = {
   visionary:{name:'Visionary',sales:1.03, cost:1.01, desc:'Big ideas, bigger bills: sales +3%, costs +1%.'},
   steady:   {name:'Steady',   sales:1.01, cost:0.99, desc:'No drama, small gains everywhere.'},
 };
-function ceoOf(s){ const p=player(s); return s.ceo ||= {name:p.founder&&p.founder!=='You'?p.founder:'You', age:p.bg==='veteran'?46:34, gen:1, since:0, trait:'founder', skill:60, kind:'founder'}; }
+function ceoOf(s){ const p=player(s); return s.ceo ||= {name:p.founder&&p.founder!=='You'?p.founder:'You', age:s.founderAge||(p.bg==='veteran'?46:34), gen:1, since:0, trait:'founder', skill:s.founderAge?FOUNDER_AGES[s.founderAge].skill:60, kind:'founder'}; }
 function ceoFx(s,c){ if (!c.isPlayer || !s.ceo) return {sales:1, cost:1}; const t=CEO_TRAITS[s.ceo.trait]||CEO_TRAITS.founder, k=(s.ceo.skill-60)/400;
   return {sales:t.sales*(1+k), cost:t.cost*(1-k*0.5)}; }
 function successionReady(s){ const c=ceoOf(s); return c.age>=55 || s.t-c.since>=240; }
@@ -3535,7 +3570,8 @@ function groceryDemand(s,c,m){
 
 // ---- R&D ----
 function rndSlots(c){ return 1 + (c.execs.cto?1:0); }
-function rndCost(s,c,proj){ return Math.round(proj.cost*priceLevel(s)*((c.research.failed[proj.id]||0)?0.6:1)); }
+function rndCost(s,c,proj){ return Math.round(proj.cost*priceLevel(s)*((c.research.failed[proj.id]||0)?0.6:1)*(c.bg==='engineer'?0.9:1)); }
+function rndMonths(c,proj){ return c.bg==='engineer' ? Math.max(1,Math.round(proj.months*0.75)) : proj.months; }
 function rndState(s,c,proj){
   if (hasTech(c,proj.id)) return 'done';
   if (c.research.active.some(a=>a.id===proj.id)) return 'active';
@@ -3547,7 +3583,7 @@ function startResearch(s,id){
   if (rndState(s,c,proj)!=='available') return {ok:false, why:'Not available'};
   if (c.research.active.length>=rndSlots(c)) return {ok:false, why: c.execs.cto?'Both R&D teams are busy':'Your R&D team is busy. A CTO adds a second team.'};
   const total=rndCost(s,c,proj);
-  c.research.active.push({id, left:proj.months, months:proj.months, monthly:total/proj.months, spent:0, t:s.t});
+  const mo=rndMonths(c,proj); c.research.active.push({id, left:mo, months:mo, monthly:total/mo, spent:0, t:s.t});
   return {ok:true};
 }
 function cancelResearch(s,id){ const c=player(s); c.research.active=c.research.active.filter(a=>a.id!==id); }
@@ -3574,11 +3610,11 @@ function advanceResearch(s,c,ctx){
 // ---- franchising ----
 const FR_STANDARDS = {relaxed:{name:'Relaxed', mu:0.84, sd:0.12, apps:1.45}, standard:{name:'Standard', mu:0.95, sd:0.08, apps:1}, strict:{name:'Strict', mu:1.03, sd:0.05, apps:0.55}};
 function healthyLocs(s,c){ return openLocs(c).filter(l=>s.t-l.openedT>=6 && l.last && l.last.profit>0).length; }
-function franchiseUnlocked(s,c){ return c.franchise.unlocked || healthyLocs(s,c)>=10; }
+function franchiseUnlocked(s,c){ return c.franchise.unlocked || healthyLocs(s,c)>=(c.bg==='insider'?7:10); }
 function franchiseInterest(s,c){
   const f=c.franchise, nat=nationalAwareness(c), st=FR_STANDARDS[f.standards];
   const lam = (0.3 + 2.2*nat + (c.rep-50)/50)*Math.pow(0.06/f.royalty,1.5)*Math.pow(35000/f.fee,0.8)*st.apps*econMult(s);
-  return Math.max(0,lam);
+  return Math.max(0,lam*(c.bg==='insider'?1.3:1));
 }
 function frRating(u){ return clamp(25+60*(u.fq-0.7)/0.45, 8, 92); }
 function signFranchises(s,c,ctx){
@@ -5526,7 +5562,7 @@ function growthOffer(s,c){
   const ttm=sum(s.history.months.slice(-12).map(x=>x.rev));
   if (ttm<r.minRev) return {round:r, locked:true, why:`Investors want ${fmtMoney(r.minRev)} in yearly revenue first`};
   if (s.t-(c.lastRaiseT??-99)<9) return {round:r, locked:true, why:'Investors want nine months between rounds'};
-  const pre=Math.round(c.valuation*0.95*(c.bg==='family'?0.75:1)/10000)*10000, amount=Math.round(pre*r.pct/(1-r.pct)/10000)*10000;
+  const pre=Math.round(c.valuation*0.95*fundMult(s,c)/10000)*10000, amount=Math.round(pre*r.pct/(1-r.pct)/10000)*10000;
   return {round:r, pre, pct:r.pct, amount, investor:VC_NAMES[(hashSeed(s.seed+r.name))%VC_NAMES.length]};
 }
 function raiseGrowth(s){
@@ -6597,7 +6633,7 @@ function deserialize(str){
 }
 function saveMeta(s){ const p=player(s); return {name:p.name, color:p.color, date:dateLabel(s), valuation:p.valuation, industry:IND(s).name, savedAt:Date.now(), over:!!s.gameOver}; }
 
-return {LOGO_STYLES, LOGO_ICONS, iconsFor, randomLogo, normLogo, suggestNames, suggestTaglines, NAME_SUFFIXES, cleanTicker, suggestTicker, rebrand, rebrandCost, rebrandReady, REBRAND_GAP,
+return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed, LOGO_STYLES, LOGO_ICONS, iconsFor, randomLogo, normLogo, suggestNames, suggestTaglines, NAME_SUFFIXES, cleanTicker, suggestTicker, rebrand, rebrandCost, rebrandReady, REBRAND_GAP,
     
   // data
   CITIES, CITY, INDUSTRIES, CHANNELS, PERSONALITIES, DIFFICULTY, PHASES, COLORS, SHAPES, MILESTONES, MONTHS,
@@ -7636,7 +7672,7 @@ function renderHoldings(){
   return `<div class="pagehead"><div><h2>Holdings</h2><p>Other businesses you own, and who leads ${esc(p.name)} next.</p></div></div>${body}<div class="sp"></div>${legacyCard()}`;
 }
 function legacyCard(){
-  const c=BE.ceoOf(S), ready=BE.successionReady(S), dyn=S.dynasty||[], tr=BE.CEO_TRAITS[c.trait]||BE.CEO_TRAITS.founder;
+  const c=BE.ceoOf(S), ready=BE.successionReady(S), dyn=S.dynasty||[], ft=BE.founderTraitOn(S), tr=ft?{name:'Founder · '+BE.FOUNDER_TRAITS[ft].name, desc:[BE.FOUNDER_TRAITS[ft].up,BE.FOUNDER_TRAITS[ft].down].filter(Boolean).join(' ')+' Fades when you hand over.'}:(BE.CEO_TRAITS[c.trait]||BE.CEO_TRAITS.founder);
   const opts = ready ? BE.successionOptions(S).map(o=>`<tr><td><b>${esc(o.name)}</b>, ${o.age}<div class="hint">${esc(o.note)}</div></td><td>${rbar(o.skill,null,true)}</td><td><span class="pill" data-tip="${esc((BE.CEO_TRAITS[o.trait]||{}).desc||'')}">${esc((BE.CEO_TRAITS[o.trait]||{}).name||o.trait)}</span></td><td class="n">${o.cost?fmtMoney(o.cost):'—'}</td><td class="n"><button class="btn sm primary" data-hold="handover" data-id="${o.id}">Hand over</button></td></tr>`).join('') : '';
   return `<div class="card"><h3>Leadership and legacy<span class="r">generation ${c.gen}</span></h3>
     <div class="kv"><div class="k">CEO</div><div class="v">${esc(c.name)}, ${c.age}</div><div class="k">Style</div><div class="v" data-tip="${esc(tr.desc)}">${esc(tr.name)}</div><div class="k">Leading since</div><div class="v">${esc(dateLabel(S,c.since))}</div></div>
@@ -8580,7 +8616,7 @@ function directorsCard(){
 function orgChartCard(){
   const p=P(), ind=IND(), brand=BE.isBrand(S), regions=BE.regionsOn(S) ? BE.regionInfo(S,p) : [];
   const box=(cls,title,name,sub,tip)=>`<div class="org-box ${cls}"${tip?` data-tip="${esc(tip)}"`:''}><div class="org-t">${title}</div><div class="org-n">${name}</div>${sub?`<div class="org-s">${sub}</div>`:''}</div>`;
-  const ceo = box('ceo','CEO',esc(p.founder||'You'),esc(p.name));
+  const ceo = box('ceo','CEO',esc(S.ceo?S.ceo.name:(p.founder||'You')),esc(p.name));
   const execs = BE.EXEC_IDS.map(r=>{ const x=p.execs[r], R=BE.EXEC_ROLES[r];
     return x ? box('',R.name,esc(x.name),`skill ${x.skill} · ${moraleWord(x.morale)}`) : box('vacant',R.name,'Vacant','',R.desc); }).join('');
   const regs = regions.filter(r=>r.n>0 || r.dir).map(r=>{ const d=r.dir;
@@ -8752,7 +8788,7 @@ function importSave(file){
 
 /* ------------------------------ SETUP / MENU ------------------------ */
 const setup = {view:'menu', step:0, mode:'career', scenario:'bootstrapped', industry:'coffee', bg:'veteran', city:'aus', difficulty:'normal', seed:'',
-  brand:{name:'', suffix:'', tagline:'', ticker:'', color:BE.COLORS[0], logo:{shape:'circle', icon:null, style:'solid', color2:null}}, ideas:null, tagIdeas:null};
+  brand:{name:'', suffix:'', tagline:'', ticker:'', color:BE.COLORS[0], logo:{shape:'circle', icon:null, style:'solid', color2:null}}, ideas:null, tagIdeas:null, founder:{name:'', age:34, trait:'balanced'}};
 const STEP_NAMES={mode:'Mode', scenario:'Scenario', industry:'Industry', city:'Hometown', bg:'Founder', brand:'Brand', review:'Review'};
 function setupSteps(){
   if (setup.mode!=='challenge') return ['mode','industry','city','bg','brand','review'];
@@ -8761,7 +8797,8 @@ function setupSteps(){
   return ['mode','scenario'].concat(sc.industry?[]:['industry'],['city','bg','brand','review']);
 }
 const NAME_HINT=BE.NAME_HINTS;
-function startCash(){ return BE.DIFFICULTY[setup.difficulty].cash*(BE.INDUSTRIES[setup.industry].cashMult||1)*BE.BACKGROUNDS[setup.bg].cash; }
+function startCash(){ return BE.DIFFICULTY[setup.difficulty].cash*(BE.INDUSTRIES[setup.industry].cashMult||1)*BE.BACKGROUNDS[setup.bg].cash*(isDailySetup()?1:BE.FOUNDER_AGES[setup.founder.age].cash); }
+function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 function showMenu(){
   $('#setup').classList.add('on'); $('#app').style.visibility='hidden';
   const ls=lastSlot(), auto=ls&&metaOf(ls), used=SLOTS.filter(k=>load(k)).length;
@@ -8806,11 +8843,10 @@ function showMenu(){
     const cityCards = BE.CITIES.slice().sort((a,b)=>b.pop-a.pop).map(c=>
       `<div class="choice ${setup.city===c.id?'on':''}" data-city="${c.id}" data-tip="${esc(c.name)}, ${c.st} · ${c.region}\nMetro population ${c.pop}M (growing ${c.growth}%/yr)\nIncome ${lvl(c.income)} · rent ${lvl(c.rent)} · wages ${lvl(c.wage)}\n${ind.kind==='brand'?'Your home market: where you start best known'+(setup.industry==='drinks'?' and already on some shelves, along with the rest of the region.':'.'):'Bigger cities have room for more '+ind.locs+'; richer ones tolerate higher prices but cost more to operate.'}"><div class="t">${esc(c.name)}</div><div class="s">${c.pop}M · ${esc(c.region)} · rent ${lvl(c.rent)}</div></div>`).join('');
     body=`<div class="choice-grid" style="grid-template-columns:repeat(5,1fr)">${cityCards}</div>`; }
-  if (key==='bg') body=`<div class="grid g3" style="gap:12px">${Object.entries(BE.BACKGROUNDS).map(([k,b])=>
-      `<div class="choice ${setup.bg===k?'on':''}" data-bg="${k}" style="padding:14px"><div class="t" style="font-size:15px">${esc(b.name)}</div><div class="s" style="margin:6px 0">${esc(b.desc)}</div><div class="s mono">Starting cash ×${b.cash}</div></div>`).join('')}</div>`;
+  if (key==='bg'){ if (!BE.bgAllowed(setup.bg,setup.industry)) setup.bg='veteran'; body=founderStepHTML(); }
   if (key==='brand') body=brandEditorHTML(setup.brand,'su',setup.industry);
   if (key==='review') body=reviewHTML(ind);
-  const titles={mode:'How do you want to play?', scenario:'Pick a scenario', industry:'Choose an industry', city:'Choose your hometown', bg:'Who are you?', brand:'Build your brand', review:'Ready to open?'};
+  const titles={mode:'How do you want to play?', scenario:'Pick a scenario', industry:'Choose an industry', city:'Choose your hometown', bg:'Who is the founder?', brand:'Build your brand', review:'Ready to open?'};
   $('#setup').innerHTML = `<div class="wrap">
     <div class="row" style="margin-bottom:14px"><button class="btn ghost" data-setup="menu">‹ Menu</button><h2 style="margin-left:8px">${setup.mode==='challenge'?'New challenge':'New career'}</h2></div>
     <div class="steps">${steps.map((k,i)=>`<div class="step ${i===st?'on':''} ${i<st?'done':''}" ${i<st?`data-step="${i}"`:''}><span>${i<st?'✓':i+1}</span>${STEP_NAMES[k]}</div>`).join('')}</div>
@@ -8877,8 +8913,8 @@ function brandEditorHTML(B,ctx,indId){
       <div id="bg-${ctx}">${brandGridsHTML(B,ctx,indId)}</div>
     </div>
     <div class="bp-col"><div class="card bp" id="bp-${ctx}">${brandPreviewHTML(B,ctx,indId)}</div>
-      ${ctx==='su'?`<div class="row" style="gap:8px;margin-top:10px"><button class="btn" data-br="surprise" ${X} data-tip="Random name, tagline and logo">✨ Surprise me</button><button class="btn" data-br="save" ${X} data-tip="Keep this brand to reuse in another game">Save this brand</button></div>
-      ${saved.length?`<div class="card" style="margin-top:10px;padding:12px"><h4 style="margin-bottom:8px">Saved brands</h4>${saved.map((b,i)=>`<div class="row" style="gap:10px;padding:4px 0">${logoSVG(brandPreviewCo(b,indId),28)}<span style="flex:1;min-width:0">${esc(brandFull(b,indId))}</span><button class="btn sm" data-br="load" data-v="${i}" ${X}>Use</button><button class="btn sm ghost" data-br="unsave" data-v="${i}" ${X} aria-label="Delete saved brand">✕</button></div>`).join('')}</div>`:''}`:''}
+      ${ctx==='su'?`<div class="row" style="gap:8px;margin-top:10px"><button class="btn" data-br="surprise" ${X} data-tip="Random name, tagline and logo">✨ Surprise me</button><button class="btn" data-br="save" ${X} data-tip="Keep this brand and your founder to reuse in another game">Save brand and founder</button></div>
+      ${saved.length?`<div class="card" style="margin-top:10px;padding:12px"><h4 style="margin-bottom:8px">Saved profiles</h4>${saved.map((b,i)=>`<div class="row" style="gap:10px;padding:4px 0">${logoSVG(brandPreviewCo(b,indId),28)}<span style="flex:1;min-width:0">${esc(brandFull(b,indId))}${b.founder&&b.founder.name?`<span class="hint" style="display:block;margin:0">founded by ${esc(b.founder.name)}</span>`:''}</span><button class="btn sm" data-br="load" data-v="${i}" ${X}>Use</button><button class="btn sm ghost" data-br="unsave" data-v="${i}" ${X} aria-label="Delete saved brand">✕</button></div>`).join('')}</div>`:''}`:''}
     </div></div>`;
 }
 function refreshBrand(ctx){
@@ -8911,10 +8947,11 @@ function brandAction(d){
     case 'tags': { const t=BE.suggestTaglines(ind,Math.random,4); if (ctx==='rb') rbDraft._tags=t; else setup.tagIdeas=t; break; }
     case 'pickname': B.name=v; B.suffix=''; break;
     case 'picktag': B.tagline=v; break;
-    case 'surprise': surpriseBrand(B,ind); setAccent(accentFor(B.color)); break;
-    case 'save': { const list=metaGet('brands',[]); const nm=brandFull(B,ind); const item={name:B.name.trim()||nm,suffix:B.suffix,tagline:B.tagline,ticker:B.ticker,color:B.color,logo:Object.assign({},B.logo)};
+    case 'surprise': surpriseBrand(B,ind); setAccent(accentFor(B.color)); if (ctx==='su' && !setup.founder.name.trim()) setup.founder.name=randomPersonName(); break;
+    case 'save': { const list=metaGet('brands',[]); const nm=brandFull(B,ind); const item={name:B.name.trim()||nm,suffix:B.suffix,tagline:B.tagline,ticker:B.ticker,color:B.color,logo:Object.assign({},B.logo)}; if (ctx==='su') item.founder={name:setup.founder.name,age:setup.founder.age,trait:setup.founder.trait,bg:setup.bg};
       const i=list.findIndex(x=>brandFull(x,ind)===nm); if (i>=0) list[i]=item; else list.unshift(item); metaSet('brands',list.slice(0,8)); toast(`Brand saved: ${nm}`); break; }
-    case 'load': { const b=metaGet('brands',[])[+v]; if (b){ Object.assign(B,{name:b.name,suffix:b.suffix||'',tagline:b.tagline||'',ticker:b.ticker||'',color:b.color,logo:BE.normLogo(b.logo)}); setAccent(accentFor(B.color)); } break; }
+    case 'load': { const b=metaGet('brands',[])[+v]; if (b){ Object.assign(B,{name:b.name,suffix:b.suffix||'',tagline:b.tagline||'',ticker:b.ticker||'',color:b.color,logo:BE.normLogo(b.logo)}); setAccent(accentFor(B.color));
+      if (ctx==='su' && b.founder){ Object.assign(setup.founder,{name:b.founder.name||'',age:BE.FOUNDER_AGES[b.founder.age]?b.founder.age:34,trait:BE.FOUNDER_TRAITS[b.founder.trait]?b.founder.trait:'balanced'}); if (BE.bgAllowed(b.founder.bg,setup.industry)) setup.bg=b.founder.bg; } } break; }
     case 'unsave': { const list=metaGet('brands',[]); list.splice(+v,1); metaSet('brands',list); break; }
   }
   if (ctx==='su') showMenu(); else openRebrand(true);
@@ -8926,19 +8963,47 @@ function reviewHTML(ind){
   return `<div class="grid g2" style="gap:24px;grid-template-columns:1fr 1fr">
     <div class="card"><h3>Your setup</h3><table><tbody>
       ${row('industry','Industry',`${ind.icon} ${esc(ind.name)}`)}${row('city','Hometown',esc(BE.CITY[setup.city].name))}
-      ${row('bg','Founder',esc(BE.BACKGROUNDS[setup.bg].name))}
+      ${row('bg','Founder',daily?esc(BE.BACKGROUNDS[setup.bg].name):`<b>${esc(setup.founder.name.trim()||'You')}</b>, ${setup.founder.age} · ${esc(BE.BACKGROUNDS[setup.bg].name)} · ${esc(BE.FOUNDER_TRAITS[setup.founder.trait].name)}`)}
       ${row('brand','Brand',`<span class="row" style="gap:8px;flex-wrap:nowrap">${logoSVG(co,26)}<b>${esc(co.name)}</b></span>${B.tagline?`<div class="hint" style="margin:2px 0 0">"${esc(B.tagline)}"</div>`:''}`)}
       ${row('none','Starting cash',fmtMoney(startCash()))}</tbody></table></div>
     <div>${daily?`<div class="alert"><div>Daily Challenge: ${esc(ind.name)} in ${esc(BE.CITY[setup.city].name)}, ${esc(BE.BACKGROUNDS[setup.bg].name)}, Normal difficulty, today's seed.</div></div>`:`
       <div class="field"><label>Difficulty</label><div class="grid g2" style="gap:8px">${Object.entries(BE.DIFFICULTY).map(([k,d])=>`<div class="choice ${setup.difficulty===k?'on':''}" data-diff="${k}"><div class="t">${d.name}</div><div class="s">${esc(d.desc)}</div></div>`).join('')}</div></div>
       <div class="field"><label>Seed (optional)</label><input type="text" id="su-seed" placeholder="random" value="${esc(setup.seed)}"><span class="hint">Same seed + same decisions = the same game.</span></div>`}</div></div>`;
 }
+// ---- Founder step ----
+const UI_FIRST=['Maya','Jordan','Priya','Marcus','Elena','Dev','Grace','Tomás','Aisha','Liam','Sofia','Wes','Nora','Kenji','Rosa','Andre','Hana','Felix','Ines','Theo','Zara','Owen','Lucia','Sam','Imani','Raj','Clara','Diego','Yara','Cole'];
+const UI_LAST=['Okafor','Chen','Alvarez','Brooks','Novak','Patel','Kim','Hughes','Moreno','Lindqvist','Shah','Romero','Baptiste','Walsh','Nakamura','Reyes','Fischer','Osei','Kowalski','Dubois','Hart','Sato','Mensah','Quinn','Vargas','Bell','Ito','Haddad','Larsen','Price'];
+function randomPersonName(){ const r=a=>a[Math.floor(Math.random()*a.length)]; return r(UI_FIRST)+' '+r(UI_LAST); }
+function founderStepHTML(){
+  const F=setup.founder, bgs=Object.entries(BE.BACKGROUNDS).filter(([k])=>BE.bgAllowed(k,setup.industry));
+  const cur=BE.FOUNDER_PRESETS.find(x=>x.bg===setup.bg&&x.trait===F.trait&&x.age===F.age);
+  return `<div class="field"><label>Quick start</label><div class="grid g3" style="gap:8px">${BE.FOUNDER_PRESETS.filter(x=>BE.bgAllowed(x.bg,setup.industry)).map(x=>`<div class="choice ${cur&&cur.id===x.id?'on':''}" data-fd="preset" data-v="${x.id}" style="padding:10px 12px"><div class="t">${esc(x.name)}</div><div class="s">${esc(x.desc)}</div><div class="s mono" style="margin-top:4px">${esc(BE.BACKGROUNDS[x.bg].name)} · ${esc(BE.FOUNDER_TRAITS[x.trait].name)} · age ${x.age}</div></div>`).join('')}</div>
+      <span class="hint">Or build your own below.</span></div>
+    <div class="grid g2" style="gap:24px;align-items:start">
+      <div>
+        <div class="field"><label>Founder's name</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input type="text" data-ff="name" maxlength="30" placeholder="You" value="${esc(F.name)}" style="flex:1;min-width:0;font-size:15px;padding:7px 10px"><button class="btn" data-fd="rollname">🎲 Random</button></div>
+          <span class="hint">Used in the papers, the org chart and the Hall of Fame. Your heirs share the surname.</span></div>
+        <div class="field"><label>Age</label><div class="grid g3" style="gap:8px">${Object.entries(BE.FOUNDER_AGES).map(([a,x])=>`<div class="choice ${F.age===+a?'on':''}" data-fd="age" data-v="${a}" style="padding:10px"><div class="t">${esc(x.name)}</div><div class="s">${esc(x.desc)}</div></div>`).join('')}</div></div>
+        <div class="field"><label>Background</label><div class="grid g2" style="gap:8px">${bgs.map(([k,b])=>`<div class="choice ${setup.bg===k?'on':''}" data-bg="${k}" style="padding:10px 12px"><div class="t">${esc(b.name)}</div><div class="s" style="margin:3px 0">${esc(b.desc)}</div><div class="s mono">Starting cash ×${b.cash}</div></div>`).join('')}</div></div>
+      </div>
+      <div class="field"><label>Personality</label><div class="traits">${Object.entries(BE.FOUNDER_TRAITS).map(([k,t])=>`<div class="choice ${F.trait===k?'on':''}" data-fd="trait" data-v="${k}" style="padding:10px 12px"><div class="t">${esc(t.name)}</div><div class="s"><span class="good">＋</span> ${esc(t.up)}</div>${t.down?`<div class="s"><span class="bad">－</span> ${esc(t.down)}</div>`:''}</div>`).join('')}</div>
+        <span class="hint">A personality only lasts while the founder runs the company. A successor brings their own style.</span></div>
+    </div>`;
+}
+function founderAction(d){
+  const F=setup.founder;
+  if (d.fd==='preset'){ const x=BE.FOUNDER_PRESETS.find(y=>y.id===d.v); if (x){ setup.bg=x.bg; F.trait=x.trait; F.age=x.age; } }
+  else if (d.fd==='age') F.age=+d.v;
+  else if (d.fd==='trait') F.trait=d.v;
+  else if (d.fd==='rollname') F.name=randomPersonName();
+  showMenu();
+}
 function startNew(){ withSlot(startIn); }
 function startIn(slot){
   const B=setup.brand, name = brandFull(B,setup.industry);
   const ch=setup.mode==='challenge', sc=ch && BE.SCEN[setup.scenario];
   const daily = sc && sc.daily ? BE.dailySetup(todayStr()) : null;
-  S = BE.newGame(Object.assign({name, color:B.color, logo:B.logo, tagline:B.tagline.trim()||undefined, ticker:B.ticker||undefined, city:setup.city, difficulty:setup.difficulty, seed:setup.seed.trim()||undefined, industry:setup.industry, bg:setup.bg},
+  S = BE.newGame(Object.assign({name, founder:setup.founder.name.trim()||undefined, age:daily?34:setup.founder.age, trait:daily?'balanced':setup.founder.trait, color:B.color, logo:B.logo, tagline:B.tagline.trim()||undefined, ticker:B.ticker||undefined, city:setup.city, difficulty:setup.difficulty, seed:setup.seed.trim()||undefined, industry:setup.industry, bg:setup.bg},
     ch?{mode:'challenge', scenario:setup.scenario}:{}, daily||{}));
   curSlot=slot; saveTo('auto'); startPlaying(); offerTour();
 }
@@ -8951,11 +9016,12 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
   if (d.br){ brandAction(d); return; }
+  if (d.fd){ founderAction(d); return; }
   if (d.screen){ if (d.locstabGo) locsTab=d.locstabGo; go(d.screen); return; }
   if (d.setup){ if (d.setup==='start'){ startNew(); return; }
     if (d.setup==='challenge'){ setup.view='new'; setup.mode='challenge'; setup.step=1; showMenu(); return; }
@@ -9087,6 +9153,7 @@ document.addEventListener('click', e=>{
 function closeModalSilently(){ modalQueue=[]; $('#modal').classList.remove('on'); }
 document.addEventListener('input', e=>{
   const t=e.target;
+  if (t.dataset && t.dataset.ff){ setup.founder.name=t.value.slice(0,30); return; }
   if (t.dataset && t.dataset.brf){ const ctx=t.dataset.brctx, B=brandTarget(ctx); if (!B) return;
     const f=t.dataset.brf; if (f==='color'||f==='color2'){ if (f==='color') B.color=t.value; else B.logo.color2=t.value; if (ctx==='su' && f==='color') setAccent(accentFor(B.color)); }
     else B[f]= f==='ticker' ? BE.cleanTicker(t.value) : t.value;

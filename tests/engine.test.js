@@ -212,6 +212,22 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   const r2=BE.rebrand(s,{logo:{shape:'hex',icon:'star'}}); ok(r2.ok && !r2.nameChange && r2.cost<BE.rebrandCost(s,true), 'a new look is cheaper than a new name');
   ok(s.debugLog.length===0, 'books reconcile after rebrands: '+JSON.stringify(s.debugLog.slice(0,2)));
 }
+// 7h. Founder: name, age, personality and the two new backgrounds
+{ const s=BE.newGame({seed:'fnd',industry:'coffee',founder:'Ada Okafor',age:46,trait:'frugal'}), p=BE.player(s), c=BE.ceoOf(s);
+  const s0=BE.newGame({seed:'fnd',industry:'coffee'});
+  ok(c.name==='Ada Okafor' && c.age===46 && c.skill===66 && p.cash>BE.player(s0).cash, 'founder name, age and skill; a seasoned founder starts richer');
+  ok(BE.founderTraitOn(s)==='frugal', 'trait active while the founder runs the company');
+  ok(BE.FOUNDER_PRESETS.every(x=>BE.BACKGROUNDS[x.bg]&&BE.FOUNDER_TRAITS[x.trait]&&BE.FOUNDER_AGES[x.age]), 'presets are valid');
+  ok(!BE.bgAllowed('insider','apps') && BE.bgAllowed('insider','coffee'), 'franchise insider only where franchising exists');
+  const d=BE.newGame({seed:'fnd',industry:'coffee',trait:'dealmaker'}), b=BE.newGame({seed:'fnd',industry:'coffee',trait:'balanced'});
+  ok(d.companies[1].rel===b.companies[1].rel-5, 'dealmaker starts cooler with rivals');
+  const e=BE.newGame({seed:'fnd',industry:'coffee',bg:'engineer'}); BE.player(e).cash+=1e6;
+  const proj=BE.INDUSTRIES.coffee.rnd.find(x=>!x.req.length); ok(BE.startResearch(e,proj.id).ok && BE.player(e).research.active[0].months===Math.max(1,Math.round(proj.months*0.75)), 'engineer finishes R&D sooner');
+  for (let i=0;i<24;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  ok(s.debugLog.length===0, 'books reconcile with a founder trait');
+  s.ceo.age=60; const o=BE.successionOptions(s).find(x=>x.kind==='heir'); ok(/Okafor$/.test(o.name), 'heirs share the founder surname');
+  ok(BE.handOver(s,o.id).ok && !BE.founderTraitOn(s), 'founder trait fades after succession');
+}
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

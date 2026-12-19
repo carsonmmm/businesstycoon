@@ -314,6 +314,39 @@ Richer cities have more premium buyers, poorer ones more budget buyers, and big 
 - **Narrow windows** (down to 1024px): three- and four-column layouts drop to two columns, and the top bar hides Net worth rather than wrapping. Tabs and buttons never break mid-word.
 - **Dropdowns and tooltips** are larger, and keyboard focus is outlined.
 
+### Update: founder and brand identity
+**New-game flow:** Mode → Industry → Hometown → Founder → Brand → Review.
+
+**Founder.**
+- **Name:** shown in the papers, the org chart and the Hall of Fame. Your heirs share the surname.
+- **Age:** 24 (less cash, a long career ahead), 34, or 46 (more cash and skill, succession sooner).
+- **Personality:** seven to choose from. Each has an upside and a downside and lasts only while the founder runs the company. Tested against bot games so no single choice dominates.
+  - *Balanced*
+  - *Charismatic:* marketing works harder, executives cost more.
+  - *Frugal:* lower overhead, slightly unhappier staff.
+  - *Risk-taker:* bigger loans, higher interest.
+  - *Workaholic:* more productive staff, faster wear.
+  - *Perfectionist:* happier customers, costlier goods.
+  - *Dealmaker:* better funding valuations, cooler rivals.
+- **Two new backgrounds:**
+  - *Engineer:* R&D 25% faster and 10% cheaper.
+  - *Franchise Insider:* franchising opens earlier and signs faster. Only offered for industries that franchise.
+- **Quick-start presets:** six, such as the Bootstrapper, the Heir and the Operator.
+
+**Brand.**
+- **Name:** name ideas that suit the industry, plus optional endings like Co., Group or & Sons.
+- **Tagline and ticker:** a tagline that appears in your first headline, and a stock ticker reserved for your IPO.
+- **Logos:** eight shapes, 22 symbols (or your initials), three styles (solid, outline, two-tone) and two colors, with a custom color picker.
+- **Live preview:** large logo, how it looks in the game, and a newspaper mock-up.
+- **Shortcuts:** *Surprise me* randomizes everything. Brand-and-founder profiles can be saved and reused.
+- **Rivals:** now get varied logos too.
+
+**Review:** a summary with Change links, plus difficulty and seed.
+
+**Rebranding.** From the Marketing screen, once a year.
+- A new look is cheap and gives a small reputation boost.
+- A new name costs more, and customers forget about 15% of what they knew while they learn it.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

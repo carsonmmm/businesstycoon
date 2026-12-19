@@ -347,6 +347,37 @@ Richer cities have more premium buyers, poorer ones more budget buyers, and big 
 - A new look is cheap and gives a small reputation boost.
 - A new name costs more, and customers forget about 15% of what they knew while they learn it.
 
+### Update: deeper R&D and full franchising
+**R&D: 24 to 29 projects per industry** (up from 12).
+- **Chains:** basic projects lead to bigger ones. The tech tree reads left to right in five columns: Foundations, Next step, Advanced, Expert and Breakthrough. Each card says what it needs and what it leads to.
+- **Stage gates:** many new projects open only when your company reaches a stage: Small business, Growing, National or Corporation. Stages count once reached, so a bad year never takes research away. The month review names the projects that just opened.
+- **Breakthroughs:** every industry has at least one big, risky stage-4 project at the end of a chain, such as the robotic espresso bar → next-gen café platform, or the self-lacing smart shoe.
+- **Research programs**, shared by every industry:
+  - *R&D tax credits:* all projects 15% cheaper.
+  - *Innovation lab:* one more R&D team.
+  - *Patent portfolio:* licensing income worth 0.4% of revenue.
+  - *Skunkworks:* projects 25% faster and more likely to succeed.
+  - Franchise industries also get a *Franchise operations manual* and a *Franchisee portal*.
+- **Rush:** finish a running project in about half the remaining time for 50% more on what is left. Once per project.
+- **Screen:** filter chips (Ready, In progress, Locked, Done) and a lab summary.
+
+**Franchising** (coffee, food trucks and restaurants, gyms, hotels).
+- **Who signs:** your quality standards screen applicants automatically, or you review each one yourself. In review mode more people apply, of every kind, and each applicant shows experience, quality, fee and a deadline. A new COO job, *Franchise screening*, can do the reviewing.
+- **Area developers:** applicants who pay 80% of the fee up front for each of 3 to 5 units in one region. The units open over the following year.
+- **Owner happiness:**
+  - *How it works:* every unit tracks what its owner keeps after costs, your royalty and the ad fund. Owners judge that against your own stores.
+  - *Happy owners:* bring in more applicants, and the best buy a second unit.
+  - *Unhappy owners:* walk away after a few bad months.
+- **Support:**
+  - *Training center:* new units start better, training costs half, and quality creeps up.
+  - *Field consultants:* paid per open unit; quality climbs and owners are happier.
+  - *Ad fund:* 1 to 3% of franchise sales buys local ads in their cities.
+- **Buy back and refranchise:**
+  - *Buy back:* turn a franchise into a company location.
+  - *Refranchise:* sell one of your own locations (open a year or more) to a franchisee for close to book value.
+- **Four new franchise events:** the owners organize for a royalty cut, a franchisee says a new company store is taking their customers, a star franchisee wants an area deal, and an inspection fails at a weak unit.
+- **Balance:** after 15 years the balanced bot's value is about 3% higher and it has about 18% more franchises than before. Area developers and repeat buyers are offset by owners walking away.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

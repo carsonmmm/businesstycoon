@@ -228,6 +228,49 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   s.ceo.age=60; const o=BE.successionOptions(s).find(x=>x.kind==='heir'); ok(/Okafor$/.test(o.name), 'heirs share the founder surname');
   ok(BE.handOver(s,o.id).ok && !BE.founderTraitOn(s), 'founder trait fades after succession');
 }
+// 7i. Expanded R&D: stage gates, chains, research programs, rushing
+{ for (const id of BE.INDUSTRY_IDS){ const R=BE.INDUSTRIES[id].rnd, ids=new Set(R.map(x=>x.id));
+    ok(R.length>=24 && ids.size===R.length && R.every(x=>x.req.every(r=>ids.has(r))), id+': 24+ projects, unique ids, valid requirements');
+    const st={industry:id}; ok(Math.max(...R.map(x=>BE.rndDepth(st,x.id)))>=4 && R.some(x=>x.lvl===4), id+': chains reach a stage-4 breakthrough'); }
+  const s=BE.newGame({seed:'rnd2',industry:'coffee'}), p=BE.player(s); p.cash+=5e6;
+  const gated=BE.INDUSTRIES.coffee.rnd.find(x=>x.id==='academy');
+  ok(BE.rndState(s,p,gated)==='gated' && /small business/.test(BE.rndWhy(s,p,gated)) && !BE.startResearch(s,'academy').ok, 'stage-gated projects wait for a bigger company');
+  s.sizeMax=1; ok(BE.rndState(s,p,gated)==='available', 'reaching the stage opens them, and they stay open');
+  const lab=BE.INDUSTRIES.coffee.rnd.find(x=>x.id==='x_lab'); s.sizeMax=2;
+  ok(BE.rndState(s,p,lab)==='locked' && /completed projects/.test(BE.rndWhy(s,p,lab)), 'innovation lab needs a track record');
+  const slots0=BE.rndSlots(p); p.tech.x_lab=s.t; ok(BE.rndSlots(p)===slots0+1, 'innovation lab adds a team');
+  const c0=BE.rndCost(s,p,gated); p.tech.x_grants=s.t; ok(Math.abs(BE.rndCost(s,p,gated)-c0*0.85)<2, 'tax credits cut R&D cost 15%');
+  ok(BE.startResearch(s,'energy').ok, 'start a project'); const a=p.research.active[0], left=a.left, rest=a.monthly*a.left;
+  const r=BE.rushResearch(s,'energy'); ok(r.ok && a.left===Math.ceil(left/2) && Math.abs(a.monthly*a.left-rest*1.5)<1 && !BE.rushResearch(s,'energy').ok, 'rush halves the time for 50% more, once');
+  p.tech.x_patents=s.t; for (let i=0;i<3;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  const rec=s.history.months[s.history.months.length-1]; ok((rec.revByProduct||{}).licensing>0, 'patents pay licensing income');
+  ok(s.debugLog.length===0, 'books reconcile with research programs: '+JSON.stringify(s.debugLog.slice(0,2)));
+}
+// 7j. Franchising: applicants, area developers, support, owner happiness, buy back and refranchise
+{ const g=BE.runBotGame('balanced','fr-0',120,{city:BE.CITIES[0].id}), s=g.s, p=BE.player(s), f=BE.frCfg(p);
+  ok(BE.openFr(p).length>5 && BE.openFr(p).filter(u=>u.openedT<s.t).every(u=>u.happy>=0 && u.happy<=100 && u.profit!=null), 'franchisees have profit and happiness');
+  p.cash+=5e6; BE.setFrSupport(s,'review',true); f.on=true;
+  for (let i=0;i<4 && !f.apps.length;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  ok(f.apps.length>0, 'review mode queues applicants');
+  const n0=BE.frUnits(p).length, a=f.apps[0], fee=BE.frFee(s,p,a), r=BE.approveApplicant(s,a.id);
+  ok(r.ok && r.fee===fee && BE.frUnits(p).length===n0+1 && !f.apps.includes(a), 'signing an applicant opens a unit and books the fee');
+  const area={id:'t1', owner:'Test Development', cityId:s.home, region:BE.CITY[s.home].region, fq:1, exp:10, n:3, kind:'area', t:s.t, expires:s.t+3};
+  f.apps.push(area); ok(BE.approveApplicant(s,'t1').ok && f.areas.some(x=>x.id==='t1' && x.left===2), 'area developers commit to more units');
+  ok(BE.buildTrainingCenter(s).ok && f.center && !BE.buildTrainingCenter(s).ok, 'training center builds once');
+  ok(BE.trainCost(s,p)===Math.round(5000*BE.priceLevel(s)), 'training center halves training cost');
+  BE.setFrSupport(s,'consultants',true); BE.setFrSupport(s,'adFund',0.02);
+  const sc=BE.frSupportCost(s,p); ok(sc.center>0 && sc.consultants===BE.openFr(p).length*500*BE.priceLevel(s), 'support costs');
+  for (let i=0;i<3;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  ok(p.frFund && p.frFund.total>0, 'the ad fund collects from franchisees');
+  const u=BE.openFr(p)[0], price=BE.buyBackPrice(s,p,u), nl=p.locations.length, cash=p.cash, bb=BE.buyBackFranchise(s,u.id);
+  ok(bb.ok && p.locations.length===nl+1 && Math.abs(p.cash-(cash-price))<1 && !BE.frUnits(p).includes(u), 'buy back turns a franchise into a company location');
+  const loc=BE.openLocs(p).find(l=>!l.hq && !BE.refranchiseWhy(s,p,l)), sp=loc&&BE.refranchisePrice(s,p,loc), cash2=p.cash, nf=BE.frUnits(p).length;
+  const rf=loc&&BE.refranchiseLocation(s,loc.id); ok(rf && rf.ok && Math.abs(p.cash-(cash2+sp))<1 && BE.frUnits(p).length===nf+1 && !p.locations.includes(loc), 'refranchising sells a location to a franchisee');
+  for (let i=0;i<3;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  ok(s.debugLog.length===0, 'books reconcile through franchise deals: '+JSON.stringify(s.debugLog.slice(0,2)));
+  const ev=BE.EVENTS.filter(e=>e.id.startsWith('fr_')); ok(ev.length===4, 'four franchise events');
+  for (const e of ev){ let w=0; try { w=e.weight(s); } catch(x){ w=-1; } ok(w>=0, e.id+' weight works'); if (w>0){ const d=e.data(s); ok(typeof e.text(s,d)==='string', e.id+' text'); } }
+}
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

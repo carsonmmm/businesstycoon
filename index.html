@@ -90,7 +90,12 @@ select{background:var(--bg2);color:var(--text);border:1px solid var(--line2);bor
 select option{background:var(--panel2);color:var(--text)}
 #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--panel3);border:1px solid var(--line2);padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:all .2s;z-index:80}
 #toast.on{opacity:1;transform:translateX(-50%)}
-.techtree{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.techtree{display:grid;grid-template-columns:repeat(5,minmax(200px,1fr));gap:10px;overflow-x:auto;padding-bottom:4px}
+.tcolh{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.progs{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px} .progs .tech{margin-bottom:0}
+.tech.gated{opacity:.6;border-style:dashed} .tech.capstone{border-color:#5b4a8f;box-shadow:inset 0 0 0 1px #3b2f63} .tech.capstone.done{border-color:#1f5134}
+.stagetag{display:inline-block;font-size:12px;color:#c9b6ff;background:#231c3d;border-radius:4px;padding:1px 6px;margin-top:4px}
+.tech .leads{color:var(--dim)} .tech .lockwhy{color:#e0b46a}
 .techtree .tech{min-width:0;overflow-wrap:anywhere}
 .tech{border:1px solid var(--line2);border-radius:8px;padding:9px 11px;margin-bottom:8px;background:var(--panel2)}
 .tech.done{border-color:#1f5134;background:#10241a} .tech.locked{opacity:.55} .tech.active{border-color:#6b5a1f}
@@ -273,7 +278,7 @@ button.swatch{padding:0} .swatch.sm{width:22px;height:22px}
 #debug h4{color:var(--warn);margin-bottom:6px}
 #debug pre{white-space:pre-wrap;margin:6px 0}
 .pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;background:var(--panel3);color:var(--muted)}
-.pill.good{background:#163526;color:var(--good)} .pill.bad{background:#3a1b1b;color:#ff8a87} .pill.warn{background:#3a321b;color:var(--warn)}
+.pill.good{background:#163526;color:var(--good)} .pill.info{background:#16283f;color:#8fc3ff} .chip.on{border-color:var(--accent);background:var(--panel3)} .pill.bad{background:#3a1b1b;color:#ff8a87} .pill.warn{background:#3a321b;color:var(--warn)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;font-size:13px}
 .kv .k{color:var(--muted)} .kv .v{text-align:right;font-family:var(--mono)}
 .rivalcard{border-left:4px solid var(--c)}
@@ -351,6 +356,7 @@ button.swatch{padding:0} .swatch.sm{width:22px;height:22px}
 .advice .tx b{display:block;margin-bottom:2px}
 .advice .bt{display:flex;gap:6px;flex-shrink:0}
 /* Narrow screens (down to 1024px): fewer columns, tighter spacing. Kept last so it wins. */
+@media (max-width:1100px){ #topbar{gap:10px} #topbar .tbwide,#topbar .co .sub{display:none} .endbtn{padding:9px 12px} }
 @media (max-width:1240px){ .rbar{min-width:74px} .rbar b{min-width:28px} #topbar{gap:14px} #topbar .stat.narrowhide{display:none} .g3{grid-template-columns:repeat(2,minmax(0,1fr))} .g4{grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (max-width:1240px){ .seg button{padding:6px 9px} }
 </style>
@@ -1163,6 +1169,138 @@ const INDUSTRIES = {
     words:{chains:'clothing brands', served:'pieces sold', tagline:'"wear it like you mean it."', bestOf:'Brand of the Year', staffEvent:'warehouse team', equipment:'the sewing line', place:'studio'},
   },
 };
+// ---- R&D expansion ----
+// lvl: the company stage you must have reached (0 Startup, 1 Small business, 2 Growing, 3 National, 4 Corporation).
+// Stages count once reached, so a bad year does not take research away. need: completed projects required (any kind).
+const RND_MORE = {
+  coffee:[
+    {id:'academy',  name:'Barista academy',          cost:70000,  months:3, chance:0.90, req:[], lvl:1, fx:{sat:2, morale:2}, desc:'A real training program: +2 satisfaction and +2 staff morale everywhere.'},
+    {id:'tiers',    name:'Loyalty tiers',            cost:90000,  months:4, chance:0.85, req:['loyalty'], lvl:1, fx:{demand:1.03, sat:1}, desc:'Gold and Platinum levels reward your best regulars: +3% demand, +1 satisfaction.'},
+    {id:'cupping',  name:'Cupping lab & Q graders',  cost:90000,  months:4, chance:0.85, req:['direct'], lvl:1, fx:{quality:0.03}, rep:2, desc:'Certified tasters score every lot: +0.03 quality and a small reputation boost.'},
+    {id:'subs',     name:'Coffee subscription',      cost:140000, months:5, chance:0.80, req:['app'], lvl:2, fx:{demand:1.03}, desc:'A flat monthly fee for a daily drink: +3% demand from committed regulars.'},
+    {id:'smartcafe',name:'Smart café sensors',       cost:160000, months:5, chance:0.80, req:['energy'], lvl:2, fx:{overhead:0.95, wear:0.8}, desc:'Machines report problems before they break: overhead −5%, equipment wears 20% slower.'},
+    {id:'origin',   name:'Origin farm partnerships', cost:220000, months:6, chance:0.75, req:['cupping'], lvl:2, fx:{quality:0.03, cogs:p=>1-0.05*p.beans}, rep:4, desc:'Long contracts with the best farms: +0.03 quality, bean costs −5% and a reputation boost.'},
+    {id:'personal', name:'Personalized offers AI',   cost:260000, months:6, chance:0.70, req:['tiers','ai_sched'], lvl:3, fx:{demand:1.04, sat:1}, desc:'Each regular gets the offer they actually want: +4% demand, +1 satisfaction.'},
+    {id:'robotbar', name:'Robotic espresso bar',     cost:420000, months:7, chance:0.65, req:['smartcafe','ai_sched'], lvl:3, fx:{prod:1.12, capacity:1.08}, desc:'Robots pull the shots, baristas talk to guests: staff serve 12% more and every café has 8% more room.'},
+    {id:'carbon',   name:'Carbon-neutral cafés',     cost:250000, months:6, chance:0.80, req:['smartcafe','direct'], lvl:3, fx:{overhead:0.97}, rep:6, desc:'Renewable power and offset shipping: overhead −3% and a big reputation boost.'},
+    {id:'reserve',  name:'Reserve roastery concept', cost:600000, months:8, chance:0.65, req:['origin','roasting'], lvl:4, fx:{quality:0.04, demand:1.03}, rep:6, desc:'A showpiece roastery brand: +0.04 quality, +3% demand and a big reputation boost.'},
+    {id:'nextgen',  name:'Next-gen café platform',   cost:900000, months:9, chance:0.60, req:['robotbar','personal'], lvl:4, fx:{prod:1.08, demand:1.04, overhead:0.95}, desc:'Breakthrough: robots, AI and your app as one system. Staff +8% productive, +4% demand, overhead −5%.'},
+  ],
+  food:[
+    {id:'chef',     name:'Chef development program', cost:80000,  months:4, chance:0.85, req:['menu_rd'], lvl:1, fx:{quality:0.03, sat:1}, desc:'Grow your own head chefs: +0.03 quality, +1 satisfaction.'},
+    {id:'tiers',    name:'Loyalty tiers',            cost:90000,  months:4, chance:0.85, req:['loyalty'], lvl:1, fx:{demand:1.03, sat:1}, desc:'VIP perks for your best regulars: +3% demand, +1 satisfaction.'},
+    {id:'kds',      name:'Kitchen display system',   cost:70000,  months:3, chance:0.90, req:['kitchen_sys'], lvl:1, fx:{prod:1.05, sat:1}, desc:'Screens replace paper tickets: cooks 5% faster, fewer wrong orders (+1 satisfaction).'},
+    {id:'ghost',    name:'Ghost kitchens',           cost:220000, months:5, chance:0.80, req:['delivery','kitchen_sys'], lvl:2, fx:{demand:1.05, cardFee:0.01}, desc:'Delivery-only kitchens behind your restaurants: +5% demand, but apps take another 1% of revenue.'},
+    {id:'waste',    name:'Food-waste analytics',     cost:150000, months:4, chance:0.85, req:['commissary'], lvl:2, fx:{cogs:()=>0.96}, rep:2, desc:'Weigh every bin, cut every leftover: food costs −4% and a small reputation boost.'},
+    {id:'somm',     name:'Sommelier program',        cost:120000, months:4, chance:0.85, req:['liquor'], lvl:2, fx:{quality:0.03, sat:2}, rep:2, desc:'Wine pairings at every sit-down: +0.03 quality, +2 satisfaction.'},
+    {id:'personal', name:'Personalized offers AI',   cost:260000, months:6, chance:0.70, req:['tiers','app'], lvl:3, fx:{demand:1.04, sat:1}, desc:'The right deal to the right guest: +4% demand, +1 satisfaction.'},
+    {id:'robot',    name:'Robotic prep line',        cost:450000, months:7, chance:0.65, req:['kds','commissary'], lvl:3, fx:{prod:1.10, cogs:()=>0.97}, desc:'Robots chop, fry and portion: cooks 10% more productive, food costs −3%.'},
+    {id:'regen',    name:'Regenerative farm network',cost:300000, months:6, chance:0.75, req:['sourcing','waste'], lvl:3, fx:{quality:0.03}, rep:6, desc:'Farms that rebuild their soil grow you better food: +0.03 quality and a big reputation boost.'},
+    {id:'tasting',  name:'Signature tasting menu',   cost:600000, months:8, chance:0.60, req:['somm','chef'], lvl:4, fx:{quality:0.05, demand:1.02}, rep:8, desc:'A critics\' darling: +0.05 quality, +2% demand and a huge reputation boost.'},
+    {id:'autokit',  name:'Autonomous kitchen network',cost:900000,months:9, chance:0.60, req:['robot','personal'], lvl:4, fx:{prod:1.08, demand:1.04, overhead:0.95}, desc:'Breakthrough: every kitchen runs on one brain. Staff +8% productive, +4% demand, overhead −5%.'},
+  ],
+  gym:[
+    {id:'nutrition',name:'Nutrition coaching',       cost:60000,  months:3, chance:0.90, req:['pt_cert'], lvl:1, fx:{churn:0.95, sat:1}, desc:'Meal plans that get results: churn −5%, +1 satisfaction.'},
+    {id:'community',name:'Community challenges',     cost:70000,  months:3, chance:0.90, req:['app'], lvl:1, fx:{churn:0.94, demand:1.02}, desc:'Monthly leaderboards and team events: churn −6%, +2% signups.'},
+    {id:'corporate',name:'Corporate wellness sales', cost:120000, months:4, chance:0.85, req:['retention'], lvl:2, fx:{demand:1.05}, desc:'Sell memberships to employers by the hundred: +5% signups.'},
+    {id:'strength', name:'Connected strength floor', cost:180000, months:5, chance:0.80, req:['equipment'], lvl:2, fx:{quality:0.03, capacity:1.05}, desc:'Racks that count reps and set weights: +0.03 quality, room for 5% more members.'},
+    {id:'solar',    name:'On-site solar & batteries',cost:140000, months:5, chance:0.85, req:['energy'], lvl:2, fx:{overhead:0.94}, rep:2, desc:'Your roofs pay your power bill: overhead −6% and a small reputation boost.'},
+    {id:'biometric',name:'Body scans & biometrics',  cost:200000, months:5, chance:0.80, req:['recovery','wearables'], lvl:2, fx:{churn:0.93, sat:2}, desc:'Members see their progress in numbers: churn −7%, +2 satisfaction.'},
+    {id:'vr',       name:'Immersive VR classes',     cost:300000, months:6, chance:0.70, req:['streaming'], lvl:3, fx:{demand:1.04, sat:1}, desc:'Cycle through the Alps from the studio: +4% signups, +1 satisfaction.'},
+    {id:'longevity',name:'Longevity clinic',         cost:420000, months:7, chance:0.65, req:['biometric','nutrition'], lvl:3, fx:{quality:0.04, churn:0.95}, rep:4, desc:'Doctors, bloodwork and plans to live longer: +0.04 quality, churn −5% and a reputation boost.'},
+    {id:'wellness', name:'Total wellness platform',  cost:900000, months:9, chance:0.60, req:['longevity','ai_coach','vr'], lvl:4, fx:{churn:0.90, demand:1.04, sat:2}, rep:5, desc:'Breakthrough: training, food, sleep and medicine in one membership. Churn −10%, +4% signups, +2 satisfaction.'},
+  ],
+  sneakers:[
+    {id:'athletes', name:'Athlete endorsements',     cost:120000, months:4, chance:0.85, req:['hype'], lvl:1, fx:{hype:1.10, demand:1.03}, rep:2, desc:'Pros wear your shoes on TV: +3% demand and drops draw 10% more buyers.'},
+    {id:'app',      name:'Sneaker app & raffles',    cost:100000, months:4, chance:0.85, req:['ecom'], lvl:1, fx:{hype:1.15, demand:1.02}, desc:'Raffles and early access in your own app: drops draw 15% more buyers, +2% demand.'},
+    {id:'custom',   name:'Custom shoe builder',      cost:200000, months:5, chance:0.80, req:['ecom','knit'], lvl:2, fx:{demand:1.04, quality:0.02}, desc:'Pick every color and material online: +4% demand, +0.02 quality.'},
+    {id:'resale',   name:'Authenticated resale',     cost:140000, months:5, chance:0.80, req:['app'], lvl:2, fx:{demand:1.03}, rep:2, desc:'Verified resale keeps your shoes valuable: +3% demand and a small reputation boost.'},
+    {id:'biomech',  name:'Biomechanics lab',         cost:220000, months:6, chance:0.75, req:['sig_tech'], lvl:2, fx:{quality:0.03}, rep:3, desc:'Motion-capture every stride: +0.03 quality and a reputation boost.'},
+    {id:'robotics', name:'Robotic factory cells',    cost:450000, months:7, chance:0.65, req:['knit','fulfil'], lvl:3, fx:{prod:1.10, cogs:()=>0.94}, desc:'Robots glue and stitch: production costs −6%, warehouse staff 10% more productive.'},
+    {id:'insole',   name:'Smart insole sensors',     cost:300000, months:6, chance:0.70, req:['biomech'], lvl:3, fx:{quality:0.02, demand:1.02}, desc:'Shoes that coach your running form: +0.02 quality, +2% demand.'},
+    {id:'circular', name:'Take-back & recycling loop',cost:260000,months:6, chance:0.75, req:['sustain','resale'], lvl:3, fx:{cogs:()=>0.98}, rep:6, desc:'Old pairs become new soles: costs −2% and a big reputation boost.'},
+    {id:'calendar', name:'Global drop calendar',     cost:280000, months:6, chance:0.75, req:['collab','athletes'], lvl:3, fx:{hype:1.20}, desc:'Coordinated worldwide releases: drops draw 20% more buyers.'},
+    {id:'selflace', name:'Self-lacing smart shoe',   cost:900000, months:9, chance:0.55, req:['insole','robotics'], lvl:4, fx:{quality:0.05, hype:1.15, demand:1.03}, rep:6, desc:'Breakthrough: the shoe everyone talks about. +0.05 quality, +3% demand, drops draw 15% more buyers.'},
+  ],
+  apps:[
+    {id:'abtest',   name:'A/B testing platform',     cost:70000,  months:3, chance:0.90, req:['analytics'], lvl:1, fx:{churn:0.95, demand:1.02}, desc:'Test every change on real users first: churn −5%, +2% installs.'},
+    {id:'push',     name:'Smart notifications',      cost:90000,  months:3, chance:0.85, req:['abtest'], lvl:1, fx:{churn:0.94}, desc:'The right nudge at the right time: churn −6%.'},
+    {id:'premiumux',name:'Premium tier redesign',    cost:120000, months:4, chance:0.85, req:['store','abtest'], lvl:2, fx:{arpu:1.08}, desc:'Plans people want to pay for: subscription revenue per user +8%.'},
+    {id:'edge',     name:'Edge network',             cost:180000, months:5, chance:0.80, req:['scale'], lvl:2, fx:{userCost:0.8, sat:1}, desc:'Servers close to every user: server costs −20%, snappier app (+1 satisfaction).'},
+    {id:'zerotrust',name:'Zero-trust security',      cost:140000, months:5, chance:0.85, req:['security'], lvl:2, fx:{breach:0.5}, rep:2, desc:'Every request verified: breaches half as likely again and a small reputation boost.'},
+    {id:'devices',  name:'Watch & car apps',         cost:120000, months:4, chance:0.85, req:['localize'], lvl:2, fx:{demand:1.04}, desc:'Your app on wrists and dashboards: +4% installs.'},
+    {id:'genai',    name:'Generative AI features',   cost:400000, months:7, chance:0.65, req:['ml','edge','push'], lvl:3, fx:{quality:0.04, viral:1.15, churn:0.94}, desc:'An assistant inside your app: +0.04 quality, word of mouth +15%, churn −6%.'},
+    {id:'sso',      name:'Enterprise SSO & compliance',cost:250000,months:6,chance:0.75, req:['b2b','zerotrust'], lvl:3, fx:{arpu:1.06}, rep:2, desc:'What big companies need before they sign: subscription revenue per user +6%.'},
+    {id:'superapp', name:'Super-app platform',       cost:900000, months:9, chance:0.55, req:['genai','creator'], lvl:4, fx:{demand:1.06, viral:1.20, arpu:1.06}, desc:'Breakthrough: one app for everything. +6% installs, word of mouth +20%, revenue per user +6%.'},
+  ],
+  drinks:[
+    {id:'flavorlab',name:'Flavor lab',               cost:90000,  months:4, chance:0.85, req:['sugarfree'], lvl:1, fx:{quality:0.02, demand:1.03}, desc:'Taste panels every week: +0.02 quality, +3% demand.'},
+    {id:'dtc',      name:'Direct-to-consumer store', cost:80000,  months:3, chance:0.90, req:['crm'], lvl:1, fx:{demand:1.02, netShare:0.01}, desc:'Sell cases online too: +2% demand and you keep 1% more of the price.'},
+    {id:'teams',    name:'Pro team partnerships',    cost:180000, months:5, chance:0.80, req:['sports'], lvl:2, fx:{demand:1.04}, rep:3, desc:'The official drink on the sideline: +4% demand and a reputation boost.'},
+    {id:'tradeai',  name:'Trade promotion AI',       cost:140000, months:5, chance:0.80, req:['analytics'], lvl:2, fx:{pitch:0.05, velocity:0.9}, desc:'Know which promotions work: +5% pitch odds and retailers are a bit more patient.'},
+    {id:'smartcool',name:'Smart connected coolers',  cost:160000, months:5, chance:0.80, req:['cooler','analytics'], lvl:2, fx:{demand:1.03, velocity:0.9}, desc:'Coolers that report when they run low: +3% demand, fewer empty shelves.'},
+    {id:'functional',name:'Functional ingredients',  cost:300000, months:6, chance:0.70, req:['protein','flavorlab'], lvl:3, fx:{quality:0.04}, rep:3, desc:'Adaptogens, electrolytes and real science: +0.04 quality and a reputation boost.'},
+    {id:'aseptic',  name:'Aseptic filling line',     cost:450000, months:7, chance:0.65, req:['plant'], lvl:3, fx:{cogs:()=>0.93}, desc:'Shelf-stable without preservatives: production costs −7%.'},
+    {id:'evfleet',  name:'Electric delivery fleet',  cost:350000, months:6, chance:0.75, req:['dsd'], lvl:3, fx:{netShare:0.02}, rep:3, desc:'Cheaper, quieter trucks: you keep 2% more of the shelf price and a reputation boost.'},
+    {id:'biotech',  name:'Fermentation biotech',     cost:380000, months:7, chance:0.65, req:['functional'], lvl:3, fx:{quality:0.03, cogs:()=>0.97}, desc:'Brew your own ingredients: +0.03 quality, costs −3%.'},
+    {id:'hydration',name:'Personalized hydration',   cost:900000, months:9, chance:0.55, req:['biotech','smartcool','aseptic'], lvl:4, fx:{demand:1.05, quality:0.03}, rep:5, desc:'Breakthrough: a drink made for each body. +5% demand, +0.03 quality and a big reputation boost.'},
+  ],
+  cars:[
+    {id:'fimenu',   name:'F&I menu selling',         cost:70000,  months:3, chance:0.90, req:['crm'], lvl:1, fx:{cogs:p=>p.id==='fi'?0.9:1, sat:1}, desc:'Clear, honest finance menus: financing costs −10%, +1 satisfaction.'},
+    {id:'svcapp',   name:'Service scheduling app',   cost:70000,  months:3, chance:0.90, req:['express'], lvl:1, fx:{prod:1.05, sat:1}, desc:'Book service from your phone: staff 5% more productive, +1 satisfaction.'},
+    {id:'telematics',name:'Connected-car telematics',cost:130000, months:4, chance:0.85, req:['svcapp'], lvl:2, fx:{demand:1.02, sat:2}, desc:'Cars call in before they break: +2% customers, +2 satisfaction.'},
+    {id:'fleet',    name:'Fleet & rental sales',     cost:160000, months:5, chance:0.80, req:['oem'], lvl:2, fx:{demand:1.04}, desc:'Sell to companies and rental firms by the dozen: +4% customers.'},
+    {id:'pricingai',name:'Used-car pricing AI',      cost:180000, months:5, chance:0.80, req:['recon','online'], lvl:2, fx:{cogs:p=>(p.id==='used'||p.id==='cpo')?0.99:1, demand:1.02}, desc:'Buy right, price right: used-car costs −1% and +2% customers.'},
+    {id:'evsvc',    name:'EV battery service center',cost:260000, months:6, chance:0.75, req:['ev'], lvl:3, fx:{quality:0.03}, rep:3, desc:'Diagnose and rebuild batteries in-house: +0.03 quality and a reputation boost.'},
+    {id:'subs',     name:'Car subscription program', cost:300000, months:6, chance:0.70, req:['online','cpo'], lvl:3, fx:{demand:1.04, sat:1}, desc:'One monthly fee for car, insurance and service: +4% customers, +1 satisfaction.'},
+    {id:'robotaxi', name:'Robotaxi fleet partnership',cost:900000,months:9, chance:0.55, req:['evsvc','subs'], lvl:4, fx:{demand:1.05, overhead:0.96}, rep:5, desc:'Breakthrough: you service and sell the self-driving fleet. +5% customers, overhead −4%, big reputation boost.'},
+  ],
+  grocery:[
+    {id:'local',    name:'Local farm network',       cost:80000,  months:4, chance:0.85, req:['freshprog','coldchain'], lvl:1, fx:{quality:0.02}, rep:3, desc:'Produce from farms within 100 miles: +0.02 quality and a reputation boost.'},
+    {id:'tiers',    name:'Loyalty app & tiers',      cost:90000,  months:4, chance:0.85, req:['loyalty'], lvl:1, fx:{demand:1.03, sat:1}, desc:'Digital coupons and member prices: +3% shoppers, +1 satisfaction.'},
+    {id:'premiumpl',name:'Premium store-brand line', cost:160000, months:5, chance:0.80, req:['private'], lvl:2, fx:{quality:0.03, cogs:()=>0.98}, desc:'A gourmet label of your own: +0.03 quality, costs −2%.'},
+    {id:'robots',   name:'Shelf-scanning robots',    cost:200000, months:5, chance:0.80, req:['pos','forecast'], lvl:2, fx:{prod:1.05, cogs:()=>0.99}, desc:'Robots spot empty shelves and wrong prices: staff 5% more productive, costs −1%.'},
+    {id:'micro',    name:'Micro-fulfillment centers',cost:380000, months:7, chance:0.70, req:['ecommerce'], lvl:3, fx:{prod:1.06, demand:1.02}, desc:'Robotic pick rooms behind your stores: staff 6% more productive, +2% shoppers.'},
+    {id:'vertical', name:'Vertical farms',           cost:350000, months:7, chance:0.70, req:['local'], lvl:3, fx:{cogs:p=>p.id==='fresh'?0.92:1}, rep:4, desc:'Greens grown on site all year: fresh produce costs −8% and a reputation boost.'},
+    {id:'personal', name:'Personalized coupons AI',  cost:260000, months:6, chance:0.70, req:['tiers','forecast'], lvl:3, fx:{demand:1.03, cogs:()=>0.99}, desc:'Every shopper sees their own deals: +3% shoppers, costs −1%.'},
+    {id:'nocheck',  name:'Checkout-free stores',     cost:450000, months:7, chance:0.65, req:['robots'], lvl:3, fx:{prod:1.08, sat:2}, desc:'Cameras charge shoppers as they walk out: staff 8% more productive, +2 satisfaction.'},
+    {id:'automart', name:'Autonomous supermarket',   cost:900000, months:9, chance:0.55, req:['nocheck','micro','personal'], lvl:4, fx:{prod:1.06, overhead:0.94, demand:1.03}, desc:'Breakthrough: stores that run and restock themselves. Staff +6% productive, overhead −6%, +3% shoppers.'},
+  ],
+  hotels:[
+    {id:'design',   name:'Design-led renovations',   cost:100000, months:4, chance:0.85, req:[], lvl:1, fx:{quality:0.02, wear:0.85}, rep:2, desc:'Rooms people photograph: +0.02 quality, rooms wear 15% slower.'},
+    {id:'concierge',name:'Digital concierge',        cost:90000,  months:3, chance:0.90, req:['keyless'], lvl:1, fx:{sat:2}, desc:'Text the hotel for anything: +2 satisfaction.'},
+    {id:'tiers',    name:'Elite status tiers',       cost:140000, months:5, chance:0.80, req:['loyalty'], lvl:2, fx:{demand:1.03, sat:1}, desc:'Upgrades and late checkout for frequent guests: +3% room nights, +1 satisfaction.'},
+    {id:'dynamic',  name:'AI dynamic pricing',       cost:160000, months:5, chance:0.80, req:['revmgmt'], lvl:2, fx:{demand:1.03}, desc:'Prices that move with events and weather: +3% room nights.'},
+    {id:'signature',name:'Signature restaurant',     cost:180000, months:5, chance:0.80, req:['kitchen','design'], lvl:2, fx:{quality:0.03}, rep:3, desc:'A restaurant locals book too: +0.03 quality and a reputation boost.'},
+    {id:'robots',   name:'Service robots',           cost:380000, months:7, chance:0.65, req:['concierge','dynamic'], lvl:3, fx:{prod:1.08, overhead:0.97}, desc:'Robots deliver towels and room service: staff 8% more productive, overhead −3%.'},
+    {id:'retreats', name:'Wellness retreats',        cost:300000, months:6, chance:0.75, req:['spa','signature'], lvl:3, fx:{demand:1.03}, rep:3, desc:'Packaged weekends of spa, food and yoga: +3% room nights and a reputation boost.'},
+    {id:'netzero',  name:'Net-zero hotels',          cost:300000, months:6, chance:0.75, req:['energy','design'], lvl:3, fx:{overhead:0.95}, rep:5, desc:'Heat pumps, solar and no single-use plastic: overhead −5% and a big reputation boost.'},
+    {id:'luxury',   name:'Luxury collection brand',  cost:900000, months:9, chance:0.55, req:['retreats','tiers','robots'], lvl:4, fx:{quality:0.04, demand:1.04}, rep:6, desc:'Breakthrough: a five-star collection under your name. +0.04 quality, +4% room nights, big reputation boost.'},
+  ],
+  clothing:[
+    {id:'stylists', name:'Online styling service',   cost:90000,  months:4, chance:0.85, req:['ecom'], lvl:1, fx:{demand:1.03, sat:1}, desc:'Stylists pick outfits for each customer: +3% demand, +1 satisfaction.'},
+    {id:'creators', name:'Creator ambassador program',cost:100000,months:4, chance:0.85, req:['hype'], lvl:1, fx:{hype:1.10, demand:1.02}, desc:'Creators wear and share your pieces: +2% demand and drops draw 10% more buyers.'},
+    {id:'tryon',    name:'Virtual try-on',           cost:180000, months:5, chance:0.80, req:['stylists'], lvl:2, fx:{demand:1.03, holding:0.9}, desc:'See it on you before you buy: +3% demand and fewer returns sitting in stock.'},
+    {id:'resale',   name:'Resale & repair program',  cost:140000, months:5, chance:0.80, req:['sustain'], lvl:2, fx:{demand:1.02}, rep:4, desc:'Buy back, mend and resell your own clothes: +2% demand and a reputation boost.'},
+    {id:'runway',   name:'Runway show',              cost:200000, months:5, chance:0.80, req:['collab'], lvl:2, fx:{hype:1.20}, rep:3, desc:'Your own fashion-week show: drops draw 20% more buyers and a reputation boost.'},
+    {id:'smartfab', name:'Smart textiles lab',       cost:320000, months:6, chance:0.70, req:['techfabric','trend'], lvl:3, fx:{quality:0.04}, rep:3, desc:'Fabrics that heat, cool and repair: +0.04 quality and a reputation boost.'},
+    {id:'aidesign', name:'AI design studio',         cost:300000, months:6, chance:0.70, req:['tryon','trend'], lvl:3, fx:{demand:1.03, quality:0.02}, desc:'Designs drawn from what customers try on: +3% demand, +0.02 quality.'},
+    {id:'ondemand', name:'On-demand manufacturing',  cost:400000, months:7, chance:0.65, req:['nearshore','cutting','forecast'], lvl:3, fx:{holding:0.7, cogs:()=>0.98}, desc:'Make it after it sells: holding costs −30%, production costs −2%.'},
+    {id:'couture',  name:'Couture house',            cost:900000, months:9, chance:0.55, req:['smartfab','runway','aidesign'], lvl:4, fx:{quality:0.05, hype:1.20}, rep:6, desc:'Breakthrough: a couture label that sets the season. +0.05 quality, drops draw 20% more buyers, big reputation boost.'},
+  ],
+};
+// Research programs every company can run: they change how R&D itself works.
+const RND_SHARED = [
+  {id:'x_grants', name:'R&D tax credits',      cost:40000,  months:2, chance:0.95, req:[], lvl:1, need:3, prog:true, desc:'File for the research credit: every future R&D project costs 15% less.'},
+  {id:'x_lab',    name:'Innovation lab',       cost:300000, months:6, chance:0.85, req:[], lvl:2, need:6, prog:true, desc:'A dedicated research building: one more R&D team.'},
+  {id:'x_patents',name:'Patent portfolio',     cost:150000, months:4, chance:0.85, req:['x_grants'], lvl:2, need:8, prog:true, rep:2, desc:'Patent what you invented and license it: royalties worth 0.4% of revenue every month (at least $3K), plus a small reputation boost.'},
+  {id:'x_skunk',  name:'Skunkworks team',      cost:450000, months:6, chance:0.75, req:['x_lab'], lvl:3, prog:true, desc:'Your best engineers, no red tape: projects finish 25% faster and succeed 5% more often.'},
+];
+const RND_FRANCHISE = [
+  {id:'x_frman',  name:'Franchise operations manual', cost:60000,  months:3, chance:0.95, req:[], lvl:1, prog:true, desc:'Every recipe, process and checklist in one binder: new franchisees start 5 points better and 10% more people apply.'},
+  {id:'x_frportal',name:'Franchisee portal',          cost:140000, months:4, chance:0.85, req:['x_frman'], lvl:2, prog:true, desc:'Training videos, ordering and reports online: franchisees improve a little every month and are happier.'},
+];
+for (const id in RND_MORE){ const I=INDUSTRIES[id]; I.rnd.push(...RND_MORE[id], ...RND_SHARED.map(x=>Object.assign({},x)), ...(I.franchise?RND_FRANCHISE.map(x=>Object.assign({},x)):[])); }
 const INDUSTRY_IDS = Object.keys(INDUSTRIES);
 const NAME_HINTS = {coffee:'Northside Coffee',food:'Smoke & Salt Kitchen',gym:'Ironhouse Fitness',sneakers:'Stride Athletics',apps:'Pocketful Labs',drinks:'Peak Hydration',
   cars:'Riverside Motors',grocery:'Green Basket Market',hotels:'Lantern Lodge',clothing:'Plainsight Apparel'};
@@ -2372,11 +2510,19 @@ function bookMonth(s,c,m){
     for (const id in out.cityRev) b.revByCity[id]=(b.revByCity[id]||0)+out.cityRev[id]*k; }
   if (out && ind.model==='goods') bookGoods(s,c,out);
   // franchise royalties and fees: their sales are not ours, only the cut we take
+  const fund={total:0, by:{}};
   for (const u of frUnits(c)){ if (u.status!=='open'){ u.last={building:true}; continue; }
     const r=m.locs[u.id]; if (!r) continue; const roy=r.revenue*c.franchise.royalty; u.lastRoyalty=roy;
     u.quits=u.staff.fte*quitRate(c,u); u.last=Object.assign({},r,{royalty:roy, morale:u.morale, sat:u.sat, fte:u.staff.fte});
+    const fe=frEcon(s,c,u,r,roy); u.profit=fe.profit; u.last.frProfit=fe.profit; u.last.fund=fe.fund;
+    if (fe.fund>0){ fund.total+=fe.fund; fund.by[u.cityId]=(fund.by[u.cityId]||0)+fe.fund; }
     b.revenue+=roy; b.revByProduct.franchise=(b.revByProduct.franchise||0)+roy; }
+  c.frFund=fund;
+  if (c.isPlayer && ind.franchise && c.franchise){ const sc=frSupportCost(s,c);
+    if (sc.center){ b.other+=sc.center; b.otherNotes.push('Franchise training center'); }
+    if (sc.consultants){ b.other+=sc.consultants; b.otherNotes.push('Franchise field consultants'); } }
   if (b.franchiseFees){ b.revenue+=b.franchiseFees; b.revByProduct.franchise=(b.revByProduct.franchise||0)+b.franchiseFees; }
+  if (c.isPlayer && hasTech(c,'x_patents')){ const lic=Math.max(3000*priceLevel(s), b.revenue*0.004); b.revenue+=lic; b.revByProduct.licensing=(b.revByProduct.licensing||0)+lic; }
   const gr = m.grocery && m.grocery[c.id];
   if (gr){ b.revenue+=gr.revenue; b.cogs+=gr.cogs; b.revByProduct.grocery=(b.revByProduct.grocery||0)+gr.revenue; c.lastGrocery=gr; }
   if (c.isPlayer && c.intl) bookIntl(s,c,b);   // international markets
@@ -3569,25 +3715,52 @@ function groceryDemand(s,c,m){
 }
 
 // ---- R&D ----
-function rndSlots(c){ return 1 + (c.execs.cto?1:0); }
-function rndCost(s,c,proj){ return Math.round(proj.cost*priceLevel(s)*((c.research.failed[proj.id]||0)?0.6:1)*(c.bg==='engineer'?0.9:1)); }
-function rndMonths(c,proj){ return c.bg==='engineer' ? Math.max(1,Math.round(proj.months*0.75)) : proj.months; }
+function rndSlots(c){ return 1 + (c.execs.cto?1:0) + (hasTech(c,'x_lab')?1:0); }
+function rndCost(s,c,proj){ return Math.round(proj.cost*priceLevel(s)*((c.research.failed[proj.id]||0)?0.6:1)*(c.bg==='engineer'?0.9:1)*(hasTech(c,'x_grants')?0.85:1)); }
+function rndMonths(c,proj){ let m=proj.months*(c.bg==='engineer'?0.75:1)*(hasTech(c,'x_skunk')?0.75:1); return m<proj.months ? Math.max(1,Math.round(m)) : proj.months; }
+// The highest company stage ever reached: research stays open after a bad year.
+function stageReached(s){ return Math.max(s.sizeMax??0, sizeTier(s)); }
+function techCount(c){ return Object.keys(c.tech||{}).length; }
 function rndState(s,c,proj){
   if (hasTech(c,proj.id)) return 'done';
   if (c.research.active.some(a=>a.id===proj.id)) return 'active';
   if (!proj.req.every(r=>hasTech(c,r))) return 'locked';
+  if ((proj.lvl||0)>stageReached(s)) return 'gated';   // your company is not big enough yet
+  if (proj.need && techCount(c)<proj.need) return 'locked';
   return 'available';
 }
+// Why a project cannot start yet, in words.
+function rndWhy(s,c,proj){
+  const ind=IND(s), miss=proj.req.filter(r=>!hasTech(c,r)).map(r=>ind.rnd.find(x=>x.id===r).name), out=[];
+  if (miss.length) out.push('Needs '+miss.join(' + '));
+  if ((proj.lvl||0)>stageReached(s)) out.push('Opens when you become a '+SIZE_STAGES[proj.lvl].name.toLowerCase());
+  if (proj.need && techCount(c)<proj.need) out.push(`Needs ${proj.need} completed projects (you have ${techCount(c)})`);
+  return out.join(' · ');
+}
+// Projects that list this one as a requirement: what it leads to.
+function rndLeadsTo(s,id){ return IND(s).rnd.filter(x=>x.req.includes(id)); }
+function rndDepth(s,id,memo={}){ if (memo[id]!=null) return memo[id]; const x=IND(s).rnd.find(y=>y.id===id);
+  return memo[id] = x.req.reduce((a,r)=>Math.max(a,rndDepth(s,r,memo)+1),0); }
+// Pay 50% more for the rest of a project to finish it in about half the remaining time. Once per project.
+function rushResearch(s,id){
+  const c=player(s), a=c.research.active.find(x=>x.id===id); if (!a) return {ok:false, why:'Not running'};
+  if (a.rushed) return {ok:false, why:'Already rushed'};
+  if (a.left<2) return {ok:false, why:'Finishing this month anyway'};
+  const rest=a.monthly*a.left, left=Math.max(1,Math.ceil(a.left/2));
+  a.monthly=rest*1.5/left; a.left=left; a.rushed=true;
+  return {ok:true, left, extra:Math.round(rest*0.5)};
+}
+function rushCost(c,id){ const a=c.research.active.find(x=>x.id===id); return a ? Math.round(a.monthly*a.left*0.5) : 0; }
 function startResearch(s,id){
   const c=player(s), proj=IND(s).rnd.find(x=>x.id===id); if (!proj) return {ok:false};
-  if (rndState(s,c,proj)!=='available') return {ok:false, why:'Not available'};
+  const st0=rndState(s,c,proj); if (st0!=='available') return {ok:false, why: st0==='locked'||st0==='gated' ? rndWhy(s,c,proj) : 'Not available'};
   if (c.research.active.length>=rndSlots(c)) return {ok:false, why: c.execs.cto?'Both R&D teams are busy':'Your R&D team is busy. A CTO adds a second team.'};
   const total=rndCost(s,c,proj);
   const mo=rndMonths(c,proj); c.research.active.push({id, left:mo, months:mo, monthly:total/mo, spent:0, t:s.t});
   return {ok:true};
 }
 function cancelResearch(s,id){ const c=player(s); c.research.active=c.research.active.filter(a=>a.id!==id); }
-function rndChance(c,proj){ return Math.min(0.98, proj.chance + (c.execs.cto? 0.12*c.execs.cto.skill/100 : 0)); }
+function rndChance(c,proj){ return Math.min(0.98, proj.chance + (c.execs.cto? 0.12*c.execs.cto.skill/100 : 0) + (hasTech(c,'x_skunk')?0.05:0)); }
 function bookResearch(s,c){ for (const a of c.research.active){ c.books.rnd += a.monthly; a.spent += a.monthly; } }
 function advanceResearch(s,c,ctx){
   const done=[];
@@ -3609,35 +3782,114 @@ function advanceResearch(s,c,ctx){
 
 // ---- franchising ----
 const FR_STANDARDS = {relaxed:{name:'Relaxed', mu:0.84, sd:0.12, apps:1.45}, standard:{name:'Standard', mu:0.95, sd:0.08, apps:1}, strict:{name:'Strict', mu:1.03, sd:0.05, apps:0.55}};
+const FR_REVIEW = {mu:0.90, sd:0.12, apps:1.3};   // you screen applicants yourself: more of them, of every kind
+const FR_CENTER_COST=250000, FR_CENTER_UPKEEP=6000, FR_CONSULT=500;   // dollars, before price level
+// Fills in fields that older saves do not have.
+function frCfg(c){ const f = c.franchise ||= {on:false, royalty:0.06, fee:35000, standards:'standard', unlocked:false};
+  if (f.review==null) Object.assign(f,{review:false, adFund:0, center:false, consultants:false, apps:[], areas:[], closed:0, nextApp:1});
+  return f; }
 function healthyLocs(s,c){ return openLocs(c).filter(l=>s.t-l.openedT>=6 && l.last && l.last.profit>0).length; }
 function franchiseUnlocked(s,c){ return c.franchise.unlocked || healthyLocs(s,c)>=(c.bg==='insider'?7:10); }
+function frHappyAvg(c){ const u=openFr(c).filter(x=>x.happy!=null); return u.length? sum(u.map(x=>x.happy))/u.length : null; }
 function franchiseInterest(s,c){
-  const f=c.franchise, nat=nationalAwareness(c), st=FR_STANDARDS[f.standards];
-  const lam = (0.3 + 2.2*nat + (c.rep-50)/50)*Math.pow(0.06/f.royalty,1.5)*Math.pow(35000/f.fee,0.8)*st.apps*econMult(s);
-  return Math.max(0,lam*(c.bg==='insider'?1.3:1));
+  const f=frCfg(c), nat=nationalAwareness(c), st=f.review ? FR_REVIEW : FR_STANDARDS[f.standards];
+  let lam = 0.8*(0.3 + 2.2*nat + (c.rep-50)/50)*Math.pow(0.06/f.royalty,1.5)*Math.pow(35000/f.fee,0.8)*st.apps*econMult(s);
+  if (c.bg==='insider') lam*=1.3;
+  if (hasTech(c,'x_frman')) lam*=1.1;
+  const h=frHappyAvg(c); if (h!=null) lam*=0.7+0.6*h/100;   // franchisees talk: happy ones bring their friends
+  lam*=1-1.5*(f.adFund||0);                                  // the ad fund comes out of their pocket
+  return Math.max(0,lam);
 }
 function frRating(u){ return clamp(25+60*(u.fq-0.7)/0.45, 8, 92); }
+function frPickCity(s,c,region){
+  const ws = CITIES.map(city=>{ if (region && city.region!==region) return 0;
+    const all=sum(s.companies.filter(x=>x.alive).map(x=>x.locations.filter(l=>l.cityId===city.id).length+frUnits(x).filter(u=>u.cityId===city.id).length));
+    const room=Math.max(0, slotsInCity(s,city.id)*0.55-all); const aw=c.brand[city.id]?c.brand[city.id].aw:0.3*nationalAwareness(c);
+    return room<1?0: city.pop*(aw+0.04)*Math.sqrt(room); });
+  return sum(ws)>0 ? weightedPick(s,CITIES,(x,i)=>ws[i]) : null;
+}
+function frQBonus(c){ const f=frCfg(c); return (hasTech(c,'x_frman')?0.05:0)+(f.center?0.06:0); }
+function makeFrUnit(s,c,cityId,owner,fq,opts={}){
+  const ind=IND(s), fs0=(ind.frSites||['street','street','suburb','suburb','mall','campus']).filter(k=>ind.sites[k]), site=opts.site || (fs0.length? pick(s,fs0) : (ind.frSite||ind.startSite));
+  const u={id:c.id+'-f'+(c.nextFr++), fr:true, cityId, site, status:'building', buildLeft:2, openedT:null, ramp:0.75, fq, owner,
+    format:ind.frFormat, staff:{fte:5,wage:1}, morale:64, sat:62, skill:0.5, condition:1, capMult:1, rent:0, rentLockUntil:-1, manager:null, union:false, lastRoyalty:0, last:null, signedT:s.t,
+    happy:65, sad:0};
+  Object.assign(u, opts.over||{});
+  c.franchises.push(u);
+  if (!c.brand[cityId]) c.brand[cityId]={aw:entryAwareness(c,cityId)};
+  return u;
+}
+// Someone who wants to buy a franchise. Area developers commit to several units in one region.
+function frApplicant(s,c){
+  const f=frCfg(c), st=f.review ? FR_REVIEW : FR_STANDARDS[f.standards], city=frPickCity(s,c); if (!city) return null;
+  const fq=clamp(round2(st.mu+gauss(s)*st.sd+frQBonus(c)),0.6,1.15);
+  const area = openFr(c).length>=5 && chance(s, clamp(0.05+nationalAwareness(c)*0.25,0.05,0.18)), n = area ? rint(s,3,5) : 1;
+  return {id:'a'+(f.nextApp++), owner:personName(s)+(area?' Development':chance(s,0.5)?' Group':' Holdings'), cityId:city.id, region:city.region, fq,
+    exp:clamp(Math.round((fq-0.6)*30+gauss(s)*3),0,30), n, kind:area?'area':'single', t:s.t, expires:s.t+3};
+}
+function frFee(s,c,a){ const f=frCfg(c); return Math.round((a.kind==='area' ? a.n*f.fee*0.8 : f.fee)*priceLevel(s)); }
+function signApplicant(s,c,a){
+  const f=frCfg(c), ind=IND(s), fee=frFee(s,c,a); c.books.franchiseFees += fee;
+  makeFrUnit(s,c,a.cityId,a.owner,a.fq);
+  if (a.kind==='area'){ f.areas.push({id:a.id, owner:a.owner, region:a.region, n:a.n, left:a.n-1, fq:a.fq, next:s.t+3, t:s.t});
+    addNews(s,`${a.owner} signs an area development deal: ${a.n} ${c.name} ${ind.locs} across the ${a.region}, starting in ${CITY[a.cityId].name}.`,'player',true); }
+  else addNews(s,`${a.owner} signs on to open a ${c.name} franchise in ${CITY[a.cityId].name}.`,'player',false);
+  return fee;
+}
+function approveApplicant(s,id){ const c=player(s), f=frCfg(c), a=f.apps.find(x=>x.id===id); if (!a) return {ok:false, why:'This applicant is gone'};
+  f.apps=f.apps.filter(x=>x!==a); const fee=signApplicant(s,c,a); return {ok:true, fee}; }
+function declineApplicant(s,id){ const f=frCfg(player(s)); f.apps=f.apps.filter(x=>x.id!==id); return {ok:true}; }
+// Monthly, after the books close: franchisee health, area developers, new applicants.
 function signFranchises(s,c,ctx){
-  const f=c.franchise; if (!f.on || !IND(s).franchise || !franchiseUnlocked(s,c)) return;   // some industries never franchise
+  const ind=IND(s); if (!ind.franchise) return;   // some industries never franchise
+  const f=frCfg(c);
+  frHealth(s,c,ctx);
+  for (const a of f.areas) if (a.left>0 && s.t>=a.next){
+    const city=frPickCity(s,c,a.region)||frPickCity(s,c); if (!city){ a.next=s.t+2; continue; }
+    makeFrUnit(s,c,city.id,a.owner,a.fq); a.left--; a.next=s.t+rint(s,3,4);
+    addNews(s,`${a.owner} opens another ${c.name} franchise, in ${CITY[city.id].name} (${a.n-a.left} of ${a.n}).`,'player',false); }
+  f.areas=f.areas.filter(a=>a.left>0);
+  const gone=f.apps.filter(a=>a.expires<=s.t).length; f.apps=f.apps.filter(a=>a.expires>s.t);
+  if (gone) ctx.headlines.push({text:`${gone} franchise applicant${gone>1?'s':''} gave up waiting for an answer.`, kind:'player', w:1});
+  if (!f.on || !franchiseUnlocked(s,c)) return;
   f.unlocked=true;
   const lam=franchiseInterest(s,c); let n=Math.floor(lam); if (chance(s,lam-n)) n++;
-  n=Math.min(n,4);
-  const ind=IND(s), st=FR_STANDARDS[f.standards];
-  for (let i=0;i<n;i++){
-    const ws = CITIES.map(city=>{ const all=sum(s.companies.filter(x=>x.alive).map(x=>x.locations.filter(l=>l.cityId===city.id).length+frUnits(x).filter(u=>u.cityId===city.id).length));
-      const room=Math.max(0, slotsInCity(s,city.id)*0.55-all); const aw=c.brand[city.id]?c.brand[city.id].aw:0.3*nationalAwareness(c);
-      return room<1?0: city.pop*(aw+0.04)*Math.sqrt(room); });
-    if (sum(ws)<=0) break;
-    const city=weightedPick(s,CITIES,(x,i)=>ws[i]);
-    const fs0=(ind.frSites||['street','street','suburb','suburb','mall','campus']).filter(k=>ind.sites[k]), site=fs0.length? pick(s,fs0) : (ind.frSite||ind.startSite);
-    const u={id:c.id+'-f'+(c.nextFr++), fr:true, cityId:city.id, site, status:'building', buildLeft:2, openedT:null, ramp:0.75,
-      fq:clamp(round2(st.mu+gauss(s)*st.sd),0.6,1.15), owner:personName(s)+(chance(s,0.5)?' Group':' Holdings'),
-      format:ind.frFormat, staff:{fte:5,wage:1}, morale:64, sat:62, skill:0.5, condition:1, capMult:1, rent:0, rentLockUntil:-1, manager:null, union:false, lastRoyalty:0, last:null, signedT:s.t};
-    c.franchises.push(u); c.books.franchiseFees += f.fee*priceLevel(s);
-    if (!c.brand[city.id]) c.brand[city.id]={aw:entryAwareness(c,city.id)};
-    const text=`${u.owner} signs on to open a ${c.name} franchise in ${city.name}.`; addNews(s,text,'player',false);
-  }
-  if (n){ ctx.headlines.push({text:`${n} new franchise${n>1?'s':''} signed (${fmtMoney(n*f.fee*priceLevel(s))} in fees).`, kind:'player', w:3}); }
+  n=Math.min(n, f.review?5:4);
+  let signed=0, fees=0, queued=0;
+  for (let i=0;i<n;i++){ const a=frApplicant(s,c); if (!a) break;
+    if (f.review){ f.apps.push(a); queued++; } else { fees+=signApplicant(s,c,a); signed++; } }
+  if (f.apps.length>8) f.apps=f.apps.slice(-8);
+  if (signed) ctx.headlines.push({text:`${signed} new franchise${signed>1?'s':''} signed (${fmtMoney(fees)} in fees).`, kind:'player', w:3});
+  if (queued) ctx.headlines.push({text:`${queued} new franchise applicant${queued>1?'s':''} waiting for your answer.`, kind:'player', w:2});
+}
+// What a franchisee keeps after paying you. Used for their happiness, not your books.
+function frEcon(s,c,u,r,roy){
+  const f=frCfg(c), pl=priceLevel(s), rev=r.revenue||0;
+  const ind=IND(s), wages=wageCost(s,u)*1.1, rent=siteRent(s,u.cityId,u.site,u.format), over=ind.site.overhead*(0.7+0.3*CITY[u.cityId].rent)*pl + 0.03*rev, fund=rev*(f.adFund||0);
+  const dep=siteBuildCost(s,u.cityId,u.site,u.format)/ind.site.life;   // they paid for the build-out
+  return {rev, wages, rent, over, fund, roy, dep, profit: rev-(r.cogs||0)-wages-rent-over-dep-roy-fund};
+}
+function frHealth(s,c,ctx){
+  const f=frCfg(c), pl=priceLevel(s), portal=hasTech(c,'x_frportal');
+  // the ad fund buys local ads where the franchisees are
+  const F=c.frFund; if (F && F.total>0) for (const id in F.by){ const ad=c.adstock[id] ||= {}, v=F.by[id];
+    ad.local=(ad.local||0)+v*0.5; ad.social=(ad.social||0)+v*0.3; ad.influencer=(ad.influencer||0)+v*0.2; }
+  // owners judge their margin against what your own stores make: a franchise naturally earns about 10 points less
+  const own=openLocs(c).filter(l=>!l.hq && l.last && l.last.revenue>0 && s.t-l.openedT>=12).map(l=>l.last.profit/l.last.revenue).sort((a,b)=>a-b);
+  const ref=(own.length>=3 ? clamp(own[own.length>>1],0.15,0.5) : 0.3)-0.10; c.frRef=ref;
+  for (const u of openFr(c)){ if (u.profit==null) continue;
+    const age=s.t-u.openedT, rev=(u.last&&u.last.revenue)||0, m=rev>0 ? u.profit/rev : -0.2;
+    const tgt=clamp(65+(Math.max(m, age<6?ref-0.05:-1)-ref)*250 + (f.consultants?8:0)+(portal?5:0)+(f.center?3:0) - (f.royalty-0.06)*400, 0, 100);
+    u.happy=clamp((u.happy??65)+(tgt-(u.happy??65))*0.25, 0, 100);
+    const up=(f.consultants?0.01:0)+(f.center?0.004:0)+(portal?0.004:0); if (up && u.fq<1.05) u.fq=round2(Math.min(1.05,u.fq+up));
+    u.sad = u.happy<30 ? (u.sad||0)+1 : 0; }
+  for (const u of openFr(c).slice()) if (u.sad>=4 && s.t-u.openedT>=12 && chance(s,0.25)){
+    c.franchises=c.franchises.filter(x=>x!==u); f.closed=(f.closed||0)+1; c.rep=clamp(c.rep-0.5,0,100);
+    const text=`${u.owner} closes the ${c.name} franchise in ${CITY[u.cityId].name}: the numbers never worked for them.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:3}); }
+  if (f.on) for (const u of openFr(c)) if (u.happy>=85 && u.fq>=0.95 && s.t-u.openedT>=18 && (u.grewT==null || s.t-u.grewT>=24) && chance(s,0.01)){
+    const city=frPickCity(s,c,CITY[u.cityId].region); if (!city) continue;
+    makeFrUnit(s,c,city.id,u.owner,u.fq); u.grewT=s.t; c.books.franchiseFees+=f.fee*pl;
+    addNews(s,`${u.owner}, one of your best franchisees, buys a second unit in ${CITY[city.id].name}.`,'player',false); }
 }
 function staffFranchises(s,c,m){
   const st=IND(s).staff;
@@ -3649,13 +3901,68 @@ function terminateFranchise(s,id){
   const c=player(s), u=frUnits(c).find(x=>x.id===id); if (!u) return {ok:false};
   const cost=Math.round(15000*priceLevel(s)); payNow(c,cost,'other','Franchise termination (legal)');
   c.franchises=c.franchises.filter(x=>x!==u);
+  for (const o of frUnits(c)) o.happy=clamp((o.happy??65)-3,0,100);   // the others notice
   addNews(s,`${c.name} terminates the ${CITY[u.cityId].name} franchise run by ${u.owner}.`,'player',false);
   return {ok:true, cost};
 }
+function trainCost(s,c){ return Math.round(10000*priceLevel(s)*(frCfg(c).center?0.5:1)); }
 function trainFranchisee(s,id){
   const c=player(s), u=frUnits(c).find(x=>x.id===id); if (!u) return {ok:false};
-  const cost=Math.round(10000*priceLevel(s)); payNow(c,cost,'other','Franchisee training');
-  u.fq=round2(Math.min(1.1,u.fq+0.08)); return {ok:true, cost};
+  const cost=trainCost(s,c); payNow(c,cost,'other','Franchisee training');
+  u.fq=round2(Math.min(1.1,u.fq+0.08)); u.happy=clamp((u.happy??65)+4,0,100); return {ok:true, cost};
+}
+// Support programs: a training center (one-time build plus upkeep), field consultants (per open unit), an ad fund (paid by franchisees).
+function buildTrainingCenter(s){ const c=player(s), f=frCfg(c); if (f.center) return {ok:false, why:'Already built'};
+  const cost=Math.round(FR_CENTER_COST*priceLevel(s)); if (c.cash<cost) return {ok:false, why:'Not enough cash'};
+  payNow(c,cost,'other','Franchise training center'); f.center=true; f.centerT=s.t;
+  addNews(s,`${c.name} opens a franchise training center.`,'player',false); return {ok:true, cost}; }
+function closeTrainingCenter(s){ const f=frCfg(player(s)); f.center=false; return {ok:true}; }
+function setFrSupport(s,key,val){ const f=frCfg(player(s));
+  if (key==='consultants') f.consultants=!!val;
+  else if (key==='adFund') f.adFund=clamp(+val||0,0,0.03);
+  else if (key==='review') f.review=!!val;
+  else return {ok:false};
+  return {ok:true}; }
+function frSupportCost(s,c){ const f=frCfg(c), pl=priceLevel(s);
+  return {center: f.center ? FR_CENTER_UPKEEP*pl : 0, consultants: f.consultants ? openFr(c).length*FR_CONSULT*pl : 0}; }
+// Buy a franchise back and run it yourself, or sell one of your own locations to a franchisee.
+function buyBackPrice(s,c,u){ return Math.round((siteBuildCost(s,u.cityId,u.site,u.format,c)*0.7 + Math.max(0,(u.profit||0)*12*3))/1000)*1000; }
+function buyBackFranchise(s,id){
+  const c=player(s), u=frUnits(c).find(x=>x.id===id); if (!u) return {ok:false, why:'No such franchise'};
+  if (u.status!=='open') return {ok:false, why:'Wait until it opens'};
+  const price=buyBackPrice(s,c,u); if (c.cash<price) return {ok:false, why:'Not enough cash'};
+  const loc=makeLocation(s,c,u.cityId,u.site,{open:true, age:Math.max(0,s.t-u.openedT), ramp:u.ramp, fte:u.staff.fte, wage:u.staff.wage, morale:u.morale, sat:u.sat, skill:u.skill, format:u.format});
+  loc.equipCost=price; loc.condition=u.condition??1;
+  c.locations.push(loc); c.cash-=price; c.books.capex+=price;
+  c.franchises=c.franchises.filter(x=>x!==u);
+  addNews(s,`${c.name} buys back its ${CITY[u.cityId].name} franchise from ${u.owner}.`,'player',false);
+  return {ok:true, cost:price, loc};
+}
+function refranchisePrice(s,c,loc){ const nbv=loc.equipCost-loc.accumDep, prof=Math.max(0,(loc.last&&loc.last.profit)||0);
+  return Math.round(clamp(prof*12*1.5, nbv*0.6, nbv*1.3)/1000)*1000; }   // capped near book value: no build-and-flip
+function refranchiseWhy(s,c,loc){
+  if (!IND(s).franchise) return 'This industry does not franchise';
+  if (!franchiseUnlocked(s,c)) return 'Franchising is not unlocked yet';
+  if (loc.hq) return 'Your headquarters stays yours';
+  if (loc.status!=='open') return 'Only open locations can be sold';
+  if (s.t-loc.openedT<12) return 'Open at least a year first';
+  if (openLocs(c).length<3) return 'Keep at least 2 company-owned locations';
+  return null; }
+function refranchiseLocation(s,locId){
+  const c=player(s), b=c.books, loc=c.locations.find(l=>l.id===locId); if (!loc) return {ok:false, why:'No such location'};
+  const why=refranchiseWhy(s,c,loc); if (why) return {ok:false, why};
+  const price=refranchisePrice(s,c,loc), nbv=loc.equipCost-loc.accumDep, diff=price-nbv;
+  c.cash+=price;
+  if (diff>=0){ b.capex-=nbv; b.divIncome=(b.divIncome||0)+diff; b.paidNow-=diff; }
+  else { b.capex-=price; b.writeoff+=-diff; b.paidNow+=-diff; }
+  if (loc.manager){ const m=loc.manager; m.expires=s.t+3; m.tag='former'; s.pool.push(m); }
+  c.locations=c.locations.filter(l=>l!==loc);
+  if (c.founderLoc===loc.id){ const nx=openLocs(c)[0]||c.locations[0]; c.founderLoc=nx?nx.id:null; }
+  const owner=personName(s)+(chance(s,0.5)?' Group':' Holdings');
+  makeFrUnit(s,c,loc.cityId,owner,clamp(round2(0.94+gauss(s)*0.04+frQBonus(c)),0.8,1.12),{site:loc.site, over:{status:'open', buildLeft:0, openedT:loc.openedT, ramp:loc.ramp,
+    staff:{fte:loc.staff.fte, wage:loc.staff.wage}, morale:loc.morale, sat:loc.sat, skill:loc.skill, condition:loc.condition, format:loc.format, happy:72}});
+  addNews(s,`${c.name} sells its ${CITY[loc.cityId].name} ${IND(s).loc} to franchisee ${owner} for ${fmtMoney(price)}.`,'player',false);
+  return {ok:true, price, gain:diff};
 }
 
 // ---- acquisitions ----
@@ -4172,7 +4479,45 @@ function bitterRival(s){ return s.companies.filter(c=>!c.isPlayer&&c.alive).sort
 function bestMgrLoc(s){ return player(s).locations.filter(l=>l.manager).sort((a,b)=>avgR(b.manager)-avgR(a.manager))[0]; }
 function anyExec(s){ const p=player(s), ids=EXEC_IDS.filter(k=>p.execs[k]); if (!ids.length) return null; const r=ids[s.t%ids.length]; return {role:r, p:p.execs[r]}; }
 function econ(s){ return s.economy.phase; }
+// Franchise event helpers.
+function frById(s,id){ const u=frUnits(player(s)).find(x=>x.id===id); if (!u) throw new Error('franchise gone'); return u; }
+function frEncroach(s){ const p=player(s), fresh=new Set(p.locations.filter(l=>l.status==='building'||(l.openedT!=null&&s.t-l.openedT<=3)).map(l=>l.cityId));
+  return openFr(p).find(u=>fresh.has(u.cityId) && s.t-u.openedT>=6) || null; }
+function frStar(s){ const p=player(s); if (openFr(p).length<5) return null;
+  return openFr(p).filter(u=>(u.happy??0)>=75 && u.fq>=1 && s.t-u.openedT>=12).sort((a,b)=>b.fq-a.fq)[0] || null; }
+function frWeak(s){ return openFr(player(s)).filter(u=>u.fq<0.82).sort((a,b)=>a.fq-b.fq)[0] || null; }
 const EVENTS = [
+ // ---- franchise system ----
+ {id:'fr_council', cat:'Problem', choice:true, cd:24, weight:s=>{ const p=player(s); return openFr(p).length>=8 && frCfg(p).royalty>0.055 && (frHappyAvg(p)??70)<60 ? 0.35 : 0; },
+  title:'Franchisees organize', text:s=>`Your franchise owners have formed an association. They say a ${(player(s).franchise.royalty*100).toFixed(1)}% royalty leaves them too little and want it cut by a point.`,
+  data:s=>({}), options:[
+   {label:'Cut the royalty a point', desc:'Less from every franchise sale; happier owners and more applicants.', cost:()=>0, resolve:s=>{ const p=player(s), f=frCfg(p); f.royalty=Math.max(0.04,Math.round((f.royalty-0.01)*1000)/1000); for (const u of frUnits(p)) u.happy=clamp((u.happy??65)+15,0,100); return `Royalty cut to ${(f.royalty*100).toFixed(1)}%. The association thanks you.`; }},
+   {label:'Fund a marketing push', desc:'A one-time campaign in franchise cities.', cost:s=>E$(s,8000), resolve:s=>{ const p=player(s), us=openFr(p), v=E$(s,8000)/Math.max(1,us.length);
+     for (const u of us){ u.happy=clamp((u.happy??65)+6,0,100); const ad=p.adstock[u.cityId] ||= {}; ad.local=(ad.local||0)+v*0.6; ad.social=(ad.social||0)+v*0.4; } return 'The campaign buys some goodwill.'; }},
+   {label:'Refuse', desc:'Keep the royalty. Owners grumble in public.', cost:()=>0, resolve:s=>{ for (const u of frUnits(player(s))) u.happy=clamp((u.happy??65)-10,0,100); repA(s,-1); return 'The association takes its case to the press.'; }},
+  ]},
+ {id:'fr_encroach', cat:'Problem', choice:true, cd:12, weight:s=>frEncroach(s)?0.4:0,
+  title:'A franchisee says you moved in on them', text:(s,d)=>{ const u=frById(s,d.fr); return `${u.owner} says your new company ${IND(s).loc} in ${CITY[u.cityId].name} is taking their customers, and wants compensation.`; },
+  data:s=>({fr:frEncroach(s).id}), options:[
+   {label:'Pay compensation', desc:'Smooth it over.', cost:s=>E$(s,6000), resolve:(s,d)=>{ const u=frById(s,d.fr); u.happy=clamp((u.happy??65)+20,0,100); return `${u.owner} accepts the check.`; }},
+   {label:'Buy them out', desc:(s,d)=>`Take the unit over for about ${fmtMoney(buyBackPrice(s,player(s),frById(s,d.fr)))}.`, cost:()=>0, resolve:(s,d)=>{ const r=buyBackFranchise(s,d.fr); return r.ok ? `The ${CITY[r.loc.cityId].name} unit is now company-owned.` : `The buyout falls through: ${r.why.toLowerCase()}.`; }},
+   {label:'Ignore it', desc:'They can sue if they want.', cost:()=>0, resolve:(s,d)=>{ const u=frById(s,d.fr); u.happy=clamp((u.happy??65)-25,0,100); for (const o of frUnits(player(s))) o.happy=clamp((o.happy??65)-3,0,100); repA(s,-1); return 'Word spreads among your franchisees.'; }},
+  ]},
+ {id:'fr_star', cat:'Opportunity', choice:true, cd:18, weight:s=>frCfg(player(s)).on && frStar(s) ? 0.3 : 0,
+  title:'Your best franchisee wants more', text:(s,d)=>{ const u=frById(s,d.fr); return `${u.owner} runs one of your best franchises, in ${CITY[u.cityId].name}, and wants an area development deal: ${d.n} more ${IND(s).locs} across the ${CITY[u.cityId].region}.`; },
+  data:s=>({fr:frStar(s).id, n:rint(s,3,4)}), options:[
+   {label:'Sign the deal', desc:(s,d)=>`${fmtMoney(Math.round(d.n*frCfg(player(s)).fee*0.8*priceLevel(s)))} in development fees now; the units open over the next year.`, cost:()=>0, resolve:(s,d)=>{ const p=player(s), f=frCfg(p), u=frById(s,d.fr);
+     p.books.franchiseFees+=Math.round(d.n*f.fee*0.8*priceLevel(s)); f.areas.push({id:'ev'+s.t, owner:u.owner, region:CITY[u.cityId].region, n:d.n, left:d.n, fq:u.fq, next:s.t+2, t:s.t}); u.happy=clamp((u.happy??65)+10,0,100);
+     return `${u.owner} will open ${d.n} more ${IND(s).locs}.`; }},
+   {label:'Not now', desc:'Keep growth where it is.', cost:()=>0, resolve:(s,d)=>{ const u=frById(s,d.fr); u.happy=clamp((u.happy??65)-8,0,100); return 'They are disappointed but stay.'; }},
+  ]},
+ {id:'fr_violation', cat:'Problem', choice:true, cd:12, weight:s=>frWeak(s)?0.3:0,
+  title:'An inspection fails at a franchise', text:(s,d)=>{ const u=frById(s,d.fr); return `Inspectors found serious problems at ${u.owner}'s ${player(s).name} in ${CITY[u.cityId].name}. Local news is running the story with your logo on it.`; },
+  data:s=>({fr:frWeak(s).id}), options:[
+   {label:'Send in your trainers', desc:'A crash course; quality jumps.', cost:s=>Math.round(trainCost(s,player(s))*1.5), resolve:(s,d)=>{ const u=frById(s,d.fr); u.fq=round2(Math.min(1.1,u.fq+0.1)); repA(s,-1); return 'Retrained and reopened within the week.'; }},
+   {label:'Terminate the franchise', desc:'Legal costs. The unit closes.', cost:s=>Math.round(15000*priceLevel(s)), resolve:(s,d)=>{ const p=player(s); p.franchises=p.franchises.filter(x=>x.id!==d.fr); for (const o of frUnits(p)) o.happy=clamp((o.happy??65)-3,0,100); return 'Your brand is protected, but other owners are nervous.'; }},
+   {label:'Let them handle it', desc:'It is their business.', cost:()=>0, resolve:(s,d)=>{ const u=frById(s,d.fr); u.sat=clamp(u.sat-15,0,100); repA(s,-3); return 'The story runs for a week.'; }},
+  ]},
  {id:'machine_break', cat:'Problem', choice:true, kinds:['store'],
   weight:s=>{const l=pLoc(s); return l? 0.8 + (1-l.condition)*8 : 0;},
   title:'Espresso machine breaks down',
@@ -5946,8 +6291,8 @@ function endMonth(s){
   if (p.alive){ advanceResearch(s,p,ctx); staffFranchises(s,p,m); }
   // record history (needed by rivals & valuation)
   const rec = recordHistory(s,m);
-  { const z=sizeTier(s); if (s.sizeMax==null) s.sizeMax=z; else if (z>s.sizeMax){ s.sizeMax=z; const st=SIZE_STAGES[z];
-      ctx.stageUp={tier:z, name:st.name, desc:st.desc}; const text=`${p.name} has grown into a ${st.name.toLowerCase()}.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:5}); } }
+  { const z=sizeTier(s); if (s.sizeMax==null) s.sizeMax=z; else if (z>s.sizeMax){ const prev=s.sizeMax; s.sizeMax=z; const st=SIZE_STAGES[z];
+      ctx.stageUp={tier:z, name:st.name, desc:st.desc, rnd:IND(s).rnd.filter(x=>(x.lvl||0)>0 && (x.lvl||0)<=z && (x.lvl||0)>prev).map(x=>x.name)}; const text=`${p.name} has grown into a ${st.name.toLowerCase()}.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:5}); } }
   // sanity checks (always computed; shown in ?debug=1)
   const bs = balanceSheet(s,p,true);
   const checks = {month:s.t, bsGap: bs.check, cashGap: (rec.cashStart+rec.netCF)-rec.cash, nan: hasBadNumber(s)};
@@ -6026,6 +6371,7 @@ const DELEGATE_TASKS = {
   coo:[ {id:'staffing', name:'Staffing levels',  desc:'Hires and cuts staff to match demand everywhere.'},
         {id:'upkeep',   name:'Upkeep',           desc:'Renovates locations when the equipment wears down.', kinds:['store']},
         {id:'expansion',name:'Expansion',        desc:'Opens new locations when the chain is healthy and the cash is there.', kinds:['store']},
+        {id:'frscreen', name:'Franchise screening', desc:'Reads every franchise application: signs experienced operators (quality 95 or better) and turns the rest away. Works when you review applicants yourself.', fr:true},
         {id:'shelf',    name:'Retail pitches',   desc:'Pitches grocery, gas and big-box buyers for shelf space while the co-packer has room.', models:['shelf']} ],
   cfo:[ {id:'suppliers',name:'Supplier negotiations', desc:'Renegotiates supplier contracts once a year for lower unit costs, and locks in fixed prices when commodity prices are normal or low.'},
         {id:'debt',     name:'Debt management',  desc:'Pays down expensive debt and the credit line when cash piles up; keeps the credit line ready for emergencies.'} ],
@@ -6036,7 +6382,7 @@ const DELEGATE_TASKS = {
         {id:'retention',name:'Pay and retention',desc:'Raises staff wages where morale is slipping and gives raises to unhappy executives before they quit.'} ],
 };
 function delegateTasks(s,role){ const ind=IND(s);
-  return (DELEGATE_TASKS[role]||[]).filter(t=>(!t.kinds||t.kinds.includes(ind.kind)) && (!t.models||t.models.includes(ind.model)) && !(t.id==='pricing' && ind.model==='users')); }
+  return (DELEGATE_TASKS[role]||[]).filter(t=>(!t.fr||ind.franchise) && (!t.kinds||t.kinds.includes(ind.kind)) && (!t.models||t.models.includes(ind.model)) && !(t.id==='pricing' && ind.model==='users')); }
 function isDelegated(c,role,task){ return !!(c.execs[role] && c.delegate && c.delegate[role] && c.delegate[role][task]); }
 function setDelegate(s,role,task,on){ const p=player(s); if (!delegateTasks(s,role).some(t=>t.id===task)) return {ok:false, why:'Not available in this industry'};
   if (on && !p.execs[role]) return {ok:false, why:`Hire a ${EXEC_ROLES[role].name} first`};
@@ -6119,6 +6465,13 @@ function runDelegation(s,ctx){
     else { const info={}; const r=growExpand(s,p,'balanced',{reserve:1.5-q('coo'), noLoan:true, rich:RICH, info});
       if (r) rep('coo','expansion',`signed a lease for a new ${ind.sites[r.site].name.toLowerCase()} in ${CITY[r.cityId].name} (${fmtMoney(r.cost)}).`,true);
       else rep('coo','expansion',`Not expanding yet: ${info.why||'no good opportunity'}.`); }
+  }
+  if (on('coo','frscreen')){ const f=frCfg(p);
+    if (!franchiseUnlocked(s,p)) rep('coo','frscreen','Franchising is not unlocked yet.');
+    else if (!f.review) rep('coo','frscreen','Applicants are screened automatically by your quality standards. Switch to reviewing applicants yourself and the COO will choose.');
+    else if (!f.apps.length) rep('coo','frscreen','No applicants waiting this month.');
+    else { let yes=0, no=0; for (const a of f.apps.slice()){ if (a.fq>=0.95){ approveApplicant(s,a.id); yes++; } else { declineApplicant(s,a.id); no++; } }
+      rep('coo','frscreen', yes ? `signed ${yes} franchise applicant${yes>1?'s':''}${no?` and turned down ${no}`:''}.` : `turned down ${no} weak franchise applicant${no>1?'s':''}.`, true); }
   }
   if (on('coo','shelf')){
     if (tight) rep('coo','shelf',tightWhy);
@@ -6486,7 +6839,8 @@ function growExpand(s,p,mode,opts={}){
 }
 function growResearch(s,p,opts={}){
   const costs=costBase(s), ttm=ttm6(s), out=[];
-  const order= IND(s).id==='coffee' ? ['pos','menulab','loyalty','app','kitchen','energy','direct','nitro','delivery','ai_sched','roasting','drivethru'] : IND(s).rnd.map(x=>x.id);
+  const all=IND(s).rnd.map(x=>x.id), first= IND(s).id==='coffee' ? ['pos','menulab','loyalty','app','kitchen','energy','direct','nitro','delivery','ai_sched','roasting','drivethru'] : [];
+  const order=first.concat(all.filter(id=>!first.includes(id)));
   for (const id of order){ const proj=IND(s).rnd.find(x=>x.id===id);
     if (rndState(s,p,proj)!=='available' || p.research.active.length>=rndSlots(p)) continue;
     const need=rndCost(s,p,proj)*(opts.mult||2.5)+costs*2, fin = ttm>0 || (opts.rich && p.cash>need+costs*opts.rich);
@@ -6658,7 +7012,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
-  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest,
+  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
@@ -6948,7 +7302,7 @@ function renderTopbar(){
     <div class="stat" data-tip="The business cycle. Expansions last years; recessions shrink demand for everyone.\nConsumer confidence: ${e.confidence}/100\nInflation: ${(e.inflation*1200).toFixed(1)}%/yr"><span class="l">Economy</span><span class="v"><span class="pill ${phCls}">${ph.name}</span></span></div>
     <div class="spacer"></div>
     ${S.gameOver?'<span class="pill bad">Game over</span>':`
-    <button class="btn" data-act="sim3" ${blocked?'disabled':''} data-tip="Repeat your current settings for up to 3 months. Stops early for any decision, a big event or a cash warning.">Sim 3 months</button>
+    <button class="btn" data-act="sim3" ${blocked?'disabled':''} data-tip="Repeat your current settings for up to 3 months. Stops early for any decision, a big event or a cash warning.">Sim 3<span class="tbwide"> months</span></button>
     <button class="btn primary endbtn" data-act="${blocked?'decide':'end'}">${blocked?`Decide (${S.pendingDecisions.length})`:'End Month ▸'}</button>`}`;
 }
 function renderTicker(){
@@ -7043,7 +7397,7 @@ function alerts(){
   for (const r of BE.EXEC_IDS){ const x=p.execs[r]; if (x && x.morale<38) out.push({cls:'warn', go:'people', text:`Your ${BE.EXEC_ROLES[r].name}, ${x.name}, is unhappy (morale ${Math.round(x.morale)}).`}); }
   const building = p.locations.filter(l=>l.status==='building');
   for (const l of building) if (l.buildLeft<=1) out.push({cls:'info', go:'locs', text:`${locName(l)} opens next month. ${l.manager?'':'It has no manager yet: hire one before it opens.'}`});
-  if (!p.research.active.length && Object.keys(p.tech).length<IND().rnd.length && S.t>=6 && p.cash>100000) out.push({cls:'info', go:'rnd', text:'Your R&D team is idle.'});
+  if (!p.research.active.length && IND().rnd.some(x=>BE.rndState(S,p,x)==='available') && S.t>=6 && p.cash>100000) out.push({cls:'info', go:'rnd', text:'Your R&D team is idle.'});
   if (BE.franchiseUnlocked(S,p) && !p.franchise.on && !p.franchise.unlocked) out.push({cls:'good', go:'locs', text:'Franchising is unlocked: 10 healthy locations. Turn it on from the Locations screen.'});
   const bad = BE.frUnits(p).filter(u=>u.status==='open' && u.sat<50);
   if (bad.length) out.push({cls:'warn', go:'locs', text:`${bad.length} franchisee${bad.length>1?'s are':' is'} disappointing customers (satisfaction under 50). They drag your reputation down.`});
@@ -7831,36 +8185,78 @@ function upgradeBtn(l){
   if (u.why) return `<div class="hint" style="margin-top:12px">Upgrade to ${esc(to.name.toLowerCase())}: ${esc(u.why)}.</div>`;
   return `<div style="margin-top:12px"><button class="btn sm primary" data-locact="upgrade" data-tip="${esc(l.format==='truck'?`Sell the truck and build a ${to.name.toLowerCase()} restaurant at a ${ind.sites[u.site].name.toLowerCase()} site (pick the site in the list below). Regulars follow you.`:`Rebuild as a ${to.name.toLowerCase()} restaurant: table service, higher prices, more staff. Closed while the work happens.`)}">Upgrade to ${esc(to.name.toLowerCase())} · ${fmtMoney(u.cost)}</button>${l.format==='truck'?` <span class="hint">at a ${esc(ind.sites[u.site].name.toLowerCase())} site</span>`:''}</div>`;
 }
+let frShowAll=false;
+function happyCell(h){ if (h==null) return '<span class="dim">—</span>'; const v=Math.round(h); return `<span class="${v<35?'bad':v>=70?'good':''}">${v}</span>`; }
 function renderFranchise(){
-  const p=P(), f=p.franchise, healthy=BE.healthyLocs(S,p), unlocked=BE.franchiseUnlocked(S,p);
+  const p=P(), f=BE.frCfg(p), ind=IND(), healthy=BE.healthyLocs(S,p), unlocked=BE.franchiseUnlocked(S,p), need=p.bg==='insider'?7:10, pl=BE.priceLevel(S);
   if (!unlocked) return `<div class="card"><h3>Franchising<span class="r">locked</span></h3>
-    <p>Franchising unlocks at <b>10 healthy company-owned ${esc(IND().locs)}</b>: open at least 6 months and profitable last month.</p>
-    <div class="row between"><span>Healthy ${esc(IND().locs)}</span><b class="mono">${healthy} / 10</b></div><div class="meter" style="margin-top:6px"><i style="width:${healthy*10}%"></i></div>
-    <p class="hint">Franchisees pay an upfront fee and a royalty on every sale. You grow fast with almost no capital, but you do not control quality, and a bad franchisee hurts your reputation everywhere.</p></div>`;
-  const units=BE.frUnits(p), lam=BE.franchiseInterest(S,p), r=lastRec();
+    <p>Franchising unlocks at <b>${need} healthy company-owned ${esc(ind.locs)}</b>: open at least 6 months and profitable last month.</p>
+    <div class="row between"><span>Healthy ${esc(ind.locs)}</span><b class="mono">${healthy} / ${need}</b></div><div class="meter" style="margin-top:6px"><i style="width:${Math.min(100,healthy/need*100)}%"></i></div>
+    <p class="hint">Franchisees pay an upfront fee and a royalty on every sale. You grow fast with almost no capital, but you do not control quality, and a bad franchisee hurts your reputation everywhere.</p>
+    <p class="hint">Once it opens you can review every applicant yourself, sign area developers who open several ${esc(ind.locs)} at once, run a training center, field consultants and a shared ad fund, buy franchises back, and sell your own ${esc(ind.locs)} to franchisees.${BE.hasTech(p,'x_frman')?'':' The Franchise operations manual (R&amp;D) gets you ready early.'}</p></div>`;
+  const units=BE.frUnits(p), open=BE.openFr(p), lam=BE.franchiseInterest(S,p), r=lastRec(), sc=BE.frSupportCost(S,p), hap=BE.frHappyAvg(p);
   const royalty=sum(units.map(u=>u.lastRoyalty||0));
-  return `<div class="grid g2">
-    <div class="card"><h3>Program<span class="r">${f.on?'<span class="pill good">accepting franchisees</span>':'<span class="pill">closed</span>'}</span></h3>
+  const program=`<div class="card"><h3>Program<span class="r">${f.on?'<span class="pill good">accepting franchisees</span>':'<span class="pill">closed</span>'}</span></h3>
       <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" data-fr-on ${f.on?'checked':''}> <span>Sell franchises</span></label>
-      <div class="row between" style="margin-top:14px"><span>${T('Royalty','Share of each franchise\'s sales paid to you every month. Higher royalties mean fewer applicants.')}</span><span class="mono">${(f.royalty*100).toFixed(1)}%</span></div>
+      <div class="row between" style="margin-top:14px"><span>${T('Royalty','Share of each franchise\'s sales paid to you every month. Higher royalties mean fewer applicants and unhappier owners.')}</span><span class="mono">${(f.royalty*100).toFixed(1)}%</span></div>
       <input type="range" min="0.04" max="0.08" step="0.005" value="${f.royalty}" data-fr-royalty>
-      <div class="row between" style="margin-top:10px"><span>${T('Upfront fee','Paid when a franchisee signs.')}</span><span class="mono">${fmtMoney(f.fee*BE.priceLevel(S))}</span></div>
+      <div class="row between" style="margin-top:10px"><span>${T('Upfront fee','Paid when a franchisee signs. Area developers pay 80% of it for every unit they commit to.')}</span><span class="mono">${fmtMoney(f.fee*pl)}</span></div>
       <input type="range" min="20000" max="60000" step="5000" value="${f.fee}" data-fr-fee>
-      <div style="margin-top:12px">${T('Quality standards','Strict standards attract fewer but better operators; relaxed ones grow fast and let some bad apples in.')}</div>
-      <div class="seg" style="display:flex;margin-top:6px">${Object.entries(BE.FR_STANDARDS).map(([k,v])=>`<button style="flex:1;text-align:center" class="${f.standards===k?'on':''}" data-fr-std="${k}">${v.name}</button>`).join('')}</div>
-      <div class="kv" style="margin-top:12px"><div class="k">${T('Expected signings','Average new franchisees per month at these terms, given your brand awareness and reputation.')}</div><div class="v">${f.on?lam.toFixed(1)+'/mo':'—'}</div></div></div>
-    <div class="card"><h3>Results</h3><div class="kv">
-      <div class="k">Franchised units</div><div class="v">${BE.openFr(p).length} open · ${units.length-BE.openFr(p).length} building</div>
+      <div style="margin-top:12px">${T('Who picks franchisees','Automatic: your quality standards screen applicants and everyone who passes signs. Review: more people apply, of every kind, and you choose.')}</div>
+      <div class="seg" style="display:flex;margin-top:6px"><button style="flex:1;text-align:center" class="${!f.review?'on':''}" data-frmode="auto">Your standards</button><button style="flex:1;text-align:center" class="${f.review?'on':''}" data-frmode="review">You review each one</button></div>
+      ${f.review?`<p class="hint" style="margin:8px 0 0">Applicants wait up to 3 months for an answer.${p.execs.coo?' Your COO can screen them for you (Executives screen).':''}</p>`:`<div style="margin-top:12px">${T('Quality standards','Strict standards attract fewer but better operators; relaxed ones grow fast and let some bad apples in.')}</div>
+      <div class="seg" style="display:flex;margin-top:6px">${Object.entries(BE.FR_STANDARDS).map(([k,v])=>`<button style="flex:1;text-align:center" class="${f.standards===k?'on':''}" data-fr-std="${k}">${v.name}</button>`).join('')}</div>`}
+      <div class="kv" style="margin-top:12px"><div class="k">${T('Expected applicants','Average new applicants per month at these terms, given your brand awareness, reputation and how happy your current owners are.')}</div><div class="v">${f.on?lam.toFixed(1)+'/mo':'—'}</div></div></div>`;
+  const results=`<div class="card"><h3>Results</h3><div class="kv">
+      <div class="k">Franchised units</div><div class="v">${open.length} open · ${units.length-open.length} building${f.closed?` · <span class="dim">${f.closed} closed by owners</span>`:''}</div>
       <div class="k">Royalties last month</div><div class="v">${fmtMoney(royalty)}</div>
       <div class="k">Franchise revenue last month</div><div class="v">${fmtMoney(r&&r.revByProduct?r.revByProduct.franchise||0:0)} <span class="dim">incl. fees</span></div>
-      <div class="k">${T('Average operator quality','100 = as good as your own stores.')}</div><div class="v">${units.length?Math.round(sum(units.map(u=>u.fq))/units.length*100):'—'}</div></div>
-      <p class="hint">Franchised units carry your brand: their customers count toward your market share and their satisfaction toward your reputation, but their sales and costs are theirs.</p></div>
-  </div>
-  ${units.length?`<div class="sp"></div><div class="card"><h3>Franchisees</h3><div class="tbl-scroll"><table><thead><tr><th>City</th><th>Operator</th><th class="n">${T('Quality','Operator quality vs. your own stores (100).')}</th><th class="n">Sales</th><th class="n">Royalty</th><th class="n">Sat.</th><th></th></tr></thead><tbody>
-    ${units.slice().sort((a,b)=>a.fq-b.fq).map(u=>`<tr><td>${esc(BE.CITY[u.cityId].name)} · ${esc(IND().sites[u.site].name)}</td><td>${esc(u.owner)}</td><td class="n ${u.fq<0.8?'bad':u.fq>=1?'good':''}">${Math.round(u.fq*100)}</td>
-      <td class="n">${u.status==='open'&&u.last?fmtMoney(u.last.revenue||0):'<span class="pill warn">building</span>'}</td><td class="n">${fmtMoney(u.lastRoyalty||0)}</td><td class="n">${u.status==='open'?Math.round(u.sat):'—'}</td>
-      <td class="n" style="white-space:nowrap"><button class="btn sm" data-frtrain="${u.id}" data-tip="Send your trainers: quality +8.">Train · ${fmtMoney(10000*BE.priceLevel(S))}</button> <button class="btn sm danger" data-frterm="${u.id}" data-tip="Pull the franchise. Legal costs.">Terminate · ${fmtMoney(15000*BE.priceLevel(S))}</button></td></tr>`).join('')}
-    </tbody></table></div></div>`:''}`;
+      <div class="k">${T('Average operator quality','100 = as good as your own stores.')}</div><div class="v">${units.length?Math.round(sum(units.map(u=>u.fq))/units.length*100):'—'}</div>
+      <div class="k">${T('Owner happiness','How your franchisees feel about the deal, 0 to 100. It follows their profit compared with your own stores, the royalty and the support you give. Happy owners bring in new applicants and buy more units; unhappy ones walk away.')}</div><div class="v">${hap==null?'—':happyCell(hap)}</div>
+      <div class="k">Area developers</div><div class="v">${f.areas.length?`${f.areas.length} active · ${sum(f.areas.map(a=>a.left))} units to come`:'none'}</div>
+      <div class="k">Support costs</div><div class="v">${sc.center+sc.consultants?fmtMoney(sc.center+sc.consultants)+'/mo':'none'}</div></div>
+      <p class="hint">Franchised units carry your brand: their customers count toward your market share and their satisfaction toward your reputation, but their sales and costs are theirs.</p></div>`;
+  const apps=f.apps.slice().sort((a,b)=>b.fq-a.fq);
+  const appCard = (f.review || apps.length) ? `<div class="sp"></div><div class="card"><h3>Applicants<span class="r">${apps.length} waiting</span></h3>
+    ${typeof delegNote==='function'?delegNote('coo','frscreen','franchise screening'):''}
+    ${apps.length?`<div class="tbl-scroll"><table><thead><tr><th>Applicant</th><th>Where</th><th>Deal</th><th class="n">${T('Experience','Years running restaurants, shops or gyms before. More experience usually means a better operator.')}</th><th class="n">${T('Quality','Expected operator quality vs. your own stores (100).')}</th><th class="n">Fee</th><th class="n">Answer by</th><th></th></tr></thead><tbody>
+      ${apps.map(a=>`<tr><td><b>${esc(a.owner)}</b></td><td>${esc(BE.CITY[a.cityId].name)}</td><td>${a.kind==='area'?`<span class="pill info">area: ${a.n} ${esc(ind.locs)}</span> <span class="dim">${esc(a.region)}</span>`:'single unit'}</td>
+        <td class="n">${a.exp} yr</td><td class="n ${a.fq<0.85?'bad':a.fq>=1?'good':''}">${Math.round(a.fq*100)}</td><td class="n">${fmtMoney(BE.frFee(S,p,a))}</td><td class="n">${dateLabel(S,a.expires-1)}</td>
+        <td class="n" style="white-space:nowrap"><button class="btn sm primary" data-frapp="${a.id}" data-frans="yes">Sign</button> <button class="btn sm ghost" data-frapp="${a.id}" data-frans="no">Decline</button></td></tr>`).join('')}
+      </tbody></table></div>`:`<p class="muted">${f.on?'No one is waiting. New applicants arrive at the end of each month.':'The program is closed, so no one is applying.'}</p>`}</div>` : '';
+  const fund=[0,0.01,0.02,0.03];
+  const support=`<div class="sp"></div><div class="card"><h3>Franchisee support<span class="r">better operators, happier owners</span></h3><div class="grid g3">
+    <div class="tech ${f.center?'done':''}" style="margin:0"><div class="row between"><b>Training center</b>${f.center?'<span class="pill good">open</span>':''}</div>
+      <div class="hint" style="margin:4px 0 8px">New franchisees start 6 points better, every unit improves a little each month, and training a franchisee costs half. Owners like it.</div>
+      <div class="row between" style="font-size:12px;gap:6px"><span class="mono">${f.center?`${fmtMoney(BE.FR_CENTER_UPKEEP*pl)}/mo upkeep`:`${fmtMoney(BE.FR_CENTER_COST*pl)} to build · ${fmtMoney(BE.FR_CENTER_UPKEEP*pl)}/mo`}</span>
+      ${f.center?`<button class="btn sm ghost" data-frcenter="close" data-tip="Stops the upkeep. The building cost is not refunded.">Close</button>`:`<button class="btn sm primary" data-frcenter="build" ${p.cash<BE.FR_CENTER_COST*pl?'disabled':''}>Build</button>`}</div></div>
+    <div class="tech ${f.consultants?'done':''}" style="margin:0"><div class="row between"><b>Field consultants</b>${f.consultants?'<span class="pill good">on</span>':''}</div>
+      <div class="hint" style="margin:4px 0 8px">Consultants visit every unit: operator quality climbs a point a month (up to 105) and owners are noticeably happier.</div>
+      <div class="row between" style="font-size:12px;gap:6px"><span class="mono">${fmtMoney(BE.FR_CONSULT*pl)} per open unit/mo${open.length?` · ${fmtMoney(open.length*BE.FR_CONSULT*pl)} now`:''}</span>
+      <button class="btn sm ${f.consultants?'ghost':'primary'}" data-frcons="${f.consultants?0:1}">${f.consultants?'Stop':'Hire'}</button></div></div>
+    <div class="tech" style="margin:0"><b>Ad fund</b>
+      <div class="hint" style="margin:4px 0 8px">Franchisees pay a share of their sales into a fund that buys local ads where they operate. It builds your brand for free, but owners keep less and a few fewer people apply.</div>
+      <div class="seg" style="display:flex">${fund.map(v=>`<button style="flex:1;text-align:center" class="${Math.abs((f.adFund||0)-v)<1e-6?'on':''}" data-frfund="${v}">${v?Math.round(v*100)+'%':'None'}</button>`).join('')}</div>
+      ${p.frFund&&p.frFund.total?`<div class="hint" style="margin:6px 0 0">Raised last month: ${fmtMoney(p.frFund.total)}</div>`:''}</div>
+  </div><p class="hint" style="margin-bottom:0">R&amp;D helps too: ${BE.hasTech(p,'x_frman')?'✓':'○'} Franchise operations manual · ${BE.hasTech(p,'x_frportal')?'✓':'○'} Franchisee portal (Research programs on the R&amp;D screen).</p></div>`;
+  const areas = f.areas.length ? `<div class="sp"></div><div class="card"><h3>Area developers</h3><div class="tbl-scroll"><table><thead><tr><th>Developer</th><th>Region</th><th class="n">Opened</th><th class="n">Next unit</th><th class="n">Quality</th></tr></thead><tbody>
+    ${f.areas.map(a=>`<tr><td><b>${esc(a.owner)}</b></td><td>${esc(a.region)}</td><td class="n">${a.n-a.left} of ${a.n}</td><td class="n">${dateLabel(S,Math.max(S.t,a.next))}</td><td class="n">${Math.round(a.fq*100)}</td></tr>`).join('')}
+    </tbody></table></div></div>` : '';
+  const sorted=units.slice().sort((a,b)=>((a.happy??65)+a.fq*50)-((b.happy??65)+b.fq*50)), shown=frShowAll?sorted:sorted.slice(0,25), tc=BE.trainCost(S,p);
+  const list = units.length ? `<div class="sp"></div><div class="card"><h3>Franchisees<span class="r">${frShowAll||units.length<=25?units.length:'25 of '+units.length+', weakest first'}</span></h3><div class="tbl-scroll"><table><thead><tr><th>City</th><th>Operator</th><th class="n">${T('Quality','Operator quality vs. your own stores (100).')}</th><th class="n">${T('Happy','Owner happiness, 0 to 100.')}</th><th class="n">Sales</th><th class="n">${T('Their profit','What the owner kept last month after your royalty, the ad fund and their own costs.')}</th><th class="n">Royalty</th><th class="n">Sat.</th><th></th></tr></thead><tbody>
+    ${shown.map(u=>{ const op=u.status==='open', bb=op?BE.buyBackPrice(S,p,u):0;
+      return `<tr><td>${esc(BE.CITY[u.cityId].name)} · ${esc(ind.sites[u.site].name)}</td><td>${esc(u.owner)}</td><td class="n ${u.fq<0.8?'bad':u.fq>=1?'good':''}">${Math.round(u.fq*100)}</td><td class="n">${op?happyCell(u.happy):'—'}</td>
+      <td class="n">${op&&u.last?fmtMoney(u.last.revenue||0):'<span class="pill warn">building</span>'}</td><td class="n ${op&&u.profit<0?'bad':''}">${op&&u.profit!=null?fmtMoney(u.profit):'—'}</td><td class="n">${fmtMoney(u.lastRoyalty||0)}</td><td class="n">${op?Math.round(u.sat):'—'}</td>
+      <td class="n" style="white-space:nowrap"><button class="btn sm" data-frtrain="${u.id}" data-tip="Send your trainers: quality +8 and a happier owner.">Train · ${fmtMoney(tc)}</button> ${op?`<button class="btn sm" data-frbuy="${u.id}" ${p.cash<bb?'disabled':''} data-tip="Buy the unit and run it as a company ${esc(ind.loc)}.">Buy back · ${fmtMoney(bb)}</button> `:''}<button class="btn sm danger" data-frterm="${u.id}" data-tip="Pull the franchise. Legal costs.">Terminate</button></td></tr>`; }).join('')}
+    </tbody></table></div>${units.length>25?`<p class="hint" style="margin-bottom:0"><a href="#" data-frall="1">${frShowAll?'Show the weakest 25':'Show all '+units.length}</a></p>`:''}</div>` : '';
+  const own=BE.openLocs(p).filter(l=>!l.hq).map(l=>({l, why:BE.refranchiseWhy(S,p,l), price:BE.refranchisePrice(S,p,l), prof:(l.last&&l.last.profit)||0})).sort((a,b)=>a.prof-b.prof).slice(0,12);
+  const sell = own.length ? `<div class="sp"></div><div class="card"><h3>Sell company ${esc(ind.locs)} to franchisees<span class="r">refranchising</span></h3>
+    <p class="hint" style="margin-top:0">Turn a ${esc(ind.loc)} you own into a franchise: cash now, a royalty from then on, and one less ${esc(ind.loc)} to run. Weakest first.</p>
+    <div class="tbl-scroll"><table><thead><tr><th>Location</th><th class="n">Profit last month</th><th class="n">Book value</th><th class="n">Price</th><th></th></tr></thead><tbody>
+    ${own.map(o=>`<tr><td>${esc(BE.CITY[o.l.cityId].name)} · ${esc(ind.sites[o.l.site].name)}</td><td class="n ${o.prof<0?'bad':''}">${fmtMoney(o.prof)}</td><td class="n">${fmtMoney(o.l.equipCost-o.l.accumDep)}</td><td class="n">${fmtMoney(o.price)}</td>
+      <td class="n">${o.why?`<span class="hint" style="margin:0">${esc(o.why)}</span>`:`<button class="btn sm" data-frsell="${o.l.id}">Sell · ${fmtMoney(o.price)}</button>`}</td></tr>`).join('')}
+    </tbody></table></div></div>` : '';
+  return `<div class="grid g2">${program}${results}</div>${appCard}${support}${areas}${list}${sell}`;
 }
 function renderDeals(){
   const p=P(), deals=BE.dealList(S), ind=IND();
@@ -7891,33 +8287,57 @@ function showOffer(dealId){
 }
 
 /* ------------------------------ R&D --------------------------------- */
+let rndFilter='all';
+const RND_COLS=['Foundations','Next step','Advanced','Expert','Breakthrough'];
 function renderRnd(){
-  const p=P(), ind=IND(), slots=BE.rndSlots(p);
-  const depth={}; const dep=id=>depth[id] ??= (ind.rnd.find(x=>x.id===id).req.reduce((a,r)=>Math.max(a,dep(r)+1),0)); ind.rnd.forEach(x=>dep(x.id));
-  const tiers=[0,1,2].map(d=>ind.rnd.filter(x=>Math.min(2,depth[x.id])===d));
-  const card=x=>{ const st=BE.rndState(S,p,x), cost=BE.rndCost(S,p,x), ch=BE.rndChance(p,x), fails=p.research.failed[x.id]||0;
-    const reqs=x.req.map(r=>ind.rnd.find(y=>y.id===r).name);
-    return `<div class="tech ${st}"><div class="row between"><b>${esc(x.name)}</b>${st==='done'?'<span class="pill good">done</span>':st==='active'?'<span class="pill warn">in progress</span>':st==='locked'?'<span class="pill">locked</span>':''}</div>
+  const p=P(), ind=IND(), slots=BE.rndSlots(p), stage=BE.stageReached(S), busy=p.research.active.length>=slots;
+  const memo={}, depth=x=>BE.rndDepth(S,x.id,memo);
+  const tree=ind.rnd.filter(x=>!x.prog), progs=ind.rnd.filter(x=>x.prog);
+  const show=x=>{ const st=BE.rndState(S,p,x); return rndFilter==='all' || rndFilter===st || (rndFilter==='locked' && st==='gated'); };
+  const card=x=>{ const st=BE.rndState(S,p,x), cost=BE.rndCost(S,p,x), ch=BE.rndChance(p,x), fails=p.research.failed[x.id]||0, mo=BE.rndMonths(p,x);
+    const leads=BE.rndLeadsTo(S,x.id).filter(y=>!y.prog).map(y=>y.name), why=st==='locked'||st==='gated' ? BE.rndWhy(S,p,x) : '';
+    const pill = st==='done'?'<span class="pill good">done</span>' : st==='active'?'<span class="pill warn">in progress</span>' : st==='gated'?'<span class="pill">🔒 stage</span>' : st==='locked'?'<span class="pill">locked</span>' : '<span class="pill info">ready</span>';
+    const lvl = x.lvl ? `<span class="stagetag" data-tip="Opens when your company becomes a ${esc(BE.SIZE_STAGES[x.lvl].name.toLowerCase())}.">${esc(BE.SIZE_STAGES[x.lvl].name)}</span>` : '';
+    return `<div class="tech ${st}${x.lvl>=4?' capstone':''}"><div class="row between" style="gap:6px;align-items:flex-start"><b>${esc(x.name)}</b>${pill}</div>${lvl}
       <div class="hint" style="margin:4px 0 6px">${esc(x.desc)}</div>
-      <div class="row between" style="font-size:12px"><span class="mono">${fmtMoney(cost)} · ${x.months} mo · ${Math.round(ch*100)}%${fails?` <span class="warn">(retry)</span>`:''}</span>
-      ${st==='available'?`<button class="btn sm primary" data-rnd="${x.id}" ${p.research.active.length>=slots||p.cash<cost/x.months?'disabled':''}>Start</button>`:''}</div>
-      ${st==='locked'?`<div class="hint" style="margin:4px 0 0">Needs ${reqs.map(esc).join(' + ')}</div>`:''}</div>`; };
-  const active=p.research.active.map(a=>{ const x=ind.rnd.find(y=>y.id===a.id); const pct=(a.months-a.left)/a.months;
-    return `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="row between"><b>${esc(x.name)}</b><span class="mono">${fmtMoney(a.monthly)}/mo · ${a.left} mo left · ${Math.round(BE.rndChance(p,x)*100)}% success</span></div>
-      <div class="meter" style="margin-top:6px"><i style="width:${pct*100}%"></i></div><div class="row between" style="margin-top:4px"><span class="hint" style="margin:0">Spent so far ${fmtMoney(a.spent)}</span><button class="btn sm ghost" data-rndcancel="${a.id}" data-tip="Stop the project. Money already spent is gone.">Cancel</button></div></div>`; }).join('');
+      ${st==='done'?`<div class="hint" style="margin:0">Finished ${dateLabel(S,p.tech[x.id])}</div>`:`<div class="row between" style="font-size:12px;gap:6px"><span class="mono">${fmtMoney(cost)} · ${mo} mo · ${Math.round(ch*100)}%${fails?` <span class="warn">(retry)</span>`:''}</span>
+      ${st==='available'?`<button class="btn sm primary" data-rnd="${x.id}" ${busy||p.cash<cost/mo?'disabled':''} ${busy?'data-tip="Every R&D team is busy."':''}>Start</button>`:''}</div>`}
+      ${why?`<div class="hint lockwhy" style="margin:5px 0 0">${esc(why)}</div>`:''}
+      ${leads.length?`<div class="hint leads" style="margin:5px 0 0">Leads to: ${leads.map(esc).join(', ')}</div>`:''}</div>`; };
+  const active=p.research.active.map(a=>{ const x=ind.rnd.find(y=>y.id===a.id); const pct=(a.months-a.left)/a.months, rc=BE.rushCost(p,a.id);
+    return `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="row between" style="gap:8px;flex-wrap:wrap"><b>${esc(x.name)}${a.rushed?' <span class="pill warn">rushed</span>':''}</b><span class="mono">${fmtMoney(a.monthly)}/mo · ${a.left} mo left · ${Math.round(BE.rndChance(p,x)*100)}% success</span></div>
+      <div class="meter" style="margin-top:6px"><i style="width:${pct*100}%"></i></div><div class="row between" style="margin-top:4px;gap:6px;flex-wrap:wrap"><span class="hint" style="margin:0">Spent so far ${fmtMoney(a.spent)}</span>
+      <span class="row" style="gap:6px">${!a.rushed&&a.left>=2?`<button class="btn sm" data-rndrush="${a.id}" data-tip="Add people and overtime: about half the remaining time, for 50% more on what is left.">Rush · +${fmtMoney(rc)}</button>`:''}<button class="btn sm ghost" data-rndcancel="${a.id}" data-tip="Stop the project. Money already spent is gone.">Cancel</button></span></div></div>`; }).join('');
+  const all=ind.rnd, done=all.filter(x=>BE.rndState(S,p,x)==='done').length, ready=all.filter(x=>BE.rndState(S,p,x)==='available').length, gated=all.filter(x=>BE.rndState(S,p,x)==='gated'||(x.lvl||0)>stage);
+  const next=stage<4 ? all.filter(x=>x.lvl===stage+1).length : 0;
+  const counts={all:all.length, available:ready, active:p.research.active.length, locked:all.filter(x=>['locked','gated'].includes(BE.rndState(S,p,x))).length, done};
+  const chips=[['all','All'],['available','Ready'],['active','In progress'],['locked','Locked'],['done','Done']].map(([k,l])=>`<button class="chip ${rndFilter===k?'on':''}" data-rndf="${k}">${l} <span class="dim">${counts[k]}</span></button>`).join('');
+  const cols=[0,1,2,3,4].map(d=>tree.filter(x=>Math.min(4,depth(x))===d));
   const prods=ind.products.filter(x=>!x.starter).map(x=>{ const on=!!p.products[x.id], ok=BE.productUnlocked(p,x), cost=BE.launchCost(S,p,x);
     const reqName = x.req? ind.rnd.find(r=>r.id===x.req).name : '';
     return `<tr><td><b>${esc(x.name)}</b><div class="hint" style="margin:2px 0 0">${esc(x.desc||'')}</div></td>
       <td>${on?'<span class="pill good">on the menu</span>':ok?'<span class="pill">ready to launch</span>':`<span class="pill">needs ${esc(reqName)}</span>`}</td>
       <td class="n">$${(x.ref*BE.priceLevel(S)).toFixed(2)}</td><td class="n">${fmtPct(1-x.cost/x.ref,0)}</td><td class="n">${on?'—':fmtMoney(cost)}</td>
       <td class="n">${on?`<button class="btn sm ghost" data-proddrop="${x.id}">Drop</button>`:ok?`<button class="btn sm primary" data-prodlaunch="${x.id}" ${P().cash<cost?'disabled':''}>Launch</button>`:''}</td></tr>`; }).join('');
-  return `<div class="pagehead"><div><h2>Research &amp; development</h2><p>Projects take money and months, and some fail. You run ${slots} project${slots>1?'s':''} at a time${p.execs.cto?' (your CTO adds a team)':'; a CTO adds a second team and raises the odds'}.</p></div></div>
+  return `<div class="pagehead"><div><h2>Research &amp; development</h2><p>Projects take money and months, and some fail. Basic projects lead to bigger ones, and the most ambitious open up only as your company grows.</p></div></div>
     ${delegNote('cto','research','the R&D pipeline')}${delegNote('cto','launches','product launches')}
     <div class="grid g12">
-      <div class="card"><h3>Active projects<span class="r">${p.research.active.length}/${slots} teams busy</span></h3>${active||'<p class="muted">No projects running. Pick one from the tree.</p>'}
-        <h4 style="margin:16px 0 6px">Completed</h4>${Object.keys(p.tech).length? Object.keys(p.tech).map(id=>`<div style="padding:3px 0">✓ ${esc(ind.rnd.find(x=>x.id===id).name)} <span class="dim">${dateLabel(S,p.tech[id])}</span></div>`).join('') : '<p class="muted">Nothing yet.</p>'}</div>
-      <div class="card"><h3>Tech tree</h3><div class="techtree">${tiers.map((tr,i)=>`<div><div class="hint" style="margin:0 0 6px">${['Foundations','Next','Advanced'][i]}</div>${tr.map(card).join('')}</div>`).join('')}</div></div>
+      <div class="card"><h3>Active projects<span class="r">${p.research.active.length}/${slots} teams busy</span></h3>${active||'<p class="muted">No projects running. Pick one from the tree below.</p>'}
+        <p class="hint" style="margin-bottom:0">You run ${slots} project${slots>1?'s':''} at a time. ${p.execs.cto?'Your CTO adds a team and raises the odds.':'A CTO adds a team and raises the odds.'} ${BE.hasTech(p,'x_lab')?'Your innovation lab adds one more.':'An Innovation lab (a research program) adds one more.'}</p></div>
+      <div class="card"><h3>Your lab</h3><div class="kv">
+        <div class="k">Projects finished</div><div class="v">${done} of ${all.length}</div>
+        <div class="k">Ready to start</div><div class="v">${ready}</div>
+        <div class="k">${T('Company stage','Bigger companies can take on bigger research. Stages count once reached.')}</div><div class="v">${esc(BE.SIZE_STAGES[stage].name)}</div>
+        <div class="k">Opens at the next stage</div><div class="v">${stage<4?`${next} project${next===1?'':'s'} <span class="dim">(as a ${esc(BE.SIZE_STAGES[stage+1].name.toLowerCase())})</span>`:'<span class="dim">everything is open</span>'}</div></div>
+        <div class="meter" style="margin-top:10px"><i style="width:${done/all.length*100}%"></i></div></div>
     </div>
+    <div class="sp"></div>
+    <div class="card"><h3>Tech tree<span class="r">each column needs something from the one before it</span></h3>
+      <div class="chips" style="margin-bottom:10px">${chips}</div>
+      <div class="techtree">${cols.map((c,i)=>{ const v=c.filter(show); return `<div class="tcol"><div class="tcolh">${RND_COLS[i]} <span class="dim">${c.filter(x=>BE.rndState(S,p,x)==='done').length}/${c.length}</span></div>${v.map(card).join('')||'<p class="muted" style="font-size:12px">Nothing here.</p>'}</div>`; }).join('')}</div></div>
+    <div class="sp"></div>
+    <div class="card"><h3>Research programs<span class="r">change how R&amp;D itself works</span></h3>
+      <div class="progs">${progs.filter(show).map(card).join('')||'<p class="muted">Nothing matches this filter.</p>'}</div></div>
     <div class="sp"></div>
     <div class="card"><h3>Product pipeline<span class="r">new products launch company-wide</span></h3>
       <table><thead><tr><th>Product</th><th>Status</th><th class="n">${T('Market price','What a typical café charges today; you set your own price on the Operations screen.')}</th><th class="n">${T('Margin','Gross margin at the market price and a Standard tier.')}</th><th class="n">Launch cost</th><th></th></tr></thead><tbody>${prods}</tbody></table>
@@ -8099,7 +8519,7 @@ function periods(){
 }
 function renderFin(){
   const ps = periods(), ind=IND(), p=P();
-  const prodNames = Object.fromEntries(ind.products.map(x=>[x.id,x.name])); prodNames.other='Catering & contracts'; prodNames.franchise='Franchise fees & royalties'; prodNames.intl='International';
+  const prodNames = Object.fromEntries(ind.products.map(x=>[x.id,x.name])); prodNames.other='Catering & contracts'; prodNames.franchise='Franchise fees & royalties'; prodNames.licensing='Patent licensing'; prodNames.intl='International';
   const pids = Array.from(new Set(ps.flatMap(x=>Object.keys(x.revByProduct||{}))));
   const th = ps.map(x=>`<th class="n">${esc(x.label)}</th>`).join('');
   const line=(label,key,cls='',tipText)=>`<tr class="${cls}"><td>${tipText?T(label,tipText):label}</td>${ps.map(x=>moneyCell(key==='cogs'||key==='payroll'||key==='rent'||key==='marketing'||key==='rnd'||key==='overhead'||key==='other'||key==='dep'||key==='writeoff'||key==='interest'||key==='tax'||key==='opex' ? -(x[key]||0) : (x[key]||0))).join('')}</tr>`;
@@ -8128,7 +8548,7 @@ function renderFin(){
     ${line('Depreciation','dep','','Spreading the cost of your café build-out and equipment over 10 years. A real cost, but not a cash payment this month.')}
     ${ps.some(x=>x.writeoff)?line('Write-offs','writeoff'):''}
     ${line('Interest','interest')}
-    ${ps.some(x=>x.divIncome)?line('Division dividends &amp; gains','divIncome','','Cash your divisions send up, plus gains or losses when you sell one. Not part of operating profit.'):''}
+    ${ps.some(x=>x.divIncome)?line('Divisions &amp; asset sales','divIncome','','Cash your divisions send up, plus gains when you sell a division or sell a location to a franchisee. Not part of operating profit.'):''}
     ${line('Pre-tax income','pti','tot')}
     ${line('Taxes','tax','','25% on profits, after using up past losses (loss carry-forward).')}
     ${line('Net income','ni','tot hl')}
@@ -8474,7 +8894,7 @@ function showReview(rv, note){
   const heads = rv.headlines.length? `<h4 style="margin:16px 0 6px">Top headlines</h4>${rv.headlines.map(hd=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="tag ${hd.kind==='player'?'player':hd.kind}">${hd.kind==='player'?'You':hd.kind}</span>${esc(hd.text)}</div>`).join('')}`:'';
   const ms = (rv.milestones.length? `<div class="alert good" style="margin-top:14px"><div><b>Milestone reached:</b> ${rv.milestones.map(m=>esc(m.name)).join(', ')}</div></div>`:'')
     + ((rv.achievements||[]).length? `<div class="alert good" style="margin-top:8px"><div><b>🏆 Achievement${rv.achievements.length>1?'s':''}:</b> ${rv.achievements.map(a=>esc(a.name)).join(', ')}</div></div>`:'');
-  const stg = rv.stageUp? `<div class="alert good" style="margin-top:14px"><div><b>Your company is now a ${esc(rv.stageUp.name.toLowerCase())}.</b> ${esc(rv.stageUp.desc)} New kinds of decisions will start to reach you.</div></div>`:'';
+  const stg = rv.stageUp? `<div class="alert good" style="margin-top:14px"><div><b>Your company is now a ${esc(rv.stageUp.name.toLowerCase())}.</b> ${esc(rv.stageUp.desc)} New kinds of decisions will start to reach you.${rv.stageUp.rnd&&rv.stageUp.rnd.length?` <b>${rv.stageUp.rnd.length} new R&amp;D project${rv.stageUp.rnd.length>1?'s':''}</b> just opened: ${rv.stageUp.rnd.slice(0,4).map(esc).join(', ')}${rv.stageUp.rnd.length>4?' and more':''}.`:''}</div></div>`:'';
   const erv = rv.execReview ? `<div class="alert warn" style="margin-top:14px"><div><b>Annual executive reviews are ready.</b> Decide on bonuses, raises and warnings next.</div></div>` : '';
   const dlg = (rv.delegated||[]).length? `<h4 style="margin:16px 0 6px">Your executive team</h4><ul class="dlglog">${rv.delegated.slice(0,6).map(n=>`<li>${esc(n.text)}</li>`).join('')}${rv.delegated.length>6?`<li class="dim">and ${rv.delegated.length-6} more on the People screen</li>`:''}</ul>`:'';
   recordAchievements(rv.achievements);
@@ -9016,7 +9436,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -9075,6 +9495,16 @@ document.addEventListener('click', e=>{
     askConfirm(`${names[d.locact]} ${locName(l)}?`,`${d.locact==='close'?'Net cost about':'Cost'} ${fmtMoney(cost)}.`,()=>{ const r=BE.locAction(S,l.id,d.locact,arg); if (r.ok && d.locact==='close') locSel=null; afterAction(r.ok?r.msg:r.why); }, names[d.locact]); return; }
   if (d.lfte){ const l=P().locations.find(x=>x.id===locSel); if(l){ l.staff.fte=clamp(l.staff.fte+(+d.lfte),1,l.hq?500:20); softSave(); renderScreen(); } return; }
   if (d.frStd){ P().franchise.standards=d.frStd; softSave(); renderScreen(); return; }
+  if (d.frmode){ BE.setFrSupport(S,'review',d.frmode==='review'); softSave(); renderScreen(); return; }
+  if (d.frapp){ const r = d.frans==='yes' ? BE.approveApplicant(S,d.frapp) : BE.declineApplicant(S,d.frapp); afterAction(r.ok ? (d.frans==='yes' ? `Signed. ${fmtMoney(r.fee)} in fees this month.` : 'Applicant declined.') : r.why); return; }
+  if (d.frcenter){ if (d.frcenter==='build'){ const r=BE.buildTrainingCenter(S); afterAction(r.ok?'The training center is open.':r.why); } else { askConfirm('Close the training center?','The upkeep stops. The building cost is not refunded.',()=>{ BE.closeTrainingCenter(S); afterAction('Training center closed.'); },'Close it'); } return; }
+  if (d.frcons!=null){ BE.setFrSupport(S,'consultants',d.frcons==='1'); afterAction(d.frcons==='1'?'Field consultants start visiting next month.':'Field consultants let go.'); return; }
+  if (d.frfund!=null){ BE.setFrSupport(S,'adFund',+d.frfund); softSave(); renderScreen(); return; }
+  if (d.frall){ frShowAll=!frShowAll; renderScreen(); return; }
+  if (d.frbuy){ const u=BE.frUnits(P()).find(x=>x.id===d.frbuy); if (!u) return; const price=BE.buyBackPrice(S,P(),u);
+    askConfirm('Buy back this franchise?',`You pay ${u.owner} ${fmtMoney(price)} and run the ${BE.CITY[u.cityId].name} unit yourself. It will need a manager.`,()=>{ const r=BE.buyBackFranchise(S,d.frbuy); afterAction(r.ok?'It is a company location now. Hire a manager on the Locations screen.':r.why); },'Buy back'); return; }
+  if (d.frsell){ const l=P().locations.find(x=>x.id===d.frsell); if (!l) return; const price=BE.refranchisePrice(S,P(),l);
+    askConfirm('Sell this location to a franchisee?',`A franchisee pays ${fmtMoney(price)} and runs the ${BE.CITY[l.cityId].name} ${IND().loc} from now on, paying you a royalty. Its manager leaves.`,()=>{ const r=BE.refranchiseLocation(S,d.frsell); afterAction(r.ok?`Sold for ${fmtMoney(r.price)}.`:r.why); },'Sell'); return; }
   if (d.frtrain){ const r=BE.trainFranchisee(S,d.frtrain); afterAction(r.ok?'Trainers are on their way.':'Not possible.'); return; }
   if (d.frterm){ askConfirm('Terminate this franchise?',`Legal costs of ${fmtMoney(15000*BE.priceLevel(S))}. The unit closes and stops paying royalties.`,()=>{ BE.terminateFranchise(S,d.frterm); afterAction('Franchise terminated.'); },'Terminate'); return; }
   if (d.deal){ showOffer(d.deal); return; }
@@ -9086,6 +9516,8 @@ document.addEventListener('click', e=>{
       <div class="ft">${r.result==='counter'?`<button class="btn" data-act="close">Walk away</button><button class="btn primary" data-deal="${d.offer}">Respond</button>`:'<button class="btn primary" data-act="close">OK</button>'}</div>`,{closable:true});
     if (r.result==='accepted') confetti(); return; }
   if (d.rnd){ const r=BE.startResearch(S,d.rnd); afterAction(r.ok?'Project started.':r.why); return; }
+  if (d.rndf){ rndFilter=d.rndf; renderScreen(); return; }
+  if (d.rndrush){ const r=BE.rushResearch(S,d.rndrush); afterAction(r.ok?`Rushed: about ${r.left} month${r.left>1?'s':''} to go.`:r.why); return; }
   if (d.rndcancel){ askConfirm('Cancel this project?','Money already spent is lost.',()=>{ BE.cancelResearch(S,d.rndcancel); afterAction('Project cancelled.'); },'Cancel project'); return; }
   if (d.prodlaunch){ const pr=IND().products.find(x=>x.id===d.prodlaunch); askConfirm(`Launch ${pr.name}?`,`${fmtMoney(BE.launchCost(S,P(),pr))} now for recipes, training and promotion. ${esc(pr.desc||'')}`,()=>{ const r=BE.launchProduct(S,pr.id); afterAction(r.ok?pr.name+' is on the menu.':r.why); },'Launch'); return; }
   if (d.proddrop){ BE.dropProduct(S,d.proddrop); afterAction('Dropped from the menu.'); return; }
@@ -9347,7 +9779,7 @@ const GUIDE = [
   ['One turn is one month','Set your prices, quality, staff, marketing and plans, then press <b>End Month</b> (or Space). The Month in Review shows revenue, profit, cash and exactly what changed in your profit.'],
   ['Cash is life','Profit and cash are different: building a new location, buying stock or paying off a loan uses cash without being a cost on the income statement. If cash ends a month below $0 you have three months to fix it, or the company goes bankrupt. Keep a few months of runway.'],
   ['Getting profitable','New businesses start slowly because few people know you. Awareness builds with marketing and word of mouth. Watch whether you are turning customers away (add staff or raise prices) or sitting empty (cut prices, market more). Most companies make their first profit within months 3 to 9.'],
-  ['Growing','Open new locations (Locations screen), launch products (R&D), franchise once you have 10 healthy locations, or buy other companies. Every new place needs a manager and takes months to ramp up, so grow when you have cash to spare.'],
+  ['Growing','Open new locations (Locations screen), launch products (R&D), franchise once you have 10 healthy locations (then review applicants, sign area developers and support your owners), or buy other companies. Every new place needs a manager and takes months to ramp up, so grow when you have cash to spare.'],
   ['People','Managers are rated on operations, people, sales and cost control. Pay, benefits and training drive morale; unhappy staff quit. Executives (COO, CFO, CMO, CTO, HR) each make one part of the company better.'],
   ['Delegating','Once you hire an executive, switch on the jobs you want them to run under <b>People → Delegate to your executives</b>: the CMO can set the marketing budget and prices, the COO staffing, upkeep and expansion, the CFO supplier deals and debt, the CTO R&D and launches, and Head of HR manager hiring and retention. They act every month after the books close and report in the Month in Review. Skilled executives make better calls. Executives are expensive, so a small company cannot carry a full team.'],
   ['Holdings and divisions','Once you are a national company, the Holdings screen lets you start a business in another industry (seed money; it loses money for a year or two while it grows) or buy one from a yearly list. Each division has a president you choose (skill drives growth and margins) and a strategy: Grow reinvests everything, Balanced sends half the profit up, Harvest sends almost all of it. Dividends show up below operating profit; a division\'s value counts toward your valuation; selling one books a gain or a loss.'],
@@ -9357,6 +9789,8 @@ const GUIDE = [
   ['Regional directors','Once you have three locations in one region (Northeast, West, Midwest or South), you can hire a regional director there through a search firm. A director coaches every manager in their region (higher ratings and morale), lifts shift leads at locations with no manager, slows equipment wear and, if you switch it on, hires managers and handles their raises in that region instead of your Head of HR. Brands get regional sales directors instead, who make marketing in the region\'s cities up to 25% more effective once you sell in three of them. Directors are paid like executives, want raises, can be poached and may quit if unhappy. The organization chart on the People screen shows who reports to whom.'],
   ['Annual reviews','Every December, each executive who has been on the job for six months gets a review: one to five stars, from their area\'s results (satisfaction and growth for the COO, awareness for the CMO, interest costs and cash for the CFO, finished R&D for the CTO, morale and manager quits for HR), the delegated jobs they ran, and their skill. You choose a bonus, a raise, keep, a warning or letting them go. Rewards lift morale and help them grow; unrewarded stars sulk; warnings can make a weak executive step up or quit. If you are public, the board watches what you do with poor performers.'],
   ['Seasons','Every industry has busy and quiet months, shown in <b>Season ahead</b> on the HQ. Staff up (and order stock) before peaks and trim before quiet months. Seasonal opportunities such as a fall menu, a summer festival, a New Year promotion or holiday pop-ups arrive in their month. A delegated COO staffs for the coming month and a delegated CMO times the budget to the season.'],
+  ['Research','The tech tree on the R&amp;D screen runs left to right: foundations first, then projects that build on them, up to one or two <b>breakthroughs</b> per industry. Some projects stay locked until your company reaches a stage (Small business, Growing, National, Corporation); stages count once reached. <b>Research programs</b> change R&amp;D itself: tax credits cut costs, an innovation lab adds a team, patents earn licensing income and a skunkworks team works faster. <b>Rush</b> a running project to finish it in about half the time for 50% more.'],
+  ['Franchising','Once franchising opens, choose who signs: let your quality standards screen applicants, or review each one yourself (more people apply, and a COO can screen for you). <b>Area developers</b> pay up front for several units in one region. Owners judge their profit against your own stores: support them with a training center, field consultants and an ad fund, and keep the royalty fair. Happy owners bring in more applicants and buy more units; unhappy ones walk away. You can also buy a franchise back, or sell one of your own locations to a franchisee.'],
   ['Growing up','Your company moves through five stages, from Startup to Corporation, by revenue (and, for chains, number of locations). Each stage brings different decisions: family loans and local awards early on; consultants, supplier deals and poached executives in the middle; arena deals, activist investors, regulators and senators at the top. The HQ shows your stage.'],
   ['The advisor','The <b>Advisor</b> card on the HQ suggests your best next moves: products to launch, R&D to start, places to expand, executives to hire, jobs to delegate, prices to fix. Many have a one-click button; ✕ hides an idea for six months.'],
   ['Rivals and events','Three to five rivals with their own personalities fight you city by city. Events hit every month; some ask you to decide. Costs are shown, but outcomes are not always certain.'],
@@ -9458,7 +9892,7 @@ function offerTour(){
     <div class="ft"><button class="btn" data-act="tour-no">No thanks</button><button class="btn primary" data-act="tour">Take the tour</button></div>`);
 }
 
-window.BE_UI = {get state(){return S;}, endMonth:doEndMonth, go, startWith(o){ S=BE.newGame(o); startPlaying(); }};
+window.BE_UI = {get state(){return S;}, endMonth:doEndMonth, go, startWith(o){ S=BE.newGame(o); startPlaying(); }, useState(st){ S=st; startPlaying(); }};   // useState: tests only
 setAccent(BE.COLORS[0]);
 showMenu();
 })();

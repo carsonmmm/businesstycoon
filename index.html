@@ -1359,7 +1359,7 @@ const FOUNDER_PRESETS = [
 ];
 function founderTraitOn(s){ return s && s.founderTrait && FOUNDER_TRAITS[s.founderTrait] && (!s.ceo || s.ceo.kind==='founder') ? s.founderTrait : null; }
 function mktMult(s,c){ return (c.bg==='sales'?1.2:1)*(c.isPlayer && founderTraitOn(s)==='charismatic'?1.15:1); }
-function fundMult(s,c){ return (c.bg==='family'?0.75:1)*(c.isPlayer && founderTraitOn(s)==='dealmaker'?1.2:1); }
+function fundMult(s,c){ return (c.bg==='family'?0.75:1)*(c.isPlayer && founderTraitOn(s)==='dealmaker'?1.2:1)*(c.isPlayer?boardFundMult(c):1); }
 
 const DIFFICULTY = {
   easy:  {name:'Easy',  cash:250000, rivalAggro:0.7, harsh:0.7, econ:0.7, desc:'More cash, gentler rivals and events.'},
@@ -2531,6 +2531,7 @@ function bookMonth(s,c,m){
   if (c.isPlayer && c.intl) bookIntl(s,c,b);   // international markets
   if (c.isPlayer && c.divisions && c.divisions.length) bookDivisions(s,c,b);   // other businesses you own
   if (c.isPlayer && c.re) bookRealEstate(s,c,b);   // buildings and investment property
+  if (c.isPlayer && c.board) b.overhead+=boardFeesMonthly(c);   // independent directors' retainers
   // one-off revenue (catering etc.)
   if (b.extraRevenue){ b.revenue+=b.extraRevenue; b.revByProduct.other=(b.revByProduct.other||0)+b.extraRevenue; b.cogs+=b.extraCogs; }
   b.marketing += marketingSpend(c);
@@ -2764,6 +2765,7 @@ function fundingOffer(s,c){
   const users=totalUsers(c), g=userGrowth(s,c);
   if (users<r.minUsers) return {round:r, locked:true, why:`Investors want to see ${fmtNum(r.minUsers)} monthly users first`};
   if (s.t-(c.lastRaiseT??-99)<6) return {round:r, locked:true, why:'Investors want six months between rounds'};
+  if (c.isPlayer && boardBlocksRaise(s)) return {round:r, locked:true, why:'Your board will not back a new round until its confidence recovers above 40'};
   const pre=Math.round(Math.max(c.valuation, users*r.perUser*clamp(0.6+g*6,0.5,1.8))*fundMult(s,c)/10000)*10000;
   const amount=Math.round(pre*r.pct/(1-r.pct)/10000)*10000;
   return {round:r, pre, pct:r.pct, amount, investor:VC_NAMES[(hashSeed(s.seed+r.name))%VC_NAMES.length], growth:g};
@@ -4525,6 +4527,19 @@ const EVENTS = [
    {label:'Make the headline gift', desc:(s,d)=>`${fmtMoney(d.amt)} of personal money.`, cost:()=>0, resolve:(s,d)=>{ const r=donate(s,Math.min(d.amt,s.founder.cash),d.cause); return r.ok?'A standing ovation and good press.':'You cannot cover it after all.'; }},
    {label:'Give a little', desc:(s,d)=>`${fmtMoney(d.amt*0.1)}.`, cost:()=>0, resolve:(s,d)=>{ donate(s,Math.min(d.amt*0.1,s.founder.cash),d.cause); return 'A polite thank-you.'; }},
    {label:'Send regrets', desc:'', cost:()=>0, resolve:()=>'You skip it.'},
+  ]},
+ // ---- the board ----
+ {id:'bd_coach', cat:'Problem', choice:true, cd:12, weight:s=>{ const k=boardConf(s); return k!=null && k<38 ? 0.5 : 0; },
+  title:'The board wants a CEO coach', text:s=>`Two directors corner you after the meeting. They want you to work with an executive coach of their choosing, at the company's expense.`,
+  data:s=>({cost:Math.round(60000*priceLevel(s))}), options:[
+   {label:'Agree to the coach', desc:(s,d)=>`${fmtMoney(d.cost)}. The board feels heard.`, cost:(s,d)=>d.cost, resolve:s=>{ for (const m of player(s).board.members) m.conf=clamp(m.conf+8,0,100); return 'Weekly sessions start next month. The directors relax a little.'; }},
+   {label:'Refuse', desc:'You run this company.', cost:()=>0, resolve:s=>{ const p=player(s); for (const m of p.board.members) m.conf=clamp(m.conf-6,0,100); if (p.pub) p.pub.sat=clamp(p.pub.sat-3,0,100); return 'The directors leave the room in silence.'; }},
+  ]},
+ {id:'bd_star', cat:'Opportunity', choice:true, cd:24, weight:s=>{ const B=player(s).board; return B && B.members.length && !appointWhy(s) && s.t>=12 ? 0.2 : 0; },
+  title:'A famous executive offers to join your board', text:(s,d)=>`${d.name}, ${d.bio}, admires what you are building and offers to serve as an independent director for a token fee.`,
+  data:s=>({name:directorName(s), bio:pick(s,BOARD_BIOS), agenda:pick(s,Object.keys(BOARD_AGENDAS))}), options:[
+   {label:'Welcome them', desc:(s,d)=>`A steady, ${BOARD_AGENDAS[d.agenda].name.toLowerCase()}-minded voice for $10K a year.`, cost:()=>0, resolve:(s,d)=>{ const p=player(s), B=p.board; if (appointWhy(s)) return 'The seat filled up before they could join.'; B.members.push({id:'bd'+(B.nid++), name:d.name, kind:'independent', src:'ind', firm:d.bio, agenda:d.agenda, conf:72, since:s.t, fee:10000}); for (const m of B.members) m.conf=clamp(m.conf+3,0,100); if (p.pub) p.pub.sat=clamp(p.pub.sat+4,0,100); addNews(s,`${d.name} joins the board of ${p.name}.`,'player',true); return `${d.name} joins the board. Investors like the name.`; }},
+   {label:'Politely decline', desc:'', cost:()=>0, resolve:()=>'You thank them and keep the seat open.'},
   ]},
  // ---- real estate ----
  {id:'re_offer', cat:'Opportunity', choice:true, cd:18, weight:s=>{ const R=player(s).re; return R&&R.props.some(p=>s.t-p.t>=12)?0.3:0; },
@@ -6437,6 +6452,158 @@ function lifeMonth(s,ctx){
       const text=`${F.name} gives ${fmtMoney(g)} to ${CAUSES[F.cause].name.toLowerCase()} causes.`; addNews(s,text,'player',k>0.5); if (k>0.5) ctx.headlines.push({text,kind:'player',w:2}); } }
   L.hist.push({t:s.t, wb:Math.round(L.wb)}); if (L.hist.length>120) L.hist.shift();
 }
+/* ------------------------------ BOARD OF DIRECTORS ------------------ */
+// Outside investors or a stock listing bring a board. It meets every quarter, asks for promises and remembers them.
+const BOARD_AGENDAS = {
+  growth:{name:'Growth', icon:'↗', desc:'Wants revenue to climb every quarter.'},
+  profit:{name:'Profit', icon:'$', desc:'Wants healthy margins and real earnings.'},
+  cash:{name:'Cash', icon:'▣', desc:'Wants a safe cash cushion and no crises.'},
+  brand:{name:'Reputation', icon:'★', desc:'Cares about the company name and its customers.'},
+  people:{name:'People', icon:'☺', desc:'Watches staff morale and culture.'},
+};
+const BOARD_MAX=7, BOARD_MAX_INDEP=3;
+const BOARD_BIOS = ['a retired retail CEO','a former bank chief risk officer','a consumer-brand marketer','a labor economist','a serial founder','an operations consultant','a former regulator','a private equity veteran','a hospitality executive','a supply-chain specialist'];
+function boardNeeded(s){ const p=player(s); return !!p.alive && (!!p.pub || p.cap.investors.some(x=>x.pct>0.005)); }
+function investorAgenda(iv){ const r=iv.round||'';
+  if (/Rescue/.test(r)) return 'cash'; if (/Growth|Series C/.test(r)) return 'profit'; if (r==='IPO') return 'profit';
+  if (/Angel|Pre-seed/.test(r)) return 'brand';
+  return 'growth'; }
+function boardMorale(p){ const L=openLocs(p); if (!L.length) return 60; const f=sum(L.map(l=>l.staff.fte));
+  return f>0 ? sum(L.map(l=>l.morale*l.staff.fte))/f : sum(L.map(l=>l.morale))/L.length; }
+function boardState(s){ const p=player(s); return p.board ||= {members:[], commit:[], log:[], hist:[], low:0, streak:0, kept:0, missed:0, nid:1, cands:null, candT:-99}; }
+function directorName(s){ return pick(s,FIRST)+' '+pick(s,LAST); }
+// one seat per investor with at least 5%, two for public shareholders; seats follow the cap table
+function syncBoard(s){
+  const p=player(s), B=boardState(s);
+  const want=[];
+  for (const iv of p.cap.investors){ if (iv.pct<0.05 && iv.round!=='IPO') continue;
+    if (iv.round==='IPO'){ want.push({src:'IPO#1', kind:'public', agenda:'profit', firm:'Elected by shareholders'}); want.push({src:'IPO#2', kind:'public', agenda:'growth', firm:'Elected by shareholders'}); }
+    else want.push({src:iv.name+'|'+(iv.round||''), kind:'investor', agenda:investorAgenda(iv), firm:iv.name}); }
+  while (want.filter(w=>w.kind==='investor').length>4){ const i=want.findIndex(w=>w.kind==='investor'); want.splice(i,1); }
+  const added=[];
+  for (const w of want) if (!B.members.some(m=>m.src===w.src)){
+    const m={id:'bd'+(B.nid++), name:directorName(s), kind:w.kind, src:w.src, firm:w.firm, agenda:w.agenda, conf:60, since:s.t, fee:0};
+    B.members.push(m); added.push(m); }
+  B.members=B.members.filter(m=>m.kind==='independent' || want.some(w=>w.src===m.src));
+  return added;
+}
+function boardConf(s){ const B=player(s).board; if (!B||!B.members.length) return null; return sum(B.members.map(m=>m.conf))/B.members.length; }
+function boardFundMult(c){ const B=c.board; if (!B||!B.members.length) return 1; const k=sum(B.members.map(m=>m.conf))/B.members.length; return 0.85+0.3*clamp(k,0,100)/100; }
+function boardBlocksRaise(s){ const B=player(s).board; return !!(B && B.block); }
+function directorFee(s){ return Math.round(Math.max(40000, ttmRev(s,player(s))*0.0004)*priceLevel(s)/1000)*1000; }
+function boardFeesMonthly(c){ const B=c.board; return B ? sum(B.members.map(m=>m.fee||0))/12 : 0; }
+function boardCandidates(s){
+  const B=boardState(s);
+  if (!B.cands || s.t-B.candT>=12){ B.candT=s.t; const keys=Object.keys(BOARD_AGENDAS);
+    B.cands=[0,1,2].map(i=>({name:directorName(s), agenda:keys[Math.floor(rnd(s)*keys.length)], bio:pick(s,BOARD_BIOS), fee:directorFee(s)})); }
+  return B.cands;
+}
+function appointWhy(s){ const p=player(s), B=p.board;
+  if (!boardNeeded(s) || !B) return 'You get a board once you take outside investment or list your shares.';
+  if (B.members.length>=BOARD_MAX) return `The board is full (${BOARD_MAX} seats).`;
+  if (B.members.filter(m=>m.kind==='independent').length>=BOARD_MAX_INDEP) return `At most ${BOARD_MAX_INDEP} independent directors.`;
+  return null; }
+function boardSearchCost(s){ return Math.round(25000*priceLevel(s)); }
+function appointDirector(s,i){
+  const p=player(s), why=appointWhy(s); if (why) return {ok:false, why};
+  const c=boardCandidates(s)[i]; if (!c) return {ok:false, why:'No such candidate'};
+  const cost=boardSearchCost(s); if (p.cash<cost) return {ok:false, why:'Not enough cash for the search fee'};
+  payNow(p,cost,'other','Board search');
+  const B=p.board; B.members.push({id:'bd'+(B.nid++), name:c.name, kind:'independent', src:'ind', firm:c.bio, agenda:c.agenda, conf:66, since:s.t, fee:c.fee});
+  B.cands.splice(i,1);
+  for (const m of B.members) if (m.kind!=='independent') m.conf=clamp(m.conf+2,0,100);
+  addNews(s,`${p.name} names ${c.name}, ${c.bio}, as an independent director.`,'player',false);
+  return {ok:true, msg:`${c.name} joins the board for ${fmtMoney(c.fee)} a year.`};
+}
+function removeDirector(s,id){
+  const p=player(s), B=p.board; if (!B) return {ok:false};
+  const m=B.members.find(x=>x.id===id); if (!m) return {ok:false, why:'No such director'};
+  if (m.kind!=='independent') return {ok:false, why:'Investor and shareholder seats come with their shares. You cannot remove them.'};
+  B.members=B.members.filter(x=>x!==m); for (const x of B.members) x.conf=clamp(x.conf-3,0,100);
+  return {ok:true, msg:`${m.name} leaves the board. The others take note.`};
+}
+// what each director wants to see, scored on the quarter just closed
+function boardMetrics(s){
+  const p=player(s), q=quarters(s), a=q[0]||{rev:0,ni:0}, b=q[1]||null, h=s.history.months, last=h[h.length-1]||{rev:0,ni:0};
+  const burn=Math.max(1,last.rev-last.ni);
+  return {rev:a.rev, ni:a.ni, growth: b&&b.rev>0 ? a.rev/b.rev-1 : 0, margin: a.rev>0 ? a.ni/a.rev : 0, cash:p.cash, months:p.cash/burn, rep:p.rep, morale:boardMorale(p), burn, hasPrev:!!b};
+}
+function agendaDelta(s,ag,M){
+  switch(ag){
+    case 'growth': return clamp(M.growth*60,-8,8);
+    case 'profit': return clamp(M.margin*60,-8,7);
+    case 'cash':   return clamp((M.months-3)*1.5,-8,6)-(s.crisis?8:0);
+    case 'brand':  return clamp((M.rep-55)/4,-8,6);
+    case 'people': return clamp((M.morale-60)/4,-8,6);
+  } return 0;
+}
+const COMMIT_KINDS = {
+  growth:{test:(M,c)=>M.rev>=c.target, show:(c)=>`Revenue of at least ${fmtMoney(c.target)} next quarter (+${Math.round(c.pct*100)}%)`, now:M=>fmtMoney(M.rev)},
+  profit:{test:(M,c)=>c.target<=0 ? M.ni>=0 : M.margin>=c.target, show:(c)=>c.target<=0?'Break even next quarter (net income of zero or better)':`A net margin of at least ${fmtPct(c.target,1)} next quarter`, now:M=>M.rev>0?fmtPct(M.margin,1):'n/a'},
+  cash:{test:(M,c)=>M.cash>=c.target, show:(c)=>`At least ${fmtMoney(c.target)} of cash at quarter end`, now:M=>fmtMoney(M.cash)},
+  brand:{test:(M,c)=>M.rep>=c.target, show:(c)=>`Reputation of ${c.target} or better by quarter end`, now:M=>String(Math.round(M.rep))},
+  people:{test:(M,c)=>M.morale>=c.target, show:(c)=>`Average staff morale of ${c.target} or better by quarter end`, now:M=>String(Math.round(M.morale))},
+};
+function makeProposal(s,ag,M,who){
+  const c={kind:ag, who};
+  if (ag==='growth'){ c.pct=clamp(Math.round(Math.max(0,M.growth)*60+2)/100,0.02,0.10); c.target=Math.round(M.rev*(1+c.pct)/1000)*1000; }
+  else if (ag==='profit'){ c.target = M.margin<0.005 ? 0 : Math.round(Math.max(0.02,M.margin-0.01)*1000)/1000; }
+  else if (ag==='cash'){ c.target=Math.round(Math.max(M.cash*0.9, M.burn*3)/1000)*1000; }
+  else if (ag==='brand'){ c.target=Math.min(95,Math.round(M.rep)+3); }
+  else if (ag==='people'){ c.target=clamp(Math.round(M.morale)+2,50,85); }
+  c.label=COMMIT_KINDS[ag].show(c);
+  return c;
+}
+function boardMonth(s,ctx){
+  const p=player(s); if (!boardNeeded(s)){ if (p.board && !p.board.members.length) p.board=null; return; }
+  const B=boardState(s), added=syncBoard(s);
+  if (s.t%3!==2 || !B.members.length) return;
+  if (s.boardMeeting) resolveBoardMeeting(s,{},true);
+  const M=boardMetrics(s), results=[], before=boardConf(s);
+  const indep=B.members.filter(m=>m.kind==='independent').length, floor=55+4*indep;
+  // promises made last quarter
+  let kept=0, missed=0;
+  for (const c of B.commit){ const ok=COMMIT_KINDS[c.kind].test(M,c);
+    results.push({label:c.label, ok, now:COMMIT_KINDS[c.kind].now(M)});
+    for (const m of B.members){ const k=m.agenda===c.kind?1.4:1, st=m.kind==='independent'?0.6:1; m.conf=clamp(m.conf+(ok?5:-8)*k*st,0,100); }
+    if (ok){ kept++; B.kept++; B.streak++; } else { missed++; B.missed++; B.streak=0; } }
+  // the quarter itself, through each director's eyes
+  if (M.hasPrev) for (const m of B.members){ if (added.includes(m)) continue; const st=m.kind==='independent'?0.6:1;
+    m.conf=clamp(m.conf+(agendaDelta(s,m.agenda,M)+(M.ni<0?-2:0))*st+(floor-m.conf)*0.12,0,100); }
+  const conf=boardConf(s);
+  if (p.pub) p.pub.sat=clamp(p.pub.sat+(conf-55)*0.08+kept*3-missed*4,0,100);
+  // a board that has lost faith
+  let warn=null;
+  if (conf<30){ B.low++;
+    if (!p.pub){ B.block=true;
+      if (B.low>=3 && p.cap.founder<0.5){ s.gameOver={reason:'ousted', t:s.t}; const text=`The board of ${p.name} replaces its founder as CEO.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:9}); return; }
+      warn = B.low>=2 && p.cap.founder<0.5 ? 'The investors on your board control the company and are discussing a new CEO. One more quarter like this and you are out.' : 'The board will not back another funding round until its confidence recovers above 40.'; }
+    else warn='Directors are talking to shareholders behind your back. Shareholder satisfaction is falling.';
+  } else { B.low=0; if (conf>=40) B.block=false; }
+  // new proposals: the two loudest agendas around the table
+  const tally={}; for (const m of B.members) tally[m.agenda]=(tally[m.agenda]||0)+1+(100-m.conf)/100;
+  const ags=Object.keys(tally).sort((a,b)=>tally[b]-tally[a]||a.localeCompare(b)).slice(0,2);
+  if (ags.length<2){ const extra=['cash','profit','growth'].find(a=>!ags.includes(a)); ags.push(extra); }
+  const proposals=ags.map(ag=>{ const who=B.members.filter(m=>m.agenda===ag).map(m=>m.name); return makeProposal(s,ag,M,who.length?who:['the whole board']); });
+  const qn=Math.floor((s.t%12)/3)+1, yr=s.startYear+Math.floor(s.t/12);
+  s.boardMeeting={t:s.t, label:`Q${qn} ${yr}`, M:{rev:M.rev, ni:M.ni, growth:M.growth, margin:M.margin, cash:M.cash, rep:Math.round(M.rep), morale:Math.round(M.morale)}, results, before:before==null?null:Math.round(before), conf:Math.round(conf), proposals, warn, newSeats:added.map(m=>m.name+' ('+m.firm+')')};
+  B.commit=[];
+  B.hist.push({t:s.t, conf:Math.round(conf)}); if (B.hist.length>40) B.hist.shift();
+  if (ctx) ctx.boardMeeting=true;
+  if (warn){ addNews(s,`${p.name}'s board is losing patience with its CEO.`,'player',true); ctx.headlines.push({text:'Your board is losing patience.',kind:'player',w:6}); }
+}
+// choices: {index:true} accepts that proposal; anything else declines it
+function resolveBoardMeeting(s,choices,skipped){
+  const p=player(s), R=s.boardMeeting, B=p.board; if (!R||!B){ s.boardMeeting=null; return {ok:false, why:'No meeting is waiting'}; }
+  const out=[];
+  if (skipped){ for (const m of B.members) m.conf=clamp(m.conf-3,0,100); out.push('You skipped the board meeting. Directors are not pleased.'); }
+  else R.proposals.forEach((c,i)=>{
+    if (choices[i]){ B.commit.push({kind:c.kind, target:c.target, pct:c.pct, label:c.label}); for (const m of B.members) if (m.agenda===c.kind) m.conf=clamp(m.conf+2,0,100); out.push(`You promise: ${c.label.charAt(0).toLowerCase()+c.label.slice(1)}.`); }
+    else { for (const m of B.members) m.conf=clamp(m.conf-(m.agenda===c.kind?4:1),0,100); out.push(`You decline: ${c.label.charAt(0).toLowerCase()+c.label.slice(1)}.`); } });
+  B.log.unshift({t:R.t, label:R.label, conf:R.conf, results:R.results, promised:B.commit.map(c=>c.label), skipped:!!skipped}); B.log=B.log.slice(0,8);
+  s.boardMeeting=null;
+  return {ok:true, out};
+}
 function founderShares(p){ return p.pub ? p.cap.founder*p.pub.shares : 0; }
 function netWorth(s){
   const p=player(s), f=s.founder||{cash:0,port:{}};
@@ -6545,6 +6712,7 @@ function growthOffer(s,c){
   const ttm=sum(s.history.months.slice(-12).map(x=>x.rev));
   if (ttm<r.minRev) return {round:r, locked:true, why:`Investors want ${fmtMoney(r.minRev)} in yearly revenue first`};
   if (s.t-(c.lastRaiseT??-99)<9) return {round:r, locked:true, why:'Investors want nine months between rounds'};
+  if (boardBlocksRaise(s)) return {round:r, locked:true, why:'Your board will not back a new round until its confidence recovers above 40'};
   const pre=Math.round(c.valuation*0.95*fundMult(s,c)/10000)*10000, amount=Math.round(pre*r.pct/(1-r.pct)/10000)*10000;
   return {round:r, pre, pct:r.pct, amount, investor:VC_NAMES[(hashSeed(s.seed+r.name))%VC_NAMES.length]};
 }
@@ -6656,6 +6824,7 @@ function checkChallengeEnd(s,ctx){
 /* ------------------------------ ACHIEVEMENTS (stage 8) -------------- */
 const ttm=h=>sum(h.slice(-12).map(x=>x.rev));
 const ACHIEVEMENTS = [
+  {id:'promises', name:'Promise Keeper', desc:'Keep six promises to your board in a row.', test:(s)=>!!(player(s).board&&player(s).board.streak>=6)},
   {id:'landlord', name:'Landlord', desc:'Own five properties: buildings or investment property.', test:(s)=>{ const p=player(s); return p.locations.filter(l=>l.own).length+((p.re||{}).props||[]).length>=5; }},
   {id:'globe8', name:'Around the World', desc:'Operate in all eight international regions at once.', test:(s)=>Object.keys(player(s).intl||{}).length>=8},
   {id:'buyout', name:'Barbarian at the Gate', desc:'Sell a private equity company for three times the money.', test:(s)=>!!(s.firm&&s.firm.funds.some(f=>(f.buyouts!=null)&&f.exits.some(x=>x.got>=x.cost*3)))},
@@ -6949,6 +7118,7 @@ function endMonth(s){
   if (p.alive) legacyMonth(s);   // the CEO ages
   if (p.alive) supplyMonth(s,ctx);   // contracts expire; a vendor may miss next month's deliveries
   if (p.alive && s.t%12===11) startExecReview(s,ctx);   // December closes the year: time for executive reviews
+  if (p.alive) boardMonth(s,ctx);   // the board meets at the end of each quarter
   // 7. rival AI turns
   runRivals(s,m,ctx);
   checkRivalHealth(s,ctx);
@@ -7003,7 +7173,7 @@ function buildReview(s,prev,rec,ctx,m){
   const keys = ['rev','cogs','payroll','rent','marketing','overhead','other','dep','interest','tax'];
   const changes = prev ? keys.map(k=>({k, d: k==='rev'? rec.rev-prev.rev : -(rec[k]-prev[k])})).filter(x=>Math.abs(x.d)>=1) : [];
   const heads = ctx.headlines.slice().sort((a,b)=>b.w-a.w).slice(0,3);
-  return {t:s.t, label:dateLabel(s,s.t), rec, prev, changes, headlines:heads, milestones:ctx.milestones, achievements:ctx.achievements||[], delegated:ctx.delegated||[], stageUp:ctx.stageUp||null, execReview:!!ctx.execReview,
+  return {t:s.t, label:dateLabel(s,s.t), rec, prev, changes, headlines:heads, milestones:ctx.milestones, achievements:ctx.achievements||[], delegated:ctx.delegated||[], stageUp:ctx.stageUp||null, execReview:!!ctx.execReview, boardMeeting:!!ctx.boardMeeting,
     decisions:s.pendingDecisions.length, gameOver:s.gameOver, crisis:s.crisis};
 }
 
@@ -7550,6 +7720,7 @@ function autoDecide(s,policy){
   // bots pick the cheapest option (or first) for pending decisions
   pruneDecisions(s);
   if (s.execReview) resolveExecReview(s, Object.fromEntries(s.execReview.items.map(it=>[it.role, policy==='first'?'keep':it.suggest])));
+  if (s.boardMeeting) resolveBoardMeeting(s, policy==='first' ? {} : Object.fromEntries(s.boardMeeting.proposals.map((c,i)=>[i,true])));
   while (s.pendingDecisions.length){
     if (decisionStale(s,s.pendingDecisions[0])){ s.pendingDecisions.shift(); continue; }
     const v = decisionView(s,s.pendingDecisions[0]);
@@ -7658,7 +7829,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
-  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
+  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
@@ -8035,6 +8206,7 @@ function alerts(){
   if (S.gameOver && S.gameOver.reason!=='bankrupt') return [{cls:S.gameOver.reason==='ousted'?'bad':'good', text:{sold:'You sold the company.',retired:'You retired.',complete:'The challenge is over: '+(S.score?S.score.total+' points, grade '+S.score.grade+'.':''),ousted:'The board voted you out.'}[S.gameOver.reason]+' Look around, then start again from the main menu.', act:'menu', btn:'Main menu'}];
   if (S.gameOver) return [{cls:'bad', text:'The company is bankrupt. Look around, then start a new career from the main menu.', act:'menu', btn:'Main menu'}];
   if (S.pendingDecisions.length) out.push({cls:'bad', text:`${S.pendingDecisions.length} decision${S.pendingDecisions.length>1?'s':''} waiting for you.`, act:'decide', btn:'Decide'});
+  if (S.boardMeeting) out.push({cls:'warn', go:'people', text:`Your ${S.boardMeeting.label} board meeting is waiting: the directors want your answer on ${S.boardMeeting.proposals.length} proposals.`, act:'boardmeeting', btn:'Open'});
   if (S.execReview) out.push({cls:'warn', go:'people', text:`Your ${S.execReview.year} executive reviews are ready: decide on bonuses, raises and warnings.`, act:'execreview', btn:'Review'});
   if (S.crisis) out.push({cls:'bad', go:'fin', text:`Cash crisis: ${S.crisis.monthsLeft} month${S.crisis.monthsLeft===1?'':'s'} to get back above $0 or the company goes bankrupt. Cut costs, raise prices, or raise money.`, act:'crisis', btn:'Options'});
   if (p.cash<0 && !S.crisis) out.push({cls:'bad', go:'fin', text:`Cash is negative (${fmtMoney(p.cash)}). End the month like this and a cash crisis starts. Draw on credit, borrow, or cut spending.`});
@@ -9055,6 +9227,66 @@ function moralePill(m){ return `<span class="mono ${m>=60?'good':m<40?'bad':'war
 function fxDelta(a,b,label,invert){ const d=(a/b-1)*(invert?-1:1); if (Math.abs(d)<0.003) return ''; return `<span class="${d>0?'good':'bad'}">${d>0?'+':'−'}${Math.abs(d*100).toFixed(1)}% ${label}</span>`; }
 function fxSummary(fxNew,fxOld){ return [fxDelta(fxNew.sales,fxOld.sales,'sales'),fxDelta(fxNew.prod,fxOld.prod,'productivity'),fxDelta(fxNew.cost,fxOld.cost,'costs',true)].filter(Boolean).join(' · ')||'<span class="dim">about the same</span>'; }
 function noMgrFx(p,l){ return BE.mgrFx(S,p,Object.assign({},l,{manager:null})); }
+/* ------------------------------ BOARD ------------------------------- */
+let bdChoice={}, bdShownFor=null;
+function confCls(v){ return v>=60?'good':v>=40?'warn':'bad'; }
+function showBoardMeeting(){
+  const R=S.boardMeeting; if (!R) return;
+  const M=R.M, B=P().board;
+  const res = R.results.length ? `<h4 style="margin:4px 0 6px">Last quarter's promises</h4><ul class="dlglog">${R.results.map(x=>`<li><b class="${x.ok?'good':'bad'}">${x.ok?'✓ Kept':'✗ Missed'}</b> · ${esc(x.label)} <span class="hint">(actual ${esc(x.now)})</span></li>`).join('')}</ul>` : '';
+  const props = R.proposals.map((c,i)=>{ const A=BE.BOARD_AGENDAS[c.kind], on=bdChoice[i];
+    return `<div class="rvrow"><div class="rvh"><div><b>${A.icon} ${esc(c.label)}</b><div class="hint">Raised by ${esc(c.who.slice(0,3).join(', '))} · ${esc(A.name)} agenda</div></div></div>
+      <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm ${on===true?'primary':''}" data-bdc="${i}:1" data-tip="Directors who care about ${esc(A.name.toLowerCase())} warm to you now. Keep the promise next quarter for a big boost; miss it and confidence drops hard.">Promise it</button><button class="btn sm ${on===false?'primary':''}" data-bdc="${i}:0" data-tip="Safe, but the directors who raised it lose a little confidence.">Decline</button></div></div>`; }).join('');
+  const d = R.before==null ? '' : ` <span class="${signCls(R.conf-R.before)}">${fmtSigned(R.conf-R.before,v=>String(Math.round(v)))}</span>`;
+  const ready = R.proposals.every((c,i)=>bdChoice[i]!=null);
+  openModal(`<div class="hd"><div class="k">Board meeting · ${esc(R.label)}</div><h2>Your board of directors</h2></div>
+    <div class="bd">
+      ${R.newSeats.length?`<div class="alert info" style="margin-bottom:10px"><div>New on the board: ${esc(R.newSeats.join(', '))}.</div></div>`:''}
+      ${R.warn?`<div class="alert bad" style="margin-bottom:10px"><div><b>${esc(R.warn)}</b></div></div>`:''}
+      <div class="grid g3" style="gap:10px;margin-bottom:12px">
+        <div class="stat"><span class="l">Board confidence</span><span class="v mono">${R.conf}/100${d}</span><div class="meter ${confCls(R.conf)}" style="margin-top:4px"><i style="width:${R.conf}%"></i></div></div>
+        <div class="stat"><span class="l">Quarter revenue</span><span class="v mono">${fmtMoney(M.rev)} <span class="${signCls(M.growth)}" style="font-size:12px">${fmtSigned(M.growth*100,v=>v.toFixed(1)+'%')}</span></span></div>
+        <div class="stat"><span class="l">Quarter profit</span><span class="v mono ${signCls(M.ni)}">${fmtMoney(M.ni)}</span><div class="hint">margin ${M.rev>0?fmtPct(M.margin,1):'n/a'}</div></div>
+      </div>
+      ${res}
+      <h4 style="margin:12px 0 6px">The board asks you to commit</h4>
+      <p class="muted" style="margin-top:0">Each promise is checked at the next meeting, three months from now. ${P().pub?'Confidence moves shareholder satisfaction and your share price.':'Confidence moves the valuation investors offer in funding rounds.'}</p>
+      ${props}
+    </div>
+    <div class="ft"><span class="hint" style="margin-right:auto">${B?B.members.length:0} directors</span><button class="btn" data-act="bd-later">Decide later</button><button class="btn primary" data-act="bd-confirm" ${ready?'':'disabled data-tip="Promise or decline each item first."'}>Close the meeting</button></div>`, {closable:true});
+}
+function boardCard(){
+  const p=P(), B=p.board, need=BE.boardNeeded(S);
+  if (!need && !B) return `<div class="card"><h3>Board of directors</h3><p class="hint" style="margin:0">You answer to no one yet. Take outside investment or list your shares and investors get seats on a board that meets every quarter.</p></div>`;
+  if (!B || !B.members.length) return `<div class="card"><h3>Board of directors</h3><p class="hint" style="margin:0">Your new investors take their board seats at the end of this month.</p></div>`;
+  const conf=Math.round(BE.boardConf(S)), nxt=(2-S.t%3+3)%3, M=BE.boardMetrics(S);
+  const kindName={investor:'Investor seat', public:'Shareholder seat', independent:'Independent'};
+  const rows=B.members.map(m=>{ const A=BE.BOARD_AGENDAS[m.agenda];
+    return `<tr><td><b>${esc(m.name)}</b><div class="hint">${esc(m.firm)}</div></td><td>${kindName[m.kind]}</td><td data-tip="${esc(A.desc)}">${A.icon} ${esc(A.name)}</td>
+      <td style="width:22%"><div class="meter ${confCls(m.conf)}"><i style="width:${Math.round(m.conf)}%"></i></div></td><td class="n mono">${Math.round(m.conf)}</td>
+      <td class="n">${m.kind==='independent'?`<span class="hint">${fmtMoney(m.fee)}/yr</span> <button class="btn sm" data-bd="remove" data-id="${m.id}" data-tip="The other directors lose a little confidence.">Remove</button>`:''}</td></tr>`; }).join('');
+  const prom = B.commit.length ? `<h4 style="margin:12px 0 6px">Your promises · checked ${nxt===0?'at the end of this month':'in '+(nxt+1)+' months'}</h4><ul class="dlglog">${B.commit.map(c=>`<li>${esc(c.label)}</li>`).join('')}</ul>` : '';
+  const why=BE.appointWhy(S), cands = why ? `<p class="hint">${esc(why)}</p>` : `<div class="grid g3" style="gap:10px">${BE.boardCandidates(S).map((c,i)=>{ const A=BE.BOARD_AGENDAS[c.agenda];
+      return `<div class="card" style="padding:12px"><b>${esc(c.name)}</b><div class="hint">${esc(c.bio)}</div><div style="margin:6px 0;font-size:13px">${A.icon} ${esc(A.name)}: ${esc(A.desc)}</div><div class="hint">${fmtMoney(c.fee)} a year</div>
+        <button class="btn sm primary" style="margin-top:8px;width:100%" data-bd="appoint" data-i="${i}" ${p.cash<BE.boardSearchCost(S)?'disabled':''}>Appoint · ${fmtMoney(BE.boardSearchCost(S))} search</button></div>`; }).join('')}</div>`;
+  const hist=B.hist.map(x=>x.conf);
+  const log = B.log.length ? `<h4 style="margin:14px 0 6px">Past meetings</h4><table><thead><tr><th>Meeting</th><th class="n">Confidence</th><th>Promises kept</th></tr></thead><tbody>${B.log.slice(0,4).map(L=>`<tr><td>${esc(L.label)}</td><td class="n mono">${L.conf}</td><td>${L.skipped?'<span class="bad">skipped</span>':L.results.length?L.results.filter(x=>x.ok).length+' of '+L.results.length:'<span class="dim">none due</span>'}</td></tr>`).join('')}</tbody></table>` : '';
+  return `<div class="card"><h3>Board of directors<span class="r">${S.boardMeeting?'meeting waiting':nxt===0?'meets at the end of this month':'meets in '+(nxt+1)+' months'}</span></h3>
+    ${S.boardMeeting?`<div class="alert warn" style="margin-bottom:10px"><div>The ${esc(S.boardMeeting.label)} board meeting is waiting for you.</div><button class="btn sm go primary" data-act="boardmeeting">Open</button></div>`:''}
+    ${B.block?`<div class="alert bad" style="margin-bottom:10px"><div>The board will not back another funding round until its confidence recovers above 40.</div></div>`:''}
+    <div class="row" style="align-items:center;gap:16px;margin-bottom:10px"><div class="stat"><span class="l">Confidence</span><span class="v mono">${conf}/100</span></div>${spark(hist,160,32)}
+      <div class="hint" style="flex:1">${p.pub?`Shareholder satisfaction ${Math.round(p.pub.sat)}/100. A confident board lifts it at every meeting; a hostile one drags it down.`:`Funding offers are worth ${fmtPct(BE.boardFundMult(p)-1,0).replace(/^(?!-)/,'+')} because of the board's view of you.`} Promises kept: ${B.kept}, missed: ${B.missed}.</div></div>
+    <div class="tbl-scroll"><table><thead><tr><th>Director</th><th>Seat</th><th>Cares about</th><th colspan="2">Confidence</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="hint">Right now: revenue last quarter ${fmtMoney(M.rev)}, margin ${M.rev>0?fmtPct(M.margin,1):'n/a'}, cash ${fmtMoney(M.cash)}, reputation ${Math.round(M.rep)}, staff morale ${Math.round(M.morale)}.</p>
+    ${prom}
+    <h4 style="margin:14px 0 6px">Independent directors</h4><p class="hint" style="margin-top:0">Independents are steadier than investors: their confidence moves less, and each one pulls the whole board's mood up a little. They are paid a yearly retainer.</p>${cands}
+    ${log}</div>`;
+}
+function boardAction(d){
+  const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+  if (d.bd==='appoint') return r(BE.appointDirector(S,+d.i));
+  if (d.bd==='remove'){ askConfirm('Remove this director?','The other directors will lose a little confidence in you.',()=>r(BE.removeDirector(S,d.id)),'Remove'); return; }
+}
 function renderPeople(){
   const p=P(), ind=IND(), locs=p.locations, r=lastRec(), pl=BE.priceLevel(S);
   const cp=BE.cultureParts(S,p);
@@ -9144,7 +9376,7 @@ function renderPeople(){
     <p class="hint" style="margin-bottom:0">Executives cost real money and stock options from your own stake. Worth it once you run several ${esc(ind.loc)}s; a stretch with one.</p></div>
   ${BE.regionsOn(S)?`<div class="sp"></div>${directorsCard()}`:''}
   <div class="sp"></div>
-  ${delegationCard()}<div class="sp"></div>${execReviewCard()}
+  ${delegationCard()}<div class="sp"></div>${execReviewCard()}<div class="sp"></div>${boardCard()}
   <div class="sp"></div>
   <div class="card"><h3>Hiring pool<span class="r"><button class="btn sm" data-pp="recruit" data-tip="Three strong manager candidates with narrow, reliable rating estimates.">Recruiting firm · ${fmtMoney(6000*pl)}</button></span></h3>
     ${mgrs.length?`<h4 style="margin:2px 0 6px">Manager candidates</h4><div class="tbl-scroll"><table><thead><tr><th>Candidate</th><th>Ops</th><th>People</th><th>Sales</th><th>Cost</th><th class="n">Asks</th><th class="n">Available</th><th></th></tr></thead><tbody>${mgrs.map(candRow).join('')}</tbody></table></div>`:'<p class="muted">No manager candidates right now. New people apply every month; better culture attracts better ones.</p>'}
@@ -9860,7 +10092,9 @@ function openModal(html, opts={}){ $('#modalbox').classList.remove('wide'); $('#
 let rvShownFor=null;
 function closeModal(){ $('#modal').classList.remove('on'); $('#modalbox').innerHTML=''; $('#modalbox').classList.remove('wide'); const next=modalQueue.shift(); if (next){ next(); return; }
   /* the yearly executive review opens once the month's other pop-ups and decisions are done */
-  if (S && S.execReview && rvShownFor!==S.execReview.t && !S.pendingDecisions.length && !S.gameOver && !modalOpen()){ rvShownFor=S.execReview.t; showExecReview(); } }
+  if (S && S.execReview && rvShownFor!==S.execReview.t && !S.pendingDecisions.length && !S.gameOver && !modalOpen()){ rvShownFor=S.execReview.t; showExecReview(); return; }
+  /* so does a quarterly board meeting */
+  if (S && S.boardMeeting && bdShownFor!==S.boardMeeting.t && !S.pendingDecisions.length && !S.gameOver && !modalOpen()){ bdShownFor=S.boardMeeting.t; bdChoice={}; showBoardMeeting(); } }
 function modalOpen(){ return $('#modal').classList.contains('on'); }
 
 const CHANGE_LABEL = {rev:'Revenue',cogs:'Cost of goods',payroll:'Payroll',rent:'Rent',marketing:'Marketing',overhead:'Overhead',other:'One-time items',dep:'Depreciation',interest:'Interest',tax:'Taxes'};
@@ -9890,7 +10124,8 @@ function showReview(rv, note){
   const ms = (rv.milestones.length? `<div class="alert good" style="margin-top:14px"><div><b>Milestone reached:</b> ${rv.milestones.map(m=>esc(m.name)).join(', ')}</div></div>`:'')
     + ((rv.achievements||[]).length? `<div class="alert good" style="margin-top:8px"><div><b>🏆 Achievement${rv.achievements.length>1?'s':''}:</b> ${rv.achievements.map(a=>esc(a.name)).join(', ')}</div></div>`:'');
   const stg = rv.stageUp? `<div class="alert good" style="margin-top:14px"><div><b>Your company is now a ${esc(rv.stageUp.name.toLowerCase())}.</b> ${esc(rv.stageUp.desc)} New kinds of decisions will start to reach you.${rv.stageUp.rnd&&rv.stageUp.rnd.length?` <b>${rv.stageUp.rnd.length} new R&amp;D project${rv.stageUp.rnd.length>1?'s':''}</b> just opened: ${rv.stageUp.rnd.slice(0,4).map(esc).join(', ')}${rv.stageUp.rnd.length>4?' and more':''}.`:''}</div></div>`:'';
-  const erv = rv.execReview ? `<div class="alert warn" style="margin-top:14px"><div><b>Annual executive reviews are ready.</b> Decide on bonuses, raises and warnings next.</div></div>` : '';
+  const erv = (rv.execReview ? `<div class="alert warn" style="margin-top:14px"><div><b>Annual executive reviews are ready.</b> Decide on bonuses, raises and warnings next.</div></div>` : '')
+    + (rv.boardMeeting ? `<div class="alert warn" style="margin-top:14px"><div><b>Your board meets.</b> Review the quarter and answer the directors next.</div></div>` : '');
   const dlg = (rv.delegated||[]).length? `<h4 style="margin:16px 0 6px">Your executive team</h4><ul class="dlglog">${rv.delegated.slice(0,6).map(n=>`<li>${esc(n.text)}</li>`).join('')}${rv.delegated.length>6?`<li class="dim">and ${rv.delegated.length-6} more on the People screen</li>`:''}</ul>`:'';
   recordAchievements(rv.achievements);
   const dec = S.pendingDecisions.length;
@@ -10131,6 +10366,7 @@ function doSim3(){
     if (rv.rec.netCF<0 && P().cash < -rv.rec.netCF*3){ why='cash warning'; break; }
     if (rv.milestones.length){ why='milestone'; break; }
     if (S.execReview){ why='executive reviews'; break; }
+    if (S.boardMeeting){ why='board meeting'; break; }
   }
   saveTo('auto'); renderAll(); animateTop(before);
   showReview(rv, `simulated ${n} month${n>1?'s':''}${why?' · stopped: '+why:''}`);
@@ -10491,7 +10727,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -10500,6 +10736,7 @@ document.addEventListener('click', e=>{
   if (d.fm){ firmAction(d); return; }
   if (d.re){ reAction(d); return; }
   if (d.lf){ lifeAction(d); return; }
+  if (d.bd){ boardAction(d); return; }
   if (d.screen){ if (d.locstabGo) locsTab=d.locstabGo; go(d.screen); return; }
   if (d.setup){ if (d.setup==='start'){ startNew(); return; }
     if (d.setup==='challenge'){ setup.view='new'; setup.mode='challenge'; setup.step=1; showMenu(); return; }
@@ -10607,6 +10844,11 @@ document.addEventListener('click', e=>{
     case 'decide-from-review': showDecision(); break;
     case 'execreview': closeModalSilently(); showExecReview(); break;
     case 'rv-later': closeModal(); break;
+    case 'boardmeeting': closeModalSilently(); bdChoice={}; showBoardMeeting(); break;
+    case 'bd-later': closeModal(); break;
+    case 'bd-confirm': { const r=BE.resolveBoardMeeting(S,Object.fromEntries(Object.entries(bdChoice).filter(([k,v])=>v===true))); bdChoice={}; closeModalSilently(); softSave(); renderAll();
+      if (r.ok) openModal(`<div class="hd"><div class="k">Board meeting</div><h2>Meeting adjourned</h2></div><div class="bd"><ul class="dlglog">${(r.out.length?r.out:['No new promises this quarter.']).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div><div class="ft"><button class="btn primary" data-act="close">Continue</button></div>`,{closable:true});
+      break; }
     case 'rv-confirm': { const r=BE.resolveExecReview(S,rvChoice); rvChoice={}; closeModalSilently(); softSave(); renderAll();
       if (r.ok) openModal(`<div class="hd"><div class="k">Annual reviews</div><h2>Decisions made</h2></div><div class="bd"><ul class="dlglog">${(r.out.length?r.out:['Everyone carries on as before.']).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div><div class="ft"><button class="btn primary" data-act="close">Continue</button></div>`,{closable:true});
       break; }
@@ -10727,6 +10969,7 @@ function softSave(){ if(!S||$('#setup').classList.contains('on')) return; clearT
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-adv],[data-advhide]'); if (!b) return;
   if (b.dataset.advhide){ BE.adviceHide(S,b.dataset.advhide); softSave(); renderScreen(); return; }
   const r=BE.adviceAct(S,b.dataset.adv); afterAction(r.ok? r.msg : r.why); });
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-bdc]'); if (!b) return; const [i,v]=b.dataset.bdc.split(':'); bdChoice[i]=v==='1'; showBoardMeeting(); });
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-rvc]'); if (!b) return; const [r,k]=b.dataset.rvc.split(':'); rvChoice[r]=k; showExecReview(); });
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-hold]'); if (!b || b.disabled) return; holdAction(b.dataset); });
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-target]'); if (!b || b.disabled) return; const k=b.dataset.target||null;

@@ -4505,6 +4505,27 @@ function frStar(s){ const p=player(s); if (openFr(p).length<5) return null;
   return openFr(p).filter(u=>(u.happy??0)>=75 && u.fq>=1 && s.t-u.openedT>=12).sort((a,b)=>b.fq-a.fq)[0] || null; }
 function frWeak(s){ return openFr(player(s)).filter(u=>u.fq<0.82).sort((a,b)=>a.fq-b.fq)[0] || null; }
 const EVENTS = [
+ // ---- the founder's life ----
+ {id:'life_press', cat:'Problem', choice:true, cd:24, weight:s=>{ const L=s.life; if (!L) return 0; const big=L.tier>=3||L.items.some(it=>['yacht','jet'].includes(it.key)); const pv=s.history.months.slice(-1)[0];
+    return big && pv && pv.ni<0 ? 0.4 : 0; },
+  title:'"Founder lives large while company bleeds"', text:s=>`A newspaper runs photos of your ${s.life.items.some(it=>it.key==='yacht')?'yacht':s.life.items.some(it=>it.key==='jet')?'private jet':'lifestyle'} next to ${player(s).name}'s latest loss. Staff are sharing it.`,
+  data:()=>({}), options:[
+   {label:'Tone it down', desc:'Cut back to a comfortable lifestyle and say so publicly.', cost:()=>0, resolve:s=>{ s.life.tier=Math.min(s.life.tier,1); repA(s,1); return 'You cut back. The story fades.'; }},
+   {label:'Ignore it', desc:'It is your money.', cost:()=>0, resolve:s=>{ repA(s,-4); morA(s,-3); return 'The story runs for a week. Morale takes a hit.'; }},
+  ]},
+ {id:'life_burnout', cat:'Problem', choice:true, cd:12, weight:s=>s.life && s.life.wb<35 && s.life.low>=3 ? 0.5 : 0,
+  title:'You are running on empty', text:s=>`Months of long days have caught up with you. Your doctor says to take time off.`,
+  data:s=>({cost:Math.round(vacationCost(s)*1.5)}), options:[
+   {label:'Take a month off', desc:(s,d)=>`About ${fmtMoney(d.cost)} of personal money. The company runs without you.`, cost:()=>0, resolve:(s,d)=>{ const L=s.life; s.founder.cash=Math.max(0,s.founder.cash-d.cost); L.wb=clamp(L.wb+25,0,100); L.vacT=s.t; L.low=0; morA(s,-1); return 'You come back with a clear head.'; }},
+   {label:'Push through', desc:'There is too much to do.', cost:()=>0, resolve:s=>{ const L=s.life; if (chance(s,0.35)){ L.wb=clamp(L.wb-10,0,100); repA(s,-2); morA(s,-2); return 'A health scare puts you in hospital for a week. Word gets out.'; } L.wb=clamp(L.wb-4,0,100); return 'You keep going, for now.'; }},
+  ]},
+ {id:'life_gala', cat:'Opportunity', choice:true, cd:18, weight:s=>s.life && s.founder.cash>2e6*priceLevel(s) ? 0.15 : 0,
+  title:'A charity gala', text:(s,d)=>`You are the guest of honor at a ${CAUSES[d.cause].name.toLowerCase()} gala. The organizers hope for a headline gift of ${fmtMoney(d.amt)}.`,
+  data:s=>({cause:pick(s,Object.keys(CAUSES)), amt:Math.round(s.founder.cash*0.02/10000)*10000}), options:[
+   {label:'Make the headline gift', desc:(s,d)=>`${fmtMoney(d.amt)} of personal money.`, cost:()=>0, resolve:(s,d)=>{ const r=donate(s,Math.min(d.amt,s.founder.cash),d.cause); return r.ok?'A standing ovation and good press.':'You cannot cover it after all.'; }},
+   {label:'Give a little', desc:(s,d)=>`${fmtMoney(d.amt*0.1)}.`, cost:()=>0, resolve:(s,d)=>{ donate(s,Math.min(d.amt*0.1,s.founder.cash),d.cause); return 'A polite thank-you.'; }},
+   {label:'Send regrets', desc:'', cost:()=>0, resolve:()=>'You skip it.'},
+  ]},
  // ---- real estate ----
  {id:'re_offer', cat:'Opportunity', choice:true, cd:18, weight:s=>{ const R=player(s).re; return R&&R.props.some(p=>s.t-p.t>=12)?0.3:0; },
   title:'An offer for your property', text:(s,d)=>{ const p=player(s).re.props.find(x=>x.id===d.pid); return `A pension fund wants ${p.name} in ${CITY[p.cityId].name} and offers ${fmtMoney(d.price)}, ${fmtPct(d.mult-1,0)} above what it is worth today. You paid ${fmtMoney(p.cost)}.`; },
@@ -6004,7 +6025,7 @@ function firmBooks(){ return {mgmt:0, perf:0, payroll:0, office:0, other:0}; }
 function startFirm(s,o={}){
   if (s.firm) return {ok:false, why:'You already run a firm'};
   const {need,ok}=firmCanStart(s); if (!ok) return {ok:false, why:`You need ${fmtMoney(need)} of personal cash to set up a firm`};
-  const sur=String(player(s).founder||'').trim().split(' ').pop()||'Founder';
+  const fn=String(player(s).founder||'').trim(), sur=fn&&fn!=='You'?fn.split(' ').pop():'Founders';
   const name=String(o.name||'').trim().slice(0,32) || sur+' Capital';
   s.founder.cash-=need;
   s.firm={name, t:s.t, cash:need, rep:45, funds:[], deals:[], pmPool:[], poolT:-99, analysts:0, compliance:false, ir:false, hist:[], books:firmBooks(), last:null, nextId:1, paidOut:0, put:need, deficit:0, exits:0, fails:0};
@@ -6328,11 +6349,99 @@ function firmMonth(s,ctx){
 // Event helpers
 function firmStarPM(s){ const F=s.firm; if (!F) return null; return F.funds.filter(f=>f.pm && f.pm.skill>=70 && s.t-(f.pm.since??s.t)>=12).sort((a,b)=>b.pm.skill-a.pm.skill)[0]||null; }
 function firmBigFund(s){ const F=s.firm; if (!F) return null; return F.funds.filter(f=>!FUND_STRATS[f.strategy].closed && fundRet(f,12)!=null && fundValue(s,f)>firmCost(s,5e6)).sort((a,b)=>(fundExcess(b)||0)-(fundExcess(a)||0))[0]||null; }
+/* ------------------------------ FOUNDER'S LIFE ---------------------- */
+const LIFESTYLES = [
+  {name:'Frugal',      spend:4000,   wb:-6, desc:'Ramen, a small apartment and every dollar back into the business.'},
+  {name:'Comfortable', spend:12000,  wb:4,  desc:'A nice place, dinners out, a holiday a year.'},
+  {name:'Wealthy',     spend:40000,  wb:9,  desc:'Help at home, first-class travel, the good restaurants.'},
+  {name:'Lavish',      spend:150000, wb:12, desc:'Staff, parties, the best of everything. People notice.'},
+];
+const LIFE_ITEMS = {
+  condo:  {name:'City condo',      kind:'home', cost:600000,   ret:0.035, upkeep:0.012, wb:3,  icon:'🏙', desc:'A place of your own downtown.'},
+  house:  {name:'Family house',    kind:'home', cost:1500000,  ret:0.035, upkeep:0.012, wb:6,  icon:'🏡', desc:'Room to breathe, a garden, a good school nearby.'},
+  estate: {name:'Country estate',  kind:'home', cost:6000000,  ret:0.03,  upkeep:0.02,  wb:9,  icon:'🏰', desc:'Acres of land and a long driveway. Upkeep is serious.'},
+  car:    {name:'Sports car',      kind:'car',  cost:180000,   ret:-0.12, upkeep:0.03,  wb:2,  icon:'🏎', desc:'Fast, loud, loses value the moment you drive it off the lot.'},
+  art:    {name:'Art collection',  kind:'art',  cost:2000000,  ret:0.05,  upkeep:0.005, wb:2,  vol:0.06, icon:'🖼', desc:'Paintings that may be worth much more, or much less, in ten years.'},
+  yacht:  {name:'Yacht',           kind:'yacht',cost:8000000,  ret:-0.06, upkeep:0.10,  wb:5,  rep:1, icon:'🛥', desc:'The ultimate weekend. Costs a tenth of its price a year to keep.'},
+  jet:    {name:'Private jet',     kind:'jet',  cost:25000000, ret:-0.07, upkeep:0.08,  wb:4,  icon:'✈', desc:'No more airports: work travel wears you down less, and foreign markets get more of your time.'},
+};
+const CAUSES = {
+  education:{name:'Education',          desc:'Scholarships and schools. Hiring gets easier and staff are proud of it.'},
+  health:   {name:'Health',             desc:'Clinics and research. A quiet, steady boost to your reputation.'},
+  climate:  {name:'Climate',            desc:'Clean energy and conservation. Customers who care notice.'},
+  community:{name:'Your hometown',      desc:'Parks, food banks and local programs where you started. Locals love you for it.'},
+  arts:     {name:'The arts',           desc:'Museums and music. Prestige and press coverage.'},
+};
+function lifeState(s){ return s.life || (s.life={tier:1, wb:60, items:[], fnd:null, given:0, vacT:-99, low:0, hist:[]}); }
+function lifeSpend(s){ const L=lifeState(s); return Math.round(LIFESTYLES[L.tier].spend*priceLevel(s)); }
+function itemValue(s,it){ return Math.max(0, Math.round(it.value)); }
+function lifeAssets(s){ return s.life ? sum(s.life.items.map(it=>itemValue(s,it))) : 0; }
+function lifeUpkeep(s){ return s.life ? sum(s.life.items.map(it=>it.value*LIFE_ITEMS[it.key].upkeep/12)) : 0; }
+function setLifestyle(s,tier){ const L=lifeState(s); tier=clamp(Math.round(+tier),0,LIFESTYLES.length-1); L.tier=tier; return {ok:true, msg:`Lifestyle: ${LIFESTYLES[tier].name}. About ${fmtMoney(lifeSpend(s))} a month from your personal cash.`}; }
+function buyItem(s,key){
+  const L=lifeState(s), T=LIFE_ITEMS[key]; if (!T) return {ok:false, why:'Unknown'};
+  if (T.kind!=='art' && L.items.some(it=>LIFE_ITEMS[it.key].kind===T.kind && (T.kind!=='home' || it.key===key))) return {ok:false, why:T.kind==='home'?'You already own one':'You already have one'};
+  const cost=Math.round(T.cost*priceLevel(s)); if (s.founder.cash<cost) return {ok:false, why:`You need ${fmtMoney(cost)} of personal cash`};
+  s.founder.cash-=cost; L.items.push({id:'i'+(s.nextPid++), key, cost, value:cost, t:s.t});
+  if (T.rep) repA(s,T.rep);
+  addNews(s,`${player(s).founder==='You'?'The founder of '+player(s).name:player(s).founder} buys a ${T.name.toLowerCase()}.`,'player',T.cost>=8e6);
+  return {ok:true, msg:`${T.name} bought for ${fmtMoney(cost)}.`};
+}
+function sellItem(s,id){ const L=lifeState(s), it=L.items.find(x=>x.id===id); if (!it) return {ok:false, why:'Not found'};
+  const got=Math.round(itemValue(s,it)*0.95); s.founder.cash+=got; L.items=L.items.filter(x=>x!==it);
+  return {ok:true, msg:`Sold the ${LIFE_ITEMS[it.key].name.toLowerCase()} for ${fmtMoney(got)}.`}; }
+function vacationCost(s){ return Math.round([5000,15000,40000,120000][lifeState(s).tier]*priceLevel(s)); }
+function takeVacation(s){ const L=lifeState(s); if (s.t-L.vacT<6) return {ok:false, why:'You took a holiday in the last six months'};
+  const c=vacationCost(s); if (s.founder.cash<c) return {ok:false, why:'Not enough personal cash'};
+  s.founder.cash-=c; L.vacT=s.t; L.wb=clamp(L.wb+18,0,100); return {ok:true, msg:`Two weeks away. You come back rested (${fmtMoney(c)}).`}; }
+function startFoundation(s,amount,cause){
+  const L=lifeState(s); amount=Math.round(amount); const min=Math.round(1e6*priceLevel(s));
+  if (!CAUSES[cause]) return {ok:false, why:'Pick a cause'};
+  if (!(amount>=min) && !L.fnd) return {ok:false, why:`A foundation needs at least ${fmtMoney(min)}`};
+  if (!(amount>0) || s.founder.cash<amount) return {ok:false, why:'Not enough personal cash'};
+  s.founder.cash-=amount;
+  if (!L.fnd){ const fn=String(player(s).founder||'').trim(), sur=fn&&fn!=='You'?fn.split(' ').pop():player(s).name; L.fnd={name:`The ${sur} Foundation`, endow:0, cause, t:s.t, granted:0, lastGrant:0}; repA(s,2);
+    addNews(s,`${player(s).founder} starts ${L.fnd.name} with ${fmtMoney(amount)}.`,'player',true); }
+  L.fnd.endow+=amount; L.given+=amount; L.fnd.cause=cause;
+  return {ok:true, msg:`${fmtMoney(amount)} given to ${L.fnd.name}. It grants about 5% of its money each year.`}; }
+function setCause(s,cause){ const L=lifeState(s); if (!L.fnd || !CAUSES[cause]) return {ok:false, why:'No foundation'}; L.fnd.cause=cause; return {ok:true, msg:`The foundation now gives to ${CAUSES[cause].name.toLowerCase()}.`}; }
+function donate(s,amount,cause){ const L=lifeState(s); amount=Math.round(amount); if (!CAUSES[cause]) return {ok:false, why:'Pick a cause'};
+  if (!(amount>0) || s.founder.cash<amount) return {ok:false, why:'Not enough personal cash'};
+  s.founder.cash-=amount; L.given+=amount; grantEffect(s,cause,amount); return {ok:true, msg:`${fmtMoney(amount)} donated to ${CAUSES[cause].name.toLowerCase()}.`}; }
+// What a gift does for the company: scaled to its size so a token amount from a giant means little.
+function grantEffect(s,cause,amount){
+  const p=player(s), rev=Math.max(1, sum(s.history.months.slice(-12).map(m=>m.rev||0))), k=clamp(amount/(rev*0.01+200000*priceLevel(s)),0,3);
+  repA(s, 1.5*k);
+  if (cause==='education'){ p.people.culture=clamp(p.people.culture+2*k,0,100); morA(s,1.5*k); }
+  if (cause==='climate') satA(s,1*k);
+  if (cause==='community'){ const br=p.brand[p.home]; if (br) br.aw=clamp(br.aw+0.01*k,0,0.98); satA(s,0.5*k); }
+  if (cause==='arts') repA(s,0.8*k);
+  if (cause==='health') repA(s,0.5*k);
+  return k; }
+function lifeTarget(s){ const L=lifeState(s), p=player(s);
+  let t=55+LIFESTYLES[L.tier].wb + Math.min(14,sum(L.items.map(it=>LIFE_ITEMS[it.key].wb))) - sizeTier(s)*3*(L.items.some(it=>it.key==='jet')?0.6:1);
+  if (s.crisis) t-=15; if (s.founderTrait==='workaholic') t-=6; if (s.t-L.vacT<4) t+=8; if (L.fnd) t+=3;
+  return clamp(t,5,95); }
+function lifeMonth(s,ctx){
+  const L=s.life; if (!L) return; const p=player(s);
+  let spend=lifeSpend(s)+lifeUpkeep(s);
+  while (L.tier>0 && s.founder.cash<spend){ L.tier--; spend=lifeSpend(s)+lifeUpkeep(s); addNews(s,`Money is tight: ${p.founder} cuts back to a ${LIFESTYLES[L.tier].name.toLowerCase()} lifestyle.`,'player',false); }
+  while (s.founder.cash<spend && L.items.length){ const it=L.items.slice().sort((a,b)=>b.value*LIFE_ITEMS[b.key].upkeep-a.value*LIFE_ITEMS[a.key].upkeep)[0], got=Math.round(it.value*0.9);
+    s.founder.cash+=got; L.items=L.items.filter(x=>x!==it); spend=lifeSpend(s)+lifeUpkeep(s); addNews(s,`Short of cash, ${p.founder==='You'?'the founder of '+p.name:p.founder} sells the ${LIFE_ITEMS[it.key].name.toLowerCase()} for ${fmtMoney(got)}.`,'player',true); }
+  s.founder.cash=Math.max(0,s.founder.cash-spend);
+  for (const it of L.items){ const T=LIFE_ITEMS[it.key]; it.value*=Math.exp(T.ret/12+gauss(s)*(T.vol||0.01)); }
+  L.wb=clamp(L.wb+(lifeTarget(s)-L.wb)*0.15+gauss(s)*1.5,0,100);
+  if (L.wb>=70) morA(s,0.3); else if (L.wb<35){ morA(s,-0.5); L.low++; } else L.low=Math.max(0,L.low-1);
+  const F=L.fnd; if (F){ F.endow*=1+0.065/12;
+    if (s.t%12===11){ const g=F.endow*0.05; F.endow-=g; F.granted+=g; F.lastGrant=g; const k=grantEffect(s,F.cause,g);
+      const text=`${F.name} gives ${fmtMoney(g)} to ${CAUSES[F.cause].name.toLowerCase()} causes.`; addNews(s,text,'player',k>0.5); if (k>0.5) ctx.headlines.push({text,kind:'player',w:2}); } }
+  L.hist.push({t:s.t, wb:Math.round(L.wb)}); if (L.hist.length>120) L.hist.shift();
+}
 function founderShares(p){ return p.pub ? p.cap.founder*p.pub.shares : 0; }
 function netWorth(s){
   const p=player(s), f=s.founder||{cash:0,port:{}};
   const stake = p.pub ? founderShares(p)*p.pub.price : p.cap.founder*p.valuation;
-  return Math.round((s.gameOver&&s.gameOver.founderTake!=null ? s.gameOver.founderTake : (p.alive?stake:0)) + f.cash + portfolioValue(s,f.port) + firmValue(s) + gpValue(s));
+  return Math.round((s.gameOver&&s.gameOver.founderTake!=null ? s.gameOver.founderTake : (p.alive?stake:0)) + f.cash + portfolioValue(s,f.port) + firmValue(s) + gpValue(s) + lifeAssets(s));
 }
 // ---- public company tools ----
 function boardOk(s,amount){ const p=player(s); if (!p.pub) return true; return p.pub.sat>=40 || amount < marketCap(p)*0.1; }
@@ -6547,6 +6656,10 @@ function checkChallengeEnd(s,ctx){
 /* ------------------------------ ACHIEVEMENTS (stage 8) -------------- */
 const ttm=h=>sum(h.slice(-12).map(x=>x.rev));
 const ACHIEVEMENTS = [
+  {id:'landlord', name:'Landlord', desc:'Own five properties: buildings or investment property.', test:(s)=>{ const p=player(s); return p.locations.filter(l=>l.own).length+((p.re||{}).props||[]).length>=5; }},
+  {id:'globe8', name:'Around the World', desc:'Operate in all eight international regions at once.', test:(s)=>Object.keys(player(s).intl||{}).length>=8},
+  {id:'buyout', name:'Barbarian at the Gate', desc:'Sell a private equity company for three times the money.', test:(s)=>!!(s.firm&&s.firm.funds.some(f=>(f.buyouts!=null)&&f.exits.some(x=>x.got>=x.cost*3)))},
+  {id:'philanthropist', name:'Philanthropist', desc:'Give away $10 million.', test:(s)=>!!(s.life&&s.life.given>=1e7)},
   {id:'fundmgr', name:'Fund Manager', desc:'Launch a fund at your own investment firm.', test:(s)=>!!(s.firm&&s.firm.funds.length)},
   {id:'billionaum', name:'Billion Under Management', desc:'Your investment firm manages $1 billion.', test:(s)=>!!(s.firm&&s.firm.billion)},
   {id:'open', name:'Open for Business', desc:'Finish your first month.', test:(s)=>s.t>=1},
@@ -6848,6 +6961,7 @@ function endMonth(s){
   for (const c of s.companies) if (c.alive) c.valuation = computeValuation(s,c);
   stepMarket(s,ctx); stepPlayerStock(s,ctx); settleDeadHoldings(s);
   firmMonth(s,ctx);   // your investment firm, after prices move
+  lifeMonth(s,ctx);   // the founder's own life, once you start managing it
   rec.valuation = p.valuation;
   rec.netWorth = netWorth(s); rec.price = p.pub ? p.pub.price : null; rec.index = s.market.index; rec.mcap = p.pub ? marketCap(p) : null;
   refreshPool(s);
@@ -7544,7 +7658,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
-  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
+  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
@@ -7806,11 +7920,12 @@ const SCREENS = [
   {id:'rnd',  name:'R&amp;D',     icon:'⚗'},
   {id:'markets', name:'Markets',  icon:'↗'},
   {id:'firm', name:'Investments', icon:'◈'},
+  {id:'life', name:'Founder', icon:'☻'},
   {id:'news', name:'News',        icon:'▤'},
   {id:'history', name:'History',  icon:'⌛'},
   {id:'holdings', name:'Holdings', icon:'♛'},
 ];
-const SCREEN_KEYS = ['1','2','3','4','5','6','7','8','9','0','-','='];
+const SCREEN_KEYS = ['1','2','3','4','5','6','7','8','9','0','-','=','[',']'];
 function renderNav(){
   const al = alerts();
   $('#nav').innerHTML = SCREENS.filter(sc=>sc.id!=='holdings' || BE.holdingsOn(S) || BE.successionReady(S) || screen==='holdings').map((sc,i)=>{
@@ -7898,7 +8013,7 @@ window.addEventListener('resize',()=>{ document.querySelectorAll('.chartfit').fo
 document.addEventListener('DOMContentLoaded',()=>{ const mo=new MutationObserver(queueFit); for (const r of [$('#main'),$('#modalbox')]) if (r) mo.observe(r,{childList:true,subtree:true}); });
 function renderScreen(){
   const main=$('#main'); const y=main.scrollTop;
-  const f = {hq:renderHQ, ops:renderOps, locs:renderLocs, rnd:renderRnd, mkt:renderMkt, people:renderPeople, fin:renderFin, comp:renderComp, news:renderNews, markets:renderMarkets, firm:renderFirm, history:renderHistory, holdings:renderHoldings}[screen];
+  const f = {hq:renderHQ, ops:renderOps, locs:renderLocs, rnd:renderRnd, mkt:renderMkt, people:renderPeople, fin:renderFin, comp:renderComp, news:renderNews, markets:renderMarkets, firm:renderFirm, life:renderLife, history:renderHistory, holdings:renderHoldings}[screen];
   main.innerHTML = W(withScreenAlerts(f())); fitTables(main); fitCharts(main); main.scrollTop=y;
   if (screen==='ops') updateOps();
   if (screen==='mkt') updateMkt();
@@ -9402,6 +9517,59 @@ function renderPublicCo(){
     <div class="card"><h3>Ownership</h3>${capTable()}</div></div>`;
 }
 
+/* ------------------------------ FOUNDER ----------------------------- */
+let lfForm={fnd:null, gift:null, cause:'education'};
+function lfInput(k,def){ const v=lfForm[k]!=null&&lfForm[k]>0?lfForm[k]:Math.round(def/1000)*1000; return `<input type="text" style="width:130px" data-lfamt="${k}" value="${esc(fmtFull(Math.round(v)))}">`; }
+function lfAmt(k,def){ return lfForm[k]!=null&&lfForm[k]>0?lfForm[k]:Math.round(def/1000)*1000; }
+function renderLife(){
+  const p=P(), L=S.life||{tier:1, wb:60, items:[], fnd:null, given:0, vacT:-99, low:0, hist:[]}, pl=BE.priceLevel(S), started=!!S.life;
+  const ceo=S.ceo||{}, name=p.founder&&p.founder!=='You'?p.founder:'You', wb=Math.round(L.wb), tgt=started?Math.round(BE.lifeTarget(S)):null;
+  const stake=p.pub?BE.founderShares(p)*p.pub.price:p.cap.founder*p.valuation;
+  const nwRows=[['Your stake in '+p.name, stake],['Personal cash', S.founder.cash],['Stocks you own', BE.portfolioValue(S,S.founder.port)],['Your investment firm', BE.firmValue(S)],['Your money in its funds', BE.gpValue(S)],['Homes, cars and other possessions', BE.lifeAssets(S)]].filter(([,v])=>v>0);
+  const items=L.items.map(it=>{ const T=BE.LIFE_ITEMS[it.key], v=BE.itemValue(S,it); return `<tr><td>${T.icon} <b>${esc(T.name)}</b><div class="dim">since ${dateLabel(S,it.t)} · upkeep ${fmtMoney(it.value*T.upkeep/12)}/month</div></td><td class="n">${fmtMoney(it.cost)}</td><td class="n">${fmtMoney(v)}<div class="${signCls(v-it.cost)}">${fmtSigned(v-it.cost,fmtMoney)}</div></td><td class="n"><button class="btn sm" data-lf="sell" data-id="${it.id}">Sell · ${fmtMoney(v*0.95)}</button></td></tr>`; }).join('');
+  const shop=Object.entries(BE.LIFE_ITEMS).map(([k,T])=>{ const cost=T.cost*pl, own=L.items.some(it=>it.key===k)&&T.kind!=='art';
+    return `<div class="fmstrat" style="cursor:default"><b>${T.icon} ${esc(T.name)}</b><span>${esc(T.desc)}</span><span class="dim">${fmtMoney(cost)} · ${T.ret>0?'gains':'loses'} about ${fmtPct(Math.abs(T.ret),0)} a year · upkeep ${fmtPct(T.upkeep,1)} a year · wellbeing +${T.wb}</span>
+      <button class="btn sm ${S.founder.cash>=cost&&!own?'primary':''}" data-lf="buy" data-v="${k}" ${S.founder.cash<cost||own?'disabled':''}>${own?'Owned':'Buy'}</button></div>`; }).join('');
+  const causeBtns=(attr)=>Object.entries(BE.CAUSES).map(([k,c])=>`<button class="${(L.fnd&&attr==='fcause'?L.fnd.cause:lfForm.cause)===k?'on':''}" data-lf="${attr}" data-v="${k}" data-tip="${esc(c.desc)}">${esc(c.name)}</button>`).join('');
+  const F=L.fnd;
+  const fnd=F?`<div class="kv"><div class="k">Endowment</div><div class="v">${fmtMoney(F.endow)}</div><div class="k">Granted so far</div><div class="v">${fmtMoney(F.granted)}</div><div class="k">Last year's grants</div><div class="v">${F.lastGrant?fmtMoney(F.lastGrant):'<span class="dim">first grants in December</span>'}</div><div class="k">Founded</div><div class="v">${dateLabel(S,F.t)}</div></div>
+      <h4 style="margin-top:10px">Cause</h4><div class="seg" style="display:flex;flex-wrap:wrap">${causeBtns('fcause')}</div><p class="hint">${esc(BE.CAUSES[F.cause].desc)}</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">${lfInput('fnd',1e6*pl)}<button class="btn sm" data-lf="endow">Add to the endowment</button></div>`
+    :`<p class="muted" style="margin-top:0">Give part of your fortune to a foundation. It invests the money and gives about 5% of it away every December to the cause you choose. The money leaves your net worth for good, but each year's grants lift your company's reputation, and the cause adds its own effect.</p>
+      <div class="seg" style="display:flex;flex-wrap:wrap;margin-bottom:6px">${causeBtns('cause')}</div><p class="hint">${esc(BE.CAUSES[lfForm.cause].desc)}</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">${lfInput('fnd',1e6*pl)}<button class="btn primary" data-lf="found" ${S.founder.cash<1e6*pl?'disabled':''}>Start a foundation</button><span class="dim">at least ${fmtMoney(1e6*pl)}</span></div>`;
+  const h=(L.hist||[]).slice(-60);
+  return `<div class="pagehead"><div><h2>${esc(name)}</h2><p>Founder of ${esc(p.name)}${ceo.age?` · age ${ceo.age+Math.floor((S.t-(ceo.since||0))/12)}`:''} · personal cash ${fmtMoney(S.founder.cash)} · net worth ${fmtMoney(BE.netWorth(S))}</p></div></div>
+    ${started?'':`<div class="alert"><div>This is your own life outside the company. Nothing here costs anything until you choose a lifestyle, buy something or give money away.</div></div>`}
+    <div class="grid g12"><div class="card"><h3>Wellbeing<span class="r mono ${wb>=70?'good':wb<35?'bad':''}">${wb}/100</span></h3>
+        <div class="meter" style="margin:6px 0 10px"><i style="width:${wb}%;background:${wb>=70?'var(--good)':wb<35?'var(--bad)':'var(--accent)'}"></i></div>
+        ${h.length>1?lineChart({series:[{name:'Wellbeing',color:'var(--accent)',vals:h.map(x=>x.wb),width:2}],labels:chartLabels(h),fmt:v=>v.toFixed(0),h:130,zero:true}):''}
+        <p class="hint">${started?`Heading toward ${tgt}. `:''}A bigger company means more stress; a comfortable life, a home you love, a holiday and a foundation help. Above 70 your good mood spreads to the staff; below 35 morale slips and burnout becomes a risk.</p>
+        <button class="btn sm" data-lf="vacation" ${started&&S.t-L.vacT<6?'disabled':''}>Take a holiday · ${fmtMoney([5000,15000,40000,120000][L.tier]*pl)}</button></div>
+      <div class="card"><h3>Lifestyle<span class="r">${fmtMoney(BE.LIFESTYLES[L.tier].spend*pl)}/month</span></h3>
+        <div class="seg" style="display:flex;flex-wrap:wrap">${BE.LIFESTYLES.map((x,i)=>`<button style="flex:1" class="${started&&L.tier===i?'on':''}" data-lf="tier" data-v="${i}">${esc(x.name)}</button>`).join('')}</div>
+        <p class="hint">${esc(BE.LIFESTYLES[L.tier].desc)} Spending comes out of personal cash every month; if the money runs out you cut back automatically, and possessions are sold to cover their upkeep.</p>
+        <h4 style="margin-top:12px">Where your net worth is</h4><table><tbody>${nwRows.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${fmtMoney(v)}</td></tr>`).join('')}<tr class="tot"><td>Net worth</td><td class="n">${fmtMoney(BE.netWorth(S))}</td></tr>${L.given?`<tr><td class="dim">Given away so far</td><td class="n dim">${fmtMoney(L.given)}</td></tr>`:''}</tbody></table></div></div>
+    <div class="sp"></div>
+    <div class="grid g12"><div class="card"><h3>Your foundation${F?`<span class="r">${esc(F.name)}</span>`:''}</h3>${fnd}
+        <h4 style="margin-top:14px">One-off gift</h4><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">${lfInput('gift',100000*pl)}<button class="btn sm" data-lf="donate">Donate to ${esc(BE.CAUSES[F?F.cause:lfForm.cause].name.toLowerCase())}</button></div></div>
+      ${ownerDrawCard()}</div>
+    <div class="sp"></div>
+    <div class="card"><h3>What you own</h3>${items?`<div class="tbl-scroll"><table><thead><tr><th>Item</th><th class="n">Paid</th><th class="n">Worth now</th><th></th></tr></thead><tbody>${items}</tbody></table></div>`:'<p class="muted">Nothing yet.</p>'}
+      <h4 style="margin-top:12px">Shop</h4><div class="fmstrats">${shop}</div></div>`;
+}
+function lifeAction(d){
+  const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+  if (d.lf==='tier') return r(BE.setLifestyle(S,+d.v));
+  if (d.lf==='buy'){ const T=BE.LIFE_ITEMS[d.v]; askConfirm('Buy a '+T.name.toLowerCase()+'?',`${fmtMoney(T.cost*BE.priceLevel(S))} of personal cash, then about ${fmtMoney(T.cost*BE.priceLevel(S)*T.upkeep/12)} a month to keep.`,()=>r(BE.buyItem(S,d.v)),'Buy'); return; }
+  if (d.lf==='sell') return r(BE.sellItem(S,d.id));
+  if (d.lf==='vacation'){ BE.lifeState(S); return r(BE.takeVacation(S)); }
+  if (d.lf==='cause'){ lfForm.cause=d.v; renderScreen(); return; }
+  if (d.lf==='fcause') return r(BE.setCause(S,d.v));
+  if (d.lf==='found'){ const amt=lfAmt('fnd',1e6*BE.priceLevel(S)); askConfirm('Start a foundation?',`Give ${fmtMoney(amt)} of personal cash for good. The foundation gives about 5% a year to ${esc(BE.CAUSES[lfForm.cause].name.toLowerCase())}.`,()=>r(BE.startFoundation(S,amt,lfForm.cause)),'Give it'); return; }
+  if (d.lf==='endow'){ const L=S.life; return r(BE.startFoundation(S,lfAmt('fnd',1e6*BE.priceLevel(S)),L.fnd.cause)); }
+  if (d.lf==='donate'){ const L=BE.lifeState(S); return r(BE.donate(S,lfAmt('gift',100000*BE.priceLevel(S)),L.fnd?L.fnd.cause:lfForm.cause)); }
+}
 /* ---------------------------- INVESTMENTS --------------------------- */
 let fmPe=null, fmTab='overview', fmSel=null, fmForm={draw:null, gp:null, inv:null, red:null, pay:null, put:null, name:'', fname:'', strat:'growth'}, fmVc=null;
 function fmAmt(k,def){ const v=fmForm[k]; return v!=null&&v>0 ? v : def>=10000?Math.round(def/1000)*1000:Math.round(def); }
@@ -9419,7 +9587,7 @@ function ownerDrawCard(){
 function renderFirm(){
   const F=S.firm;
   if (!F){
-    const c=BE.firmCanStart(S), sur=String(P().founder||'').trim().split(' ').pop()||'Founder';
+    const c=BE.firmCanStart(S), fn0=String(P().founder||'').trim(), sur=fn0&&fn0!=='You'?fn0.split(' ').pop():'Founders';
     return `<div class="pagehead"><div><h2>Investments</h2><p>Start an investment firm and manage other people's money with your own.</p></div></div>
       <div class="grid g12"><div class="card"><h3>Start an investment firm</h3>
         <p>An investment firm runs <b>funds</b>. You put in your own money, outside investors add theirs, and the firm earns a <b>management fee</b> on the outside money every month plus a <b>performance fee</b> each December when a fund beats its old high (its high-water mark).</p>
@@ -10323,7 +10491,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -10331,6 +10499,7 @@ document.addEventListener('click', e=>{
   if (d.fd){ founderAction(d); return; }
   if (d.fm){ firmAction(d); return; }
   if (d.re){ reAction(d); return; }
+  if (d.lf){ lifeAction(d); return; }
   if (d.screen){ if (d.locstabGo) locsTab=d.locstabGo; go(d.screen); return; }
   if (d.setup){ if (d.setup==='start'){ startNew(); return; }
     if (d.setup==='challenge'){ setup.view='new'; setup.mode='challenge'; setup.step=1; showMenu(); return; }
@@ -10494,6 +10663,7 @@ document.addEventListener('change', e=>{
   if (t.id==='importfile' && t.files[0]){ importSave(t.files[0]); return; }
   if (t.dataset && t.dataset.brsel){ const B=brandTarget(t.dataset.brctx); if (B){ B[t.dataset.brsel]=t.value; refreshBrand(t.dataset.brctx); } return; }
   if (!S) return;
+  if (t.dataset.lfamt){ const v=parseMoney(t.value); lfForm[t.dataset.lfamt]=v>0?v:null; renderScreen(); return; }
   if (t.dataset.fmamt){ const v=parseMoney(t.value); fmForm[t.dataset.fmamt]=v>0?v:null; renderScreen(); return; }
   if (t.dataset.fmname){ if (t.dataset.fmname==='firm') fmForm.name=t.value; else fmForm.fname=t.value; return; }
   if (t.dataset.fmtoggle){ const r=BE.setFirm(S,t.dataset.fmtoggle,t.checked); afterAction(r.ok?(t.checked?'Hired.':'Position closed.'):''); return; }
@@ -10688,7 +10858,7 @@ const GUIDE = [
   ['The advisor','The <b>Advisor</b> card on the HQ suggests your best next moves: products to launch, R&D to start, places to expand, executives to hire, jobs to delegate, prices to fix. Many have a one-click button; ✕ hides an idea for six months.'],
   ['Rivals and events','Three to five rivals with their own personalities fight you city by city. Events hit every month; some ask you to decide. Costs are shown, but outcomes are not always certain.'],
   ['Money from investors','Banks lend against your credit rating. Investors buy part of the company in funding rounds. Big enough, profitable companies can go public with an IPO, and from then on the market and a board judge you every quarter.'],
-  ['Keyboard','<b>Space</b> or <b>Enter</b>: end the month. <b>1–9, 0, -, =</b>: switch screens. <b>Esc</b>: close a window. In the tour, the arrow keys move between steps.'],
+  ['Keyboard','<b>Space</b> or <b>Enter</b>: end the month. <b>1–9, 0, -, =, [, ]</b>: switch screens. <b>Esc</b>: close a window. In the tour, the arrow keys move between steps.'],
 ];
 function showGuide(){
   openModal(`<div class="hd"><div class="k">Help</div><h2>How to play</h2></div>

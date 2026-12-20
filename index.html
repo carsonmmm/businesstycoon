@@ -3384,17 +3384,27 @@ function setTarget(s,seg){ const p=player(s); if (seg && !SEGMENTS[seg]) return 
 // or with your own operation (expensive, slow to build, keeps all the profit). Results follow how well your US
 // business runs, adjusted for local incomes, costs, how well your kind of business travels, and the currency.
 const INTL_REGIONS = [
-  {id:'can',   name:'Canada',         cities:'Toronto, Vancouver, Montréal',  icon:'🍁', size:0.11, income:0.92, cost:1.05, money:'Canadian dollar', vol:0.010, tariff:0.00, entry:1.0, setup:3},
-  {id:'eu',    name:'Western Europe', cities:'London, Paris, Berlin, Madrid', icon:'🏰', size:0.85, income:0.95, cost:1.18, money:'euro and pound',  vol:0.016, tariff:0.03, entry:1.6, setup:5},
-  {id:'asia',  name:'East Asia',      cities:'Tokyo, Seoul, Singapore',       icon:'🏯', size:0.70, income:0.95, cost:1.12, money:'yen and won',     vol:0.020, tariff:0.05, entry:1.8, setup:6},
-  {id:'latam', name:'Latin America',  cities:'Mexico City, São Paulo, Bogotá',icon:'🌎', size:0.55, income:0.50, cost:0.72, money:'peso and real',   vol:0.030, tariff:0.04, entry:1.2, setup:4},
+  {id:'can',   name:'Canada',         cities:'Toronto, Vancouver, Montréal',  icon:'🍁', size:0.11, income:0.92, cost:1.05, money:'Canadian dollar', vol:0.010, tariff:0.00, entry:1.0, setup:3, taste:'Close to home: tastes and habits much like the US.'},
+  {id:'eu',    name:'Western Europe', cities:'London, Paris, Berlin, Madrid', icon:'🏰', size:0.85, income:0.95, cost:1.18, money:'euro and pound',  vol:0.016, tariff:0.03, entry:1.6, setup:5, taste:'Wealthy and picky: strong local rivals, strict rules, high wages.'},
+  {id:'asia',  name:'East Asia',      cities:'Tokyo, Seoul, Singapore',       icon:'🏯', size:0.70, income:0.95, cost:1.12, money:'yen and won',     vol:0.020, tariff:0.05, entry:1.8, setup:6, taste:'Trend-driven cities that reward quality and new ideas.'},
+  {id:'latam', name:'Latin America',  cities:'Mexico City, São Paulo, Bogotá',icon:'🌎', size:0.55, income:0.50, cost:0.72, money:'peso and real',   vol:0.030, tariff:0.04, entry:1.2, setup:4, taste:'Big, young and growing, with lower incomes and swinging currencies.'},
+  // second wave: open to national companies already operating abroad
+  {id:'anz',   name:'Australia & New Zealand', cities:'Sydney, Melbourne, Auckland', icon:'🦘', size:0.14, income:1.00, cost:1.15, money:'Australian dollar', vol:0.014, tariff:0.02, entry:1.3, setup:4, wave:2, taste:'Coffee-mad, outdoorsy and fond of local brands.'},
+  {id:'gulf',  name:'Middle East',    cities:'Dubai, Riyadh, Doha',           icon:'🕌', size:0.22, income:1.10, cost:1.08, money:'dirham and riyal', vol:0.006, tariff:0.05, entry:1.7, setup:6, wave:2, taste:'Rich shoppers who love American brands, big malls and luxury. Partners matter.'},
+  {id:'india', name:'India',          cities:'Mumbai, Delhi, Bengaluru',      icon:'🪷', size:0.60, income:0.28, cost:0.45, money:'rupee',            vol:0.022, tariff:0.10, entry:1.4, setup:6, wave:2, taste:'Huge and fast-growing, but price-sensitive: cheap to run, low prices.'},
+  {id:'africa',name:'Africa',         cities:'Lagos, Nairobi, Johannesburg',  icon:'🌍', size:0.25, income:0.30, cost:0.55, money:'rand, naira and shilling', vol:0.035, tariff:0.08, entry:1.6, setup:6, wave:2, taste:'Young, mobile-first customers; volatile currencies and tough logistics.'},
 ];
 const INTL = Object.fromEntries(INTL_REGIONS.map(r=>[r.id,r]));
-// How well each industry travels: [Canada, Western Europe, East Asia, Latin America]
-const INTL_FIT = {coffee:[1,0.8,0.95,0.85], food:[1,0.75,0.8,0.85], gym:[1,0.9,0.85,0.9], sneakers:[1,1,1.1,0.95], apps:[1,0.95,0.9,1],
-  drinks:[1,0.85,0.9,1.05], cars:[0.95,0.55,0.5,0.7], grocery:[0.9,0.6,0.55,0.7], hotels:[1,0.95,1,0.9], clothing:[1,1,0.95,0.9]};
+// How well each industry travels: [Canada, Western Europe, East Asia, Latin America, Australia & NZ, Middle East, India, Africa]
+const INTL_FIT = {coffee:[1,0.8,0.95,0.85, 1.05,0.95,0.7,0.6], food:[1,0.75,0.8,0.85, 0.95,1.0,0.75,0.75], gym:[1,0.9,0.85,0.9, 1.05,0.95,0.7,0.6], sneakers:[1,1,1.1,0.95, 1,1.1,0.9,0.95], apps:[1,0.95,0.9,1, 1,0.95,1.05,1.1],
+  drinks:[1,0.85,0.9,1.05, 1,1.05,0.9,0.95], cars:[0.95,0.55,0.5,0.7, 0.85,0.9,0.4,0.45], grocery:[0.9,0.6,0.55,0.7, 0.8,0.7,0.4,0.5], hotels:[1,0.95,1,0.9, 1,1.15,0.8,0.7], clothing:[1,1,0.95,0.9, 1,1.1,0.85,0.8]};
 const INTL_MKT = [0, 15000, 45000];   // monthly marketing levels per region (own operation), times region size and price level
-function intlFit(s,id){ return (INTL_FIT[s.industry]||[1,1,1,1])[INTL_REGIONS.findIndex(r=>r.id===id)]; }
+function intlFit(s,id){ return (INTL_FIT[s.industry]||[])[INTL_REGIONS.findIndex(r=>r.id===id)] ?? 1; }
+// The second wave of regions opens to national companies that already run one foreign market.
+function intlWaveWhy(s,id){ const R=INTL[id]; if (!R || (R.wave||1)<2) return null;
+  if (stageReached(s)<3) return 'Opens once you are a National company';
+  const p=player(s); if (!Object.keys(p.intl||{}).some(k=>(INTL[k].wave||1)<2 && s.t>=p.intl[k].ready)) return 'Run one first-wave market (Canada, Europe, East Asia or Latin America) first';
+  return null; }
 function intlUnlocked(s){ return sizeTier(s)>=2; }
 function intlOf(c,id){ return c.intl ? c.intl[id]||null : null; }
 function fxIdx(s,id){ return (s.fxIdx||{})[id] ?? 1; }
@@ -3408,6 +3418,7 @@ function enterIntl(s,id,mode){
   const p=player(s), R=INTL[id]; if (!R || !['partner','own'].includes(mode)) return {ok:false, why:'Unknown market'};
   if (!intlUnlocked(s)) return {ok:false, why:'Grow into a Growing company first'};
   if (intlOf(p,id)) return {ok:false, why:`You are already in ${R.name}`};
+  { const w=intlWaveWhy(s,id); if (w) return {ok:false, why:w}; }
   const k=intlCosts(s,id,mode); if (p.cash<k.setup) return {ok:false, why:'Not enough cash'};
   payNow(p,k.setup,'other',`Entering ${R.name}`);
   (p.intl ||= {})[id]={mode, since:s.t, ready:s.t+(mode==='own'?R.setup:Math.ceil(R.setup/2)), aw:0.03, units:0, building:[], mkt:mode==='own'?1:0, last:null};
@@ -7451,7 +7462,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   DIV_ECON, DIV_STRATS, holdingsOn, divSeed, divValue, divisionsValue, divTargets, buyDivision, startDivision, divOf, presCands, hirePresident, setDivStrategy, fundDivision, sellDivision,
   CEO_TRAITS, ceoOf, ceoFx, successionReady, successionOptions, handOver,
   SEGMENTS, SEG_IDS, segName, segMix, segMatch, segAttract, segMktMult, customerMix, setTarget,
-  INTL_REGIONS, INTL, intlFit, intlUnlocked, intlOf, fxIdx, intlCosts, intlCap, enterIntl, openIntlUnit, setIntlMkt, exitIntl, buyoutCost, buyoutPartner,
+  INTL_REGIONS, INTL, intlFit, intlWaveWhy, intlUnlocked, intlOf, fxIdx, intlCosts, intlCap, enterIntl, openIntlUnit, setIntlMkt, exitIntl, buyoutCost, buyoutPartner,
   VENDOR_TIERS, VENDOR_IDS, CONTRACTS, supplyScale, supplyOf, vendorInfo, contractLive, commod, supplyCostMult, switchVendorCost, breakCost, shortageOdds, setVendor, setContract, setBackup,
   REGIONS, DIR_MIN, regionsOn, regionInfo, dirOf, dirForLoc, dirBoost, dirMarketSalary, dirSearchCost, directorSearch, hireDirector, fireDirector, setDirectorAuto,
   candidateCost, salaryTotal, allPeople, debtTotal, creditScore, creditTerms, takeLoan, prepayLoan, drawCredit, repayCredit,
@@ -8563,8 +8574,9 @@ function renderIntl(){
       <div class="k">${T('Costs','Local wages, rent and supplies compared with the US.')}</div><div class="v">${R.cost>1?'+':''}${Math.round((R.cost-1)*100)}%</div>
       <div class="k">${T('Currency',`The ${R.money} against the dollar; 100 is where it started. Below 100, foreign sales are worth less at home.`)}</div><div class="v ${fx<0.95?'bad':fx>1.05?'good':''}">${Math.round(fx*100)}</div>
       ${brand&&S.industry!=='apps'?`<div class="k">${T('Tariff','Import duty on goods you ship there.')}</div><div class="v">${Math.round(R.tariff*100)}%</div>`:''}</div>`;
-    let body;
-    if (!x){
+    let body; const wv=!x && BE.intlWaveWhy(S,R.id);
+    if (wv) body=`${facts}<p class="warn" style="margin:0">${esc(wv)}.</p>`;
+    else if (!x){
       body=`${facts}<div class="row" style="gap:6px;flex-wrap:wrap">
         <button class="btn sm" data-intl="enter" data-id="${R.id}" data-imode="partner" data-tip="${brand?'A distributor buys from you wholesale (62% of the price) and builds your name slowly.':'A master franchisee opens and runs '+esc(ind.loc)+'s; you get 5% of their sales.'} Ready in about ${Math.ceil(R.setup/2)} months.">${brand?'Distributor':'Partner'} · ${fmtMoney(kp.setup)}</button>
         <button class="btn sm primary" data-intl="enter" data-id="${R.id}" data-imode="own" data-tip="Set up a local office (${fmtMoney(ko.office)}/month). Ready in ${R.setup} months.${brand?'':' Then build '+esc(ind.loc)+'s at '+fmtMoney(ko.unit)+' each.'}">Own operation · ${fmtMoney(ko.setup)}</button></div>`;
@@ -8583,7 +8595,7 @@ function renderIntl(){
         <div class="row" style="gap:6px;flex-wrap:wrap">${x.mode==='partner'?`<button class="btn sm" data-intl="buyout" data-id="${R.id}" data-tip="Buy the partner's business and run it yourself.">Buy out partner · ${fmtMoney(BE.buyoutCost(S,R.id))}</button>`:''}
           <button class="btn sm danger" data-intl="exit" data-id="${R.id}">Pull out</button></div>`;
     }
-    return `<div class="card"><h3>${R.icon} ${esc(R.name)}<span class="r hint" style="margin:0">${esc(R.cities)}</span></h3>${body}</div>`; }).join('');
+    return `<div class="card"><h3>${R.icon} ${esc(R.name)}${R.wave===2?' <span class="pill info">new</span>':''}<span class="r hint" style="margin:0">${esc(R.cities)}</span></h3>${R.taste?`<p class="hint" style="margin:0 0 6px">${esc(R.taste)}</p>`:''}${body}</div>`; }).join('');
   const tot=Object.values(p.intl||{}).reduce((a,x)=>{ if (x.last){ a.rev+=x.last.rev; a.profit+=x.last.profit; } return a; },{rev:0,profit:0});
   return `<div class="card"><h3>International<span class="r">${Object.keys(p.intl||{}).length?`last month: ${fmtMoney(tot.rev)} revenue · ${tot.profit>=0?'profit':'loss'} ${fmtMoney(Math.abs(tot.profit))}`:''}</span></h3><p style="margin-bottom:0">${intro}</p></div>
     <div class="sp"></div><div class="grid g2">${cards}</div>`;
@@ -10551,7 +10563,7 @@ const GUIDE = [
   ['Holdings and divisions','Once you are a national company, the Holdings screen lets you start a business in another industry (seed money; it loses money for a year or two while it grows) or buy one from a yearly list. Each division has a president you choose (skill drives growth and margins) and a strategy: Grow reinvests everything, Balanced sends half the profit up, Harvest sends almost all of it. Dividends show up below operating profit; a division\'s value counts toward your valuation; selling one books a gain or a loss.'],
   ['Legacy and succession','Your CEO ages. From 55 (or after 20 years in charge) you can hand the company to an heir, promote an executive, or hire an outside CEO, and keep playing as the next generation. The new CEO\'s skill and style nudge sales and costs. Past 62, health scares become likely; at 75 the family insists on a successor. The Holdings screen keeps the dynasty\'s history.'],
   ['Customer segments','Every city has budget, mainstream, premium and business customers. Richer cities have more premium buyers, big cities more business buyers (what "business" means depends on your industry: business travelers for hotels, office workers for coffee, teams for apps). On the Marketing screen you can aim at one group. If your prices and quality fit what they want, more of them choose you and your marketing works harder; aim at a group you do not suit and it backfires. You can change your target every three months. Each target brings its own opportunities and problems.'],
-  ['International','Once you are a Growing company, the International tab on the Locations screen opens four world regions: Canada, Western Europe, East Asia and Latin America. Enter with a local partner (cheap; a master franchisee or distributor does the work and you take a share) or with your own operation (a costly local office, and for chains every location you build; you keep all the profit and carry all the costs). Results follow how well your US business runs, adjusted for local incomes and costs, how well your industry fits the region, and how well known you are there. Currencies drift: when the dollar is strong, foreign sales are worth less at home. Brands also face import tariffs, which local production removes. A partner can be bought out later.'],
+  ['International','Once you are a Growing company, the International tab on the Locations screen opens four world regions: Canada, Western Europe, East Asia and Latin America. Once you are a National company running one of them, four more open: Australia & New Zealand, the Middle East, India and Africa. Enter with a local partner (cheap; a master franchisee or distributor does the work and you take a share) or with your own operation (a costly local office, and for chains every location you build; you keep all the profit and carry all the costs). Results follow how well your US business runs, adjusted for local incomes and costs, how well your industry fits the region, and how well known you are there. Currencies drift: when the dollar is strong, foreign sales are worth less at home. Brands also face import tariffs, which local production removes. A partner can be bought out later.'],
   ['Regional directors','Once you have three locations in one region (Northeast, West, Midwest or South), you can hire a regional director there through a search firm. A director coaches every manager in their region (higher ratings and morale), lifts shift leads at locations with no manager, slows equipment wear and, if you switch it on, hires managers and handles their raises in that region instead of your Head of HR. Brands get regional sales directors instead, who make marketing in the region\'s cities up to 25% more effective once you sell in three of them. Directors are paid like executives, want raises, can be poached and may quit if unhappy. The organization chart on the People screen shows who reports to whom.'],
   ['Annual reviews','Every December, each executive who has been on the job for six months gets a review: one to five stars, from their area\'s results (satisfaction and growth for the COO, awareness for the CMO, interest costs and cash for the CFO, finished R&D for the CTO, morale and manager quits for HR), the delegated jobs they ran, and their skill. You choose a bonus, a raise, keep, a warning or letting them go. Rewards lift morale and help them grow; unrewarded stars sulk; warnings can make a weak executive step up or quit. If you are public, the board watches what you do with poor performers.'],
   ['Seasons','Every industry has busy and quiet months, shown in <b>Season ahead</b> on the HQ. Staff up (and order stock) before peaks and trim before quiet months. Seasonal opportunities such as a fall menu, a summer festival, a New Year promotion or holiday pop-ups arrive in their month. A delegated COO staffs for the coming month and a delegated CMO times the budget to the season.'],

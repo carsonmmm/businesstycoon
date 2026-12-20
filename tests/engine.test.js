@@ -309,6 +309,66 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
       for (const o of e.options){ const c=BE.deserialize(BE.serialize(s)); let res; try { res=o.resolve(c,e.data(c)); } catch(x){ res=x; } ok(typeof res==='string', e.id+' '+o.label+' resolves'); } } }
   const s2=BE.deserialize(BE.serialize(s)); ok(s2.firm && s2.firm.funds.length===F.funds.length, 'the firm survives save and load');
 }
+// 7l. Real estate: buy a building, rent stops, mortgages, investment property, leaseback
+{ const g=BE.runBotGame('balanced','re-t',48,{}), s=g.s, p=BE.player(s); p.cash+=2e7; p.books.equityIn+=2e7;
+  const locs=BE.openLocs(p).filter(l=>!BE.buyBuildingWhy(s,p,l)); ok(locs.length>=2, 'buildings can be bought');
+  const nw0=BE.netWorth(s); ok(BE.buyBuilding(s,locs[0].id,false).ok && locs[0].own, 'buy a building with cash');
+  const nl=p.loans.length; ok(BE.buyBuilding(s,locs[1].id,true).ok && p.loans.length===nl+1 && p.loans[p.loans.length-1].kind==='mortgage', 'buy a building with a mortgage');
+  const mk=BE.reMarket(s,p); ok(mk.length===4, 'four listings on the market');
+  ok(BE.buyProperty(s,mk[0].id,true).ok && BE.buyProperty(s,mk[1].id,false).ok && p.re.props.length===2, 'buy investment property');
+  for (let i=0;i<12;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  ok(BE.reValuation(s,p)>0, 'real estate adds to valuation');
+  const lb=BE.sellBuilding(s,locs[1].id,true); ok(lb.ok && !locs[1].own && locs[1].rent>0, 'sale and leaseback');
+  ok(BE.sellProperty(s,p.re.props[0].id).ok && p.re.props.length===1, 'sell a property');
+  for (let i=0;i<3;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  ok(s.debugLog.length===0, 'books reconcile with real estate: '+JSON.stringify(s.debugLog.slice(0,2)));
+  const s2=BE.deserialize(BE.serialize(s)); ok(BE.player(s2).re && BE.player(s2).re.props.length===1, 'real estate survives save and load');
+}
+// 7m. More of the world: the second wave of regions
+{ const g=BE.runBotGame('balanced','wv-t',36,{}), s=g.s, p=BE.player(s); p.cash+=2e7; p.books.equityIn+=2e7;
+  const wave2=BE.INTL_REGIONS.filter(r=>r.wave===2); ok(wave2.length===4 && BE.INTL_REGIONS.length===8, 'eight regions, four in the second wave');
+  ok(BE.INTL_REGIONS.every(r=>r.taste), 'every region has a taste note');
+  for (const m of s.history.months) m.rev*=40;   // pretend to be a national company
+  ok(BE.stageReached(s)>=3, 'national now');
+  ok(!!BE.intlWaveWhy(s,'anz'), 'second wave waits for a first-wave market');
+  ok(BE.enterIntl(s,'can','partner').ok, 'enter Canada'); p.intl.can.ready=s.t;
+  ok(!BE.intlWaveWhy(s,'anz') && BE.enterIntl(s,'anz','partner').ok, 'then Australia opens');
+  for (let i=0;i<6;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  ok(s.debugLog.length===0, 'books reconcile abroad');
+}
+// 7n. Investment firm part two: bonds, private equity, fundraising
+{ const g=BE.runBotGame('balanced','pe-t',24,{}), s=g.s, pl=BE.priceLevel(s); s.founder.cash+=3e7;
+  ok(BE.startFirm(s,{name:'Test Capital'}).ok, 'start firm');
+  const b=BE.launchFund(s,{strategy:'bond', gp:1e6*pl}), pe=BE.launchFund(s,{strategy:'pe', gp:1e7*pl}); ok(b.ok && pe.ok, 'launch bond and PE funds');
+  const F=s.firm, pf=BE.fundById(s,pe.fund.id); let bought=0;
+  for (let i=0;i<18;i++){ for (const d of (F.peDeals||[]).slice()) if (!bought && BE.investBuyout(s,pf.id,d.id,0.5).ok) bought++;
+    BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  ok(bought===1 && pf.buyouts.length+pf.exits.length===1, 'a leveraged buyout');
+  ok(BE.fundNav(s,BE.fundById(s,b.fund.id))>80, 'bond fund holds value');
+  if (pf.buyouts.length){ ok(BE.setBuyoutPlan(s,pf.id,pf.buyouts[0].id,'cut').ok, 'set a buyout plan'); const r=BE.sellBuyout(s,pf.id,pf.buyouts[0].id); ok(r.ok && r.got>=0, 'sell a buyout after a year'); }
+  F.cash+=1e6; pf.raiseT=s.t-12; const fr=BE.raiseCapital(s,pf.id); ok(fr.ok && fr.amt>0, 'raise outside capital'); ok(!BE.raiseCapital(s,pf.id).ok, 'one round a year');
+}
+// 7o. Founder's life and the board
+{ const g=BE.runBotGame('balanced','lb-t',36,{industry:'apps'}), s=g.s, p=BE.player(s);
+  ok(!s.life, 'no lifestyle costs until you open the Founder screen');
+  s.founder.cash+=1e7; const nw=BE.netWorth(s);
+  ok(BE.buyItem(s,'house').ok && Math.abs(BE.netWorth(s)-nw)<2, 'a house keeps net worth');
+  ok(BE.startFoundation(s,2e6,'education').ok && s.life.fnd.endow===2e6, 'start a foundation');
+  BE.setLifestyle(s,2);
+  ok(!!p.board && p.board.members.length>=1, 'outside investors sit on a board');
+  let met=0; for (let i=0;i<12;i++){ BE.autoDecide(s,'balanced'); if (s.boardMeeting) met++; const r=BE.endMonth(s); if (r.boardMeeting){ ok(!!s.boardMeeting && s.boardMeeting.proposals.length===2, 'meeting brings two proposals'); BE.resolveBoardMeeting(s,{0:true}); } }
+  ok(p.board.log.length>=3 && p.board.hist.length>=3, 'quarterly meetings happen');
+  const c=BE.boardConf(s); ok(c>=0 && c<=100, 'confidence stays in range');
+  p.cash+=1e6; p.books.equityIn+=1e6; const n=p.board.members.length, ap=BE.appointDirector(s,0); ok(ap.ok && p.board.members.length===n+1, 'appoint an independent director');
+  const inv=p.board.members.find(m=>m.kind!=='independent'); ok(!BE.removeDirector(s,inv.id).ok, 'investor seats cannot be removed');
+  ok(BE.removeDirector(s,p.board.members.find(m=>m.kind==='independent').id).ok, 'independents can be removed');
+  p.board.block=true; ok(BE.boardBlocksRaise(s), 'a hostile board blocks rounds'); p.board.block=false;
+  for (let i=0;i<3;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  ok(s.debugLog.length===0, 'books reconcile with life and board: '+JSON.stringify(s.debugLog.slice(0,2)));
+  const s2=BE.deserialize(BE.serialize(s)); ok(s2.life && BE.player(s2).board && BE.player(s2).board.members.length===p.board.members.length, 'life and board survive save and load');
+  const ev=BE.EVENTS.filter(e=>/^(re_|life_|bd_)/.test(e.id)); ok(ev.length===8, 'eight new events');
+  for (const e of ev){ let w=0; try { w=e.weight(s); } catch(x){ w=-1; } ok(w>=0, e.id+' weight works'); }
+}
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

@@ -397,6 +397,34 @@ Richer cities have more premium buyers, poorer ones more budget buyers, and big 
 
 **Patch notes** on the main menu: every update so far, version by version, plus a clearly labelled list of ideas being considered next.
 
+### Update: real estate, more of the world, the board and your own life
+Every item on the planned list except a phone layout (the game is built for a desktop screen).
+- **Real estate** (Locations → Real estate tab):
+  - Buy the building under any location, with cash or a 70% mortgage over 20 years. Prices are a year's rent divided by a cap rate that follows interest rates (higher in recessions).
+  - Owned locations pay no rent. Upkeep is about 1.2% of the building's value a year, and values drift with the property market.
+  - Sell a building, or sell and lease it back: you get the cash and pay market rent, locked for five years. Closing or moving an owned location breaks no lease.
+  - Investment property: four new listings every quarter (retail, office, apartments, warehouse), up to 12 properties. Rent, occupancy, upkeep and a renovation (8% of value, once every three years, +12% rent) all play a part. Mortgages up to 65%.
+  - Half of your buildings' value and all of your investment property count toward valuation and appear on the balance sheet.
+- **More of the world:** Australia & New Zealand, the Middle East, India and Africa. They open to national companies that already run one first-wave market. Each region has a taste note and a fit for every industry.
+- **Investment firm, part two:**
+  - *Bond funds:* 0.4% fee; prices rise when rates fall (about a six-year duration).
+  - *Private equity:* 2/20. Buy companies outright, with 0%, 50% or 70% debt. Choose a plan for each (grow, cut costs, buy smaller rivals) and sell after a year. Debt is paid from the company's own profits, and too much of it can sink one.
+  - *Fundraising:* venture and private equity funds are locked up and raise money once a year. A $75K roadshow; the size depends on reputation and track record.
+  - Up to five funds.
+- **Founder screen** (key `[`):
+  - *Lifestyles:* Frugal to Lavish, paid from personal cash. If money runs short, you cut back automatically and sell possessions.
+  - *Possessions:* homes, a sports car, art, a yacht and a private jet, each with upkeep and a value that rises or falls.
+  - *Wellbeing:* holidays and possessions raise it; staff morale follows it.
+  - *Foundation:* at least $1M; the endowment grows and grants 5% each December to education, health, climate, your hometown or the arts. Grants feed reputation, culture, morale or customer satisfaction.
+  - Nothing costs money until you first act on the Founder screen.
+- **The board of directors** (People screen):
+  - *Seats:* each investor with 5% or more gets a seat (up to four); a listing adds two shareholder seats. You can appoint up to three independent directors (a search fee plus a yearly retainer).
+  - *Agendas:* each director cares about growth, profit, cash, reputation or staff.
+  - *Quarterly meetings:* the board reviews the quarter and asks for two promises. Keep a promise and confidence rises; miss it and confidence falls further; decline and it dips a little. Skipping the meeting costs confidence too.
+  - *Effects:* confidence scales funding-round valuations (−15% to +15%) and moves shareholder satisfaction for a public company. Below 30, the board blocks new rounds. If outside investors own most of a private company, three bad quarters in a row get you replaced.
+- **Events:** a pension fund bids for your property, a big tenant leaves, a roof needs repair, the press notices your lifestyle, burnout, a charity gala, the board demands a CEO coach, a famous executive offers to join the board.
+- **Achievements:** Landlord, Around the World, Barbarian at the Gate, Philanthropist, Promise Keeper.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

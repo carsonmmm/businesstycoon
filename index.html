@@ -2495,14 +2495,14 @@ function bookMonth(s,c,m){
       if (dF<0){ L.hiring += -dF*cityWage(s,loc.cityId)*loc.staff.wage*IND(s).staff.hours*0.5; loc.laidOff = -dF; } else loc.laidOff = 0;
       L.benefits = benefitCost(s,c,loc);
       L.mgr = loc.manager ? loc.manager.salary : 0;
-      L.rent = loc.rent;
+      L.rent = loc.own ? 0 : loc.rent;
       L.overhead = locOverhead(s,loc,r.revenue,c);
       L.dep = loc.accumDep < loc.equipCost ? Math.min(loc.equipCost/ind.site.life, loc.equipCost-loc.accumDep) : 0;
       loc.accumDep += L.dep;
       L.profit = L.revenue-L.cogs-L.wages-L.hiring-L.benefits-L.mgr-L.rent-L.overhead-L.dep;
       loc.last = Object.assign({}, r, L, {morale:loc.morale, sat:loc.sat, fte:loc.staff.fte});
     } else if (loc.status==='building'){
-      L.rent = loc.rent*0.5;   // lease starts during build-out at half rent
+      L.rent = loc.own ? 0 : loc.rent*0.5;   // lease starts during build-out at half rent
       loc.last = {building:true, rent:L.rent, profit:-L.rent};
     }
     b.revenue+=L.revenue; b.cogs+=L.cogs; b.wages+=L.wages; b.hiring+=L.hiring; b.benefits+=L.benefits; b.salaries+=L.mgr; b.rent+=L.rent; b.overhead+=L.overhead; b.dep+=L.dep;
@@ -2530,6 +2530,7 @@ function bookMonth(s,c,m){
   if (gr){ b.revenue+=gr.revenue; b.cogs+=gr.cogs; b.revByProduct.grocery=(b.revByProduct.grocery||0)+gr.revenue; c.lastGrocery=gr; }
   if (c.isPlayer && c.intl) bookIntl(s,c,b);   // international markets
   if (c.isPlayer && c.divisions && c.divisions.length) bookDivisions(s,c,b);   // other businesses you own
+  if (c.isPlayer && c.re) bookRealEstate(s,c,b);   // buildings and investment property
   // one-off revenue (catering etc.)
   if (b.extraRevenue){ b.revenue+=b.extraRevenue; b.revByProduct.other=(b.revByProduct.other||0)+b.extraRevenue; b.cogs+=b.extraCogs; }
   b.marketing += marketingSpend(c);
@@ -2590,14 +2591,14 @@ function copackFee(s,c){ const ind=IND(s); return ind.copack ? ind.copack[(c.cop
 function balanceSheet(s,c,closed){
   const ppe = sum(c.locations.map(l=>l.equipCost-l.accumDep));
   const goodwill = c.goodwill||0;
-  const assets = c.cash + c.inventory + ppe + goodwill + (c.investCost||0) + (c.divCost||0);
+  const assets = c.cash + c.inventory + ppe + goodwill + (c.investCost||0) + (c.divCost||0) + (c.re?c.re.reCost:0);
   const loans = sum(c.loans.map(l=>l.balance)), credit = c.credit.drawn;
   const liabilities = c.payables + loans + credit;
   const open = !closed && c.books;
   const paidIn = c.paidIn + (open ? c.books.equityIn : 0);
   const retained = c.retained - (open ? c.books.paidNow : 0);
   const equity = paidIn + retained;
-  return {cash:c.cash, ppe, inventory:c.inventory, goodwill, assets, payables:c.payables, loans, credit, liabilities, paidIn, retained, equity, check: assets-liabilities-equity};
+  return {cash:c.cash, ppe, inventory:c.inventory, goodwill, realEstate:(c.re?c.re.reCost:0), assets, payables:c.payables, loans, credit, liabilities, paidIn, retained, equity, check: assets-liabilities-equity};
 }
 
 /* ------------------------------ PEOPLE ------------------------------ */
@@ -3646,9 +3647,10 @@ function locAction(s,locId,action,arg){
     const site=ind.sites[arg]; if (!site || arg===loc.site) return {ok:false, why:'Pick a different site type'};
     if (site.format && site.format!==loc.format) return {ok:false, why:'A restaurant cannot become a truck'};
     const o=siteOptions(s,p,loc.cityId,loc.format).find(x=>x.key===arg); if (!o) return {ok:false, why:'Pick a different site type'}; if (o.why && !/cannot support/.test(o.why)) return {ok:false, why:o.why};
-    const cost=o.cost, pen=loc.rent*3, nbv=loc.equipCost-loc.accumDep;
-    if (p.cash<cost+pen-nbv*0.3) return {ok:false, why:'Not enough cash'};
-    payNow(p,pen,'other','Lease break penalty');
+    const cost=o.cost, pen=loc.own?0:loc.rent*3, nbv=loc.equipCost-loc.accumDep;
+    if (p.cash+(loc.own?bldgValue(s,loc)*0.97-(mortgageOf(p,loc.id)||{balance:0}).balance:0)<cost+pen-nbv*0.3) return {ok:false, why:'Not enough cash'};
+    releaseBuilding(s,p,loc);
+    if (pen) payNow(p,pen,'other','Lease break penalty');
     b.writeoff+=nbv*0.7; b.paidNow+=nbv*0.7; b.capex-=nbv*0.3; p.cash+=nbv*0.3;
     p.cash-=cost; b.capex+=cost;
     Object.assign(loc,{site:arg, status:'building', buildLeft:site.months, equipCost:cost, accumDep:0, condition:1, capMult:1,
@@ -3657,8 +3659,9 @@ function locAction(s,locId,action,arg){
   }
   if (action==='close'){
     if (p.locations.length<=1 || loc.hq) return {ok:false, why: loc.hq?'This is your headquarters':'You cannot close your last location'};
-    const nbv=loc.equipCost-loc.accumDep, pen=loc.rent*3, sev=Math.round(loc.staff.fte*cityWage(s,loc.cityId)*loc.staff.wage*ind.staff.hours*0.5);
-    payNow(p,pen,'other','Lease break penalty'); payNow(p,sev,'hiring','Staff severance');
+    const nbv=loc.equipCost-loc.accumDep, pen=loc.own?0:loc.rent*3, sev=Math.round(loc.staff.fte*cityWage(s,loc.cityId)*loc.staff.wage*ind.staff.hours*0.5);
+    releaseBuilding(s,p,loc);
+    if (pen) payNow(p,pen,'other','Lease break penalty'); payNow(p,sev,'hiring','Staff severance');
     b.writeoff+=nbv*0.7; b.paidNow+=nbv*0.7; b.capex-=nbv*0.3; p.cash+=nbv*0.3;
     if (loc.manager){ const m=loc.manager; m.expires=s.t+3; m.tag='former'; s.pool.push(m); }
     p.locations=p.locations.filter(l=>l!==loc);
@@ -3686,8 +3689,8 @@ function locActionCost(s,loc,action,arg){
   if (action==='upgrade'){ const u=upgradeOption(s,c,loc,arg); return u.cost||0; }
   if (action==='renovate') return Math.round(base*0.22);
   if (action==='expand') return Math.round(base*0.15);
-  if (action==='relocate') return siteBuildCost(s,loc.cityId,arg,loc.format,c)+loc.rent*3-(loc.equipCost-loc.accumDep)*0.3;
-  if (action==='close') return loc.rent*3 + loc.staff.fte*cityWage(s,loc.cityId)*loc.staff.wage*IND(s).staff.hours*0.5 - (loc.equipCost-loc.accumDep)*0.3;
+  if (action==='relocate') return siteBuildCost(s,loc.cityId,arg,loc.format,c)+(loc.own?0:loc.rent*3)-(loc.equipCost-loc.accumDep)*0.3;
+  if (action==='close') return (loc.own?0:loc.rent*3) + loc.staff.fte*cityWage(s,loc.cityId)*loc.staff.wage*IND(s).staff.hours*0.5 - (loc.equipCost-loc.accumDep)*0.3;
   return 0;
 }
 
@@ -3954,6 +3957,7 @@ function refranchiseWhy(s,c,loc){
 function refranchiseLocation(s,locId){
   const c=player(s), b=c.books, loc=c.locations.find(l=>l.id===locId); if (!loc) return {ok:false, why:'No such location'};
   const why=refranchiseWhy(s,c,loc); if (why) return {ok:false, why};
+  releaseBuilding(s,c,loc);
   const price=refranchisePrice(s,c,loc), nbv=loc.equipCost-loc.accumDep, diff=price-nbv;
   c.cash+=price;
   if (diff>=0){ b.capex-=nbv; b.divIncome=(b.divIncome||0)+diff; b.paidNow-=diff; }
@@ -4490,6 +4494,28 @@ function frStar(s){ const p=player(s); if (openFr(p).length<5) return null;
   return openFr(p).filter(u=>(u.happy??0)>=75 && u.fq>=1 && s.t-u.openedT>=12).sort((a,b)=>b.fq-a.fq)[0] || null; }
 function frWeak(s){ return openFr(player(s)).filter(u=>u.fq<0.82).sort((a,b)=>a.fq-b.fq)[0] || null; }
 const EVENTS = [
+ // ---- real estate ----
+ {id:'re_offer', cat:'Opportunity', choice:true, cd:18, weight:s=>{ const R=player(s).re; return R&&R.props.some(p=>s.t-p.t>=12)?0.3:0; },
+  title:'An offer for your property', text:(s,d)=>{ const p=player(s).re.props.find(x=>x.id===d.pid); return `A pension fund wants ${p.name} in ${CITY[p.cityId].name} and offers ${fmtMoney(d.price)}, ${fmtPct(d.mult-1,0)} above what it is worth today. You paid ${fmtMoney(p.cost)}.`; },
+  data:s=>{ const R=player(s).re, p=pick(s,R.props.filter(x=>s.t-x.t>=12)), mult=round2(1.12+rnd(s)*0.13); return {pid:p.id, mult, price:Math.round(propValue(s,p)*mult)}; }, options:[
+   {label:'Sell', desc:'Take the premium (less 3% selling costs). Any mortgage is paid off.', cost:()=>0, resolve:(s,d)=>{ const r=sellProperty(s,d.pid,d.mult); if (!r.ok) throw new Error(r.why); return r.msg; }},
+   {label:'Keep it', desc:'Hold on for the rent.', cost:()=>0, resolve:()=>'You keep collecting rent.'},
+  ]},
+ {id:'re_tenant', cat:'Problem', choice:true, cd:12, weight:s=>{ const R=player(s).re; return R&&R.props.some(p=>p.type!=='apartments'&&p.occ>0.75)?(econ(s)==='recession'?0.45:0.2):0; },
+  title:'Your biggest tenant wants a better deal', text:(s,d)=>{ const p=player(s).re.props.find(x=>x.id===d.pid); return `The anchor tenant at ${p.name} says it will move out unless you cut the rent 10%. It fills about a fifth of the building.`; },
+  data:s=>{ const R=player(s).re, p=pick(s,R.props.filter(x=>x.type!=='apartments'&&x.occ>0.75)); return {pid:p.id}; }, options:[
+   {label:'Cut the rent 10%', desc:'Keep them, earn less.', cost:()=>0, resolve:(s,d)=>{ const p=player(s).re.props.find(x=>x.id===d.pid); if (!p) throw new Error('gone'); p.rent*=0.93; return 'They stay, at a lower rent.'; }},
+   {label:'Call their bluff', desc:'Maybe they stay anyway. Maybe a fifth of the space empties.', cost:()=>0, resolve:(s,d)=>{ const p=player(s).re.props.find(x=>x.id===d.pid); if (!p) throw new Error('gone'); if (chance(s,0.45)) return 'They sign another five years at full rent.'; p.occ=Math.max(0.4,p.occ-0.2); return 'They leave. You have a lot of empty space to fill.'; }},
+  ]},
+ {id:'re_repair', cat:'Problem', choice:true, cd:18, weight:s=>{ const p=player(s); return (p.re&&p.re.props.length)||p.locations.some(l=>l.own) ? 0.25 : 0; },
+  title:'The roof needs replacing', text:(s,d)=>`Inspectors say the roof and heating at ${d.name} are near the end of their life. A full replacement costs ${fmtMoney(d.cost)}.`,
+  data:s=>{ const p=player(s), opts=p.locations.filter(l=>l.own).map(l=>({kind:'loc', id:l.id, name:`your ${CITY[l.cityId].name} building`, v:bldgValue(s,l)})).concat(((p.re||{}).props||[]).map(x=>({kind:'prop', id:x.id, name:x.name, v:propValue(s,x)})));
+    const o=pick(s,opts); return {kind:o.kind, id:o.id, name:o.name, cost:Math.round(o.v*0.025)}; }, options:[
+   {label:'Replace it properly', desc:(s,d)=>`${fmtMoney(d.cost)} now. Good for twenty years.`, cost:(s,d)=>d.cost, resolve:()=>'New roof, new heating. Tenants notice.'},
+   {label:'Patch it', desc:'A quarter of the cost, but the building is worth less until it is fixed properly.', cost:(s,d)=>Math.round(d.cost*0.25), resolve:(s,d)=>{ const p=player(s);
+     if (d.kind==='loc'){ const l=p.locations.find(x=>x.id===d.id); if (l&&l.own) l.own.k=Math.max(0.8,l.own.k-0.05); } else { const x=((p.re||{}).props||[]).find(y=>y.id===d.id); if (x){ x.k=Math.max(0.75,x.k-0.05); x.occ=Math.max(0.4,x.occ-0.04); } }
+     return 'Patched. It will do for now.'; }},
+  ]},
  // ---- investment firm ----
  {id:'fm_mandate', cat:'Opportunity', choice:true, cd:18, weight:s=>firmBigFund(s) && (fundExcess(firmBigFund(s))||0)>-0.02 ? 0.3 : 0,
   title:'A pension fund comes calling', text:(s,d)=>{ const f=fundById(s,d.fid); return `The state teachers' pension fund wants to put ${fmtMoney(d.amt)} into ${f.name}, if you cut its management fee to ${fmtPct(Math.max(0,f.mgmt-Math.min(0.0025,f.mgmt*0.3)),2)}.`; },
@@ -5616,9 +5642,113 @@ function computeValuation(s,c){
   const ppe = sum(c.locations.map(l=>l.equipCost-l.accumDep));
   let op = Math.max(0.5*byRev+0.5*byEbitda, ppe*0.5);
   if (ind.valuation.perUser) op = Math.max(op, totalUsers(c)*ind.valuation.perUser*adj);
-  return Math.max(0, op + c.cash - debtTotal(c) + (c.divisions ? divisionsValue(s,c) : 0));
+  return Math.max(0, op + c.cash - debtTotal(c) + (c.divisions ? divisionsValue(s,c) : 0) + (c.re ? reValuation(s,c) : 0));
 }
 
+/* ------------------------------ REAL ESTATE ------------------------- */
+// Own the buildings your locations sit in, and a portfolio of investment property.
+const PROP_TYPES = {
+  retail:   {name:'Retail strip',    yield:0.075, base:1.4e6, sens:1.2, growth:0.03, icon:'🏬', desc:'Shops and a parking lot. Good income, hit hard in recessions.'},
+  office:   {name:'Office building', yield:0.070, base:4.0e6, sens:1.3, growth:0.027, icon:'🏢', desc:'Big rents from companies, big vacancies when they cut back.'},
+  apartments:{name:'Apartment block',yield:0.055, base:3.0e6, sens:0.5, growth:0.04, icon:'🏘', desc:'People always need homes: lower yield, steady and growing rents.'},
+  warehouse:{name:'Warehouse',       yield:0.065, base:2.5e6, sens:0.8, growth:0.035, icon:'🏭', desc:'Long leases to logistics firms. Simple and steady.'},
+};
+const RE_CLOSING=0.02, RE_SELL_COST=0.03, MORTGAGE_LTV=0.7, MORTGAGE_MONTHS=240;
+function capRate(s,base){ return clamp(base + (s.economy.rate-4.5)/100*0.5 + (s.economy.phase==='recession'?0.004:0), 0.035, 0.12); }
+function mortgageRate(s){ return Math.round((s.economy.rate+1.8)*10)/10; }
+function bldgPrice(s,loc){ const city=CITY[loc.cityId]; return Math.round(loc.rent*12/capRate(s,0.06+(1.1-Math.min(1.6,city.rent))*0.008)); }
+function bldgValue(s,loc){ return loc.own ? Math.round(bldgPrice(s,loc)*loc.own.k) : 0; }
+function reState(c){ return c.re || (c.re={props:[], market:[], nextT:0, reCost:0, gains:0}); }
+function propValue(s,p){ const T=PROP_TYPES[p.type]; return Math.round(p.rent*12*0.92*Math.min(1,p.occ/0.93+0.05)/capRate(s,T.yield)*p.k); }
+function mortgageOf(c,ref){ return c.loans.find(l=>l.kind==='mortgage' && l.re===ref); }
+function reSummary(s,c){ const R=reState(c), bl=c.locations.filter(l=>l.own), pr=R.props;
+  const bv=sum(bl.map(l=>bldgValue(s,l))), pv=sum(pr.map(p=>propValue(s,p))), mort=sum(c.loans.filter(l=>l.kind==='mortgage').map(l=>l.balance));
+  return {buildings:bl.length, bv, props:pr.length, pv, value:bv+pv, mort, equity:bv+pv-mort, cost:R.reCost, rentSaved:sum(bl.map(l=>l.rent)), net:R.lastNet||0}; }
+function addMortgage(s,c,amount,ref,label){
+  const rate=mortgageRate(s), loan={id:'L'+(s.nextPid++), kind:'mortgage', re:ref, label, principal:amount, balance:amount, rate, months:MORTGAGE_MONTHS, left:MORTGAGE_MONTHS, payment:Math.round(annuity(amount,rate,MORTGAGE_MONTHS)*100)/100, t:s.t};
+  c.loans.push(loan); c.cash+=amount; c.books.debtIn+=amount; c.books.loanDraws+=amount; return loan; }
+function payMortgage(c,ref){ const l=mortgageOf(c,ref); if (!l) return 0; const bal=l.balance; c.cash-=bal; c.books.debtIn-=bal; c.books.loanRepay+=bal; c.loans=c.loans.filter(x=>x!==l); return bal; }
+function buyBuildingWhy(s,c,loc){ if (!loc) return 'No such location'; if (loc.own) return 'You already own this building';
+  if (loc.status!=='open' && loc.status!=='building') return 'Not available'; if (IND(s).sites[loc.site] && IND(s).sites[loc.site].format==='truck') return 'A food truck has no building';
+  if (!(loc.rent>0)) return 'There is no lease to buy out'; return null; }
+function buyBuilding(s,locId,mortgage){
+  const c=player(s), loc=c.locations.find(l=>l.id===locId), why=buyBuildingWhy(s,c,loc); if (why) return {ok:false, why};
+  const price=bldgPrice(s,loc), fee=Math.round(price*RE_CLOSING), loan=mortgage?Math.round(price*MORTGAGE_LTV):0;
+  if (c.cash+loan<price+fee) return {ok:false, why:`You need ${fmtMoney(price+fee-loan)} in cash`};
+  const R=reState(c);
+  if (loan) addMortgage(s,c,loan,loc.id,`${CITY[loc.cityId].name} building`);
+  c.cash-=price; c.books.acquisitions+=price; R.reCost+=price; payNow(c,fee,'other','Property closing costs');
+  loc.own={cost:price, k:1, t:s.t};
+  addNews(s,`${c.name} buys the building its ${CITY[loc.cityId].name} ${locKind(s,loc)} sits in for ${fmtMoney(price)}.`,'player',false);
+  return {ok:true, price, fee, loan, msg:`You own the building. No more rent; property costs about ${fmtMoney(price*0.012/12)} a month.${loan?` Mortgage of ${fmtMoney(loan)} at ${mortgageRate(s)}%.`:''}`};
+}
+// Sell a building you own. leaseback: keep operating there and pay rent to the buyer.
+function sellBuilding(s,locId,leaseback){
+  const c=player(s), loc=c.locations.find(l=>l.id===locId); if (!loc || !loc.own) return {ok:false, why:'You do not own this building'};
+  const R=reState(c), b=c.books, val=bldgValue(s,loc), proceeds=Math.round(val*(1-RE_SELL_COST)), cost=loc.own.cost, gain=proceeds-cost;
+  c.cash+=proceeds; b.acquisitions-=cost; R.reCost=Math.max(0,R.reCost-cost); b.divIncome=(b.divIncome||0)+gain; b.paidNow-=gain; R.gains+=gain;
+  const repaid=payMortgage(c,loc.id); loc.own=null;
+  if (leaseback){ loc.rent=Math.round(val*capRate(s,0.065)/12); loc.rentLockUntil=s.t+60; }
+  return {ok:true, proceeds, gain, repaid, msg:`Sold for ${fmtMoney(proceeds)} (${gain>=0?'gain':'loss'} ${fmtMoney(Math.abs(gain))})${repaid?`, mortgage of ${fmtMoney(repaid)} repaid`:''}.${leaseback?` New rent ${fmtMoney(loc.rent)}/month, fixed for five years.`:''}`};
+}
+// Called before a location leaves the company (closing, moving, refranchising).
+function releaseBuilding(s,c,loc){ if (c.isPlayer && loc && loc.own) return sellBuilding(s,loc.id,false); return null; }
+function makeListing(s){
+  const type=pick(s,Object.keys(PROP_TYPES)), T=PROP_TYPES[type], city=pick(s,CITIES), pl=priceLevel(s);
+  const size=Math.exp(gauss(s)*0.45), occ=clamp(0.9+gauss(s)*0.06,0.6,1), cr=capRate(s,T.yield)*(1+gauss(s)*0.08);
+  const price=Math.round(T.base*size*(0.6+0.4*city.rent)*pl/10000)*10000, rent=Math.round(price*cr/12/0.92/Math.min(1,occ/0.93+0.05));
+  const id='P'+(s.nextPid++);
+  return {id, type, cityId:city.id, name:`${pick(s,['Oak','Harbor','Union','Maple','Station','Park','River','Summit','Lake','Market','Cedar','Mill'])} ${({retail:'Plaza',office:'Tower',apartments:'Residences',warehouse:'Logistics Center'})[type]}`, price, rent, occ:round2(occ), expires:s.t+3, t:s.t};
+}
+function reMarket(s,c){ const R=reState(c); R.market=R.market.filter(x=>x.expires>s.t); if (s.t>=R.nextT){ R.nextT=s.t+3; while (R.market.length<4) R.market.push(makeListing(s)); } return R.market; }
+function buyProperty(s,lid,mortgage){
+  const c=player(s), R=reState(c), L=R.market.find(x=>x.id===lid); if (!L) return {ok:false, why:'That listing is gone'};
+  if (R.props.length>=12) return {ok:false, why:'Twelve properties is the most one company can manage'};
+  const fee=Math.round(L.price*RE_CLOSING), loan=mortgage?Math.round(L.price*0.65):0;
+  if (c.cash+loan<L.price+fee) return {ok:false, why:`You need ${fmtMoney(L.price+fee-loan)} in cash`};
+  if (loan) addMortgage(s,c,loan,L.id,L.name);
+  c.cash-=L.price; c.books.acquisitions+=L.price; R.reCost+=L.price; payNow(c,fee,'other','Property closing costs');
+  const p={id:L.id, type:L.type, cityId:L.cityId, name:L.name, cost:L.price, rent:L.rent, occ:L.occ, k:L.price/Math.max(1,propValue(s,Object.assign({},L,{k:1}))), t:s.t, reno:0};
+  R.props.push(p); R.market=R.market.filter(x=>x!==L);
+  addNews(s,`${c.name} buys ${L.name} in ${CITY[L.cityId].name} for ${fmtMoney(L.price)}.`,'player',false);
+  return {ok:true, msg:`${L.name} is yours.${loan?` Mortgage of ${fmtMoney(loan)} at ${mortgageRate(s)}%.`:''}`};
+}
+function sellProperty(s,pid,mult=1){
+  const c=player(s), R=reState(c), b=c.books, p=R.props.find(x=>x.id===pid); if (!p) return {ok:false, why:'No such property'};
+  const proceeds=Math.round(propValue(s,p)*mult*(1-RE_SELL_COST)), gain=proceeds-p.cost;
+  c.cash+=proceeds; b.acquisitions-=p.cost; R.reCost=Math.max(0,R.reCost-p.cost); b.divIncome=(b.divIncome||0)+gain; b.paidNow-=gain; R.gains+=gain;
+  const repaid=payMortgage(c,p.id); R.props=R.props.filter(x=>x!==p);
+  return {ok:true, proceeds, gain, msg:`${p.name} sold for ${fmtMoney(proceeds)} (${gain>=0?'gain':'loss'} ${fmtMoney(Math.abs(gain))})${repaid?`; mortgage of ${fmtMoney(repaid)} repaid`:''}.`};
+}
+function renovateCost(s,p){ return Math.round(propValue(s,p)*0.08); }
+function renovateProperty(s,pid){
+  const c=player(s), R=reState(c), p=R.props.find(x=>x.id===pid); if (!p) return {ok:false, why:'No such property'};
+  if (p.reno>s.t) return {ok:false, why:'A renovation is already under way'}; if (s.t-(p.renoT??-99)<36) return {ok:false, why:'Renovated in the last three years'};
+  const cost=renovateCost(s,p); if (c.cash<cost) return {ok:false, why:'Not enough cash'};
+  c.cash-=cost; c.books.acquisitions+=cost; R.reCost+=cost; p.cost+=cost; p.reno=s.t+3; p.renoT=s.t; p.occ=Math.max(0.5,p.occ-0.08);
+  return {ok:true, msg:`Renovation starts. Some tenants move out for three months; afterwards rents rise about 12%.`};
+}
+// Monthly, inside the company's books: rent saved is automatic (owned locations pay no rent); property costs and rental income land here.
+function bookRealEstate(s,c,b){
+  const R=c.re; if (!R) return;
+  let net=0;
+  for (const loc of c.locations) if (loc.own){
+    const cost=bldgValue(s,loc)*0.012/12; b.overhead+=cost; net-=cost;
+    loc.own.k=clamp(loc.own.k*Math.exp(gauss(s)*0.012),0.8,1.25); }
+  const e=s.economy, ph=e.phase;
+  for (const p of R.props){ const T=PROP_TYPES[p.type];
+    if (p.reno && p.reno===s.t){ p.rent=Math.round(p.rent*1.12); p.occ=Math.min(0.98,p.occ+0.1); }
+    p.rent*=1+T.growth/12*(ph==='recession'?0.2:1);
+    const target=ph==='recession'?0.93-0.09*T.sens:ph==='peak'?0.96:ph==='recovery'?0.92-0.03*T.sens:0.95;
+    p.occ=clamp(p.occ+(target-p.occ)*0.12+gauss(s)*0.012,0.4,0.99);
+    p.k=clamp(p.k*Math.exp(gauss(s)*0.01),0.75,1.3);
+    const v=propValue(s,p), gross=p.rent*p.occ, costs=v*0.009/12+gross*0.07+p.rent*(1-p.occ)*0.15;
+    p.lastNet=gross-costs; net+=gross-costs; b.divIncome=(b.divIncome||0)+gross-costs; }
+  if (R.props.length) b.reIncome=(b.reIncome||0)+sum(R.props.map(p=>p.lastNet));
+  R.lastNet=net + sum(c.locations.filter(l=>l.own).map(l=>l.rent));
+  reMarket(s,c);
+}
+function reValuation(s,c){ if (!c.re) return 0; const R=c.re; return sum(c.locations.filter(l=>l.own).map(l=>bldgValue(s,l)))*0.5 + sum(R.props.map(p=>propValue(s,p))); }
 function fmtPx(v){ return (v<0?'-':'')+'$'+Math.abs(v).toFixed(2); }
 /* ------------------------------ STOCK MARKET (stage 7) -------------- */
 // 18 listed companies from other sectors give the index a life of its own; public rivals and the player join them.
@@ -7329,7 +7459,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
-  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, FUND_STRATS, PM_STYLES, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
+  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, FUND_STRATS, PM_STYLES, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
@@ -8301,7 +8431,7 @@ function locRows(){
 }
 function renderLocs(){
   const p=P();
-  const tabs=[['list','Your locations'],['franchise','Franchising'],['deals','Acquisitions'],['intl','International']].filter(([k])=>k!=='franchise'||IND().franchise);
+  const tabs=[['list','Your locations'],['franchise','Franchising'],['deals','Acquisitions'],['intl','International'],['re','Real estate']].filter(([k])=>k!=='franchise'||IND().franchise);
   if (locsTab==='franchise' && !IND().franchise) locsTab='list';
   const head=`<div class="pagehead"><div><h2>Locations</h2><p>${BE.openLocs(p).length} open${p.locations.some(l=>l.status==='building')?' · '+p.locations.filter(l=>l.status==='building').length+' being built':''} in ${new Set(p.locations.map(l=>l.cityId)).size} cit${new Set(p.locations.map(l=>l.cityId)).size===1?'y':'ies'}${BE.frUnits(p).length?' · '+BE.frUnits(p).length+' franchised':''}. ${({sneakers:'Grow by selling in more cities, new product lines, hype drops, flagship stores and acquisitions.',apps:'Grow users in every city with marketing, new features (R&amp;D), funding rounds and acquisitions.',drinks:'Grow by winning shelf space city by city, new flavors (R&amp;D), bigger co-packer contracts and acquisitions.'})[IND().id] || `Grow on four tracks: new ${esc(IND().locs)}, new products (R&amp;D)${IND().franchise?', franchising':''} and acquisitions.`}</p></div>
     <div class="r seg">${tabs.map(([k,n])=>`<button class="${locsTab===k?'on':''}" data-locstab="${k}">${n}</button>`).join('')}</div></div>`;
@@ -8309,7 +8439,59 @@ function renderLocs(){
   if (locsTab==='list') return head+delegNote('coo','expansion','expansion')+delegNote('coo','upkeep','renovations')+renderLocList();
   if (locsTab==='deals') return head+renderDeals();
   if (locsTab==='intl') return head+renderIntl();
+  if (locsTab==='re') return head+renderRealEstate();
   return head+renderLocList();
+}
+// Real estate: the buildings your locations sit in, and investment property.
+function renderRealEstate(){
+  const p=P(), R=p.re, sm=BE.reSummary(S,p), pl=BE.priceLevel(S), mr=BE.mortgageRate(S);
+  const locs=p.locations.filter(l=>l.status==='open'||l.status==='building');
+  const bRows=locs.map(l=>{ const why=BE.buyBuildingWhy(S,p,l), city=BE.CITY[l.cityId].name;
+    if (l.own){ const v=BE.bldgValue(S,l), g=v-l.own.cost, m=BE.mortgageOf(p,l.id);
+      return `<tr><td><b>${esc(city)}</b> <span class="dim">${esc(BE.locKind(S,l))}</span> <span class="pill good">owned</span></td><td class="n">${fmtMoney(l.rent)}<div class="dim">rent saved</div></td><td class="n">${fmtMoney(v)}<div class="${signCls(g)}">${fmtSigned(g,fmtMoney)}</div></td><td class="n">${m?fmtMoney(m.balance):'—'}</td>
+        <td class="n" style="white-space:nowrap"><button class="btn sm" data-re="sellb" data-id="${l.id}">Sell</button> <button class="btn sm" data-re="leaseback" data-id="${l.id}" data-tip="Sell the building but keep operating there: cash now, rent again, fixed for five years.">Sell &amp; lease back</button></td></tr>`; }
+    const price=why?0:BE.bldgPrice(S,l);
+    return `<tr><td><b>${esc(city)}</b> <span class="dim">${esc(BE.locKind(S,l))}</span></td><td class="n">${fmtMoney(l.rent)}<div class="dim">rent</div></td><td class="n">${why?'<span class="dim">—</span>':fmtMoney(price)+`<div class="dim">${(price/Math.max(1,l.rent)/12).toFixed(1)}× yearly rent</div>`}</td><td class="n">—</td>
+      <td class="n" style="white-space:nowrap">${why?`<span class="dim">${esc(why)}</span>`:`<button class="btn sm primary" data-re="buyb" data-id="${l.id}" data-m="0" ${p.cash<price*1.02?'disabled':''}>Buy · ${fmtMoney(price*1.02)}</button> <button class="btn sm" data-re="buyb" data-id="${l.id}" data-m="1" ${p.cash<price*0.32?'disabled':''} data-tip="Put down 30% plus closing costs; borrow the rest over 20 years at ${mr}%.">Mortgage · ${fmtMoney(price*0.32)} down</button>`}</td></tr>`; }).join('');
+  const props=R?R.props:[], market=R?R.market:[];
+  const pRows=props.map(x=>{ const T=BE.PROP_TYPES[x.type], v=BE.propValue(S,x), g=v-x.cost, m=BE.mortgageOf(p,x.id);
+    return `<tr><td>${T.icon} <b>${esc(x.name)}</b><div class="dim">${esc(T.name)} · ${esc(BE.CITY[x.cityId].name)}${x.reno>S.t?' · renovating':''}</div></td><td class="n ${x.occ<0.8?'warn':''}">${fmtPct(x.occ,0)}</td><td class="n">${fmtMoney(x.rent*x.occ)}</td><td class="n ${signCls(x.lastNet)}">${x.lastNet!=null?fmtMoney(x.lastNet):'—'}</td>
+      <td class="n">${fmtMoney(v)}<div class="${signCls(g)}">${fmtSigned(g,fmtMoney)}</div></td><td class="n">${m?fmtMoney(m.balance):'—'}</td>
+      <td class="n" style="white-space:nowrap"><button class="btn sm" data-re="reno" data-id="${x.id}" ${x.reno>S.t||S.t-(x.renoT??-99)<36?'disabled':''} data-tip="Spend about 8% of the value. Some tenants leave for three months, then rents rise about 12%. Once every three years.">Renovate · ${fmtMoney(BE.renovateCost(S,x))}</button> <button class="btn sm" data-re="sellp" data-id="${x.id}">Sell</button></td></tr>`; }).join('');
+  const mRows=market.map(x=>{ const T=BE.PROP_TYPES[x.type], net=x.rent*x.occ*0.93-x.price*0.009/12;
+    return `<div class="crisis-opt"><div style="flex:1"><div class="t">${T.icon} ${esc(x.name)} <span class="dim">· ${esc(T.name)} in ${esc(BE.CITY[x.cityId].name)}</span></div>
+      <div class="s">${fmtMoney(x.price)} · rent ${fmtMoney(x.rent)}/month at ${fmtPct(x.occ,0)} full · about ${fmtPct(net*12/x.price,1)} a year after costs · listed until ${dateLabel(S,x.expires)}. ${esc(T.desc)}</div></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:300px"><button class="btn sm primary" data-re="buyp" data-id="${x.id}" data-m="0" ${p.cash<x.price*1.02?'disabled':''}>Buy · ${fmtMoney(x.price*1.02)}</button><button class="btn sm" data-re="buyp" data-id="${x.id}" data-m="1" ${p.cash<x.price*0.37?'disabled':''}>Mortgage · ${fmtMoney(x.price*0.37)} down</button></div></div>`; }).join('');
+  return `<div class="grid g12"><div class="card"><h3>Your real estate</h3><div class="kv">
+      <div class="k">Buildings you own</div><div class="v">${sm.buildings} · ${fmtMoney(sm.bv)}</div>
+      <div class="k">Investment properties</div><div class="v">${sm.props} · ${fmtMoney(sm.pv)}</div>
+      <div class="k">Mortgages</div><div class="v">${fmtMoney(sm.mort)}</div>
+      <div class="k">Your equity</div><div class="v ${signCls(sm.equity)}">${fmtMoney(sm.equity)}</div>
+      <div class="k">Rent you no longer pay</div><div class="v">${fmtMoney(sm.rentSaved)}/month</div>
+      ${sm.props?`<div class="k">Net rent from properties</div><div class="v">${fmtMoney(sum(props.map(x=>x.lastNet||0)))}/month</div>`:''}
+      ${R&&R.gains?`<div class="k">Gains from sales so far</div><div class="v ${signCls(R.gains)}">${fmtMoney(R.gains)}</div>`:''}</div></div>
+    <div class="card"><h3>How property works</h3><ul class="dlglog">
+      <li><b>Owning your building</b> ends the rent. You pay property tax and upkeep (about 1.2% of the value a year) and the building's value moves with rents and interest rates.</li>
+      <li><b>Prices</b> are yearly rent divided by the <i>cap rate</i> (now about ${fmtPct(BE.capRate(S,0.06),1)}). When interest rates rise, cap rates rise and property is worth less.</li>
+      <li><b>Mortgages</b> lend 70% (65% for investment property) over 20 years at ${mr}%. Selling pays them off.</li>
+      <li><b>Investment property</b> earns rent from tenants. Net rent and sale gains count below operating profit and add to your company's value.</li></ul></div></div>
+    <div class="sp"></div>
+    <div class="card"><h3>Your buildings<span class="r">buy the space you already rent</span></h3>${bRows?`<div class="tbl-scroll"><table><thead><tr><th>Location</th><th class="n">Rent</th><th class="n">Price / value</th><th class="n">Mortgage</th><th class="n"></th></tr></thead><tbody>${bRows}</tbody></table></div>`:'<p class="muted">No locations with a lease yet.</p>'}</div>
+    <div class="sp"></div>
+    <div class="grid g12"><div class="card"><h3>For sale<span class="r">new listings every quarter</span></h3>${R&&R.nextT>0?(mRows||'<p class="muted">Nothing on the market right now. New listings arrive next quarter.</p>'):`<p class="muted">Offices, shops, apartments and warehouses in cities across the country.</p><button class="btn primary" data-re="browse">See what is for sale</button>`}</div>
+    <div class="card"><h3>Your investment properties<span class="r">${props.length}/12</span></h3>${pRows?`<div class="tbl-scroll"><table><thead><tr><th>Property</th><th class="n">Full</th><th class="n">Rent</th><th class="n">Net</th><th class="n">Value</th><th class="n">Mortgage</th><th class="n"></th></tr></thead><tbody>${pRows}</tbody></table></div>`:'<p class="muted">None yet.</p>'}</div></div>`;
+}
+function reAction(d){
+  const p=P(), r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+  if (d.re==='browse'){ BE.reMarket(S,p); renderScreen(); return; }
+  if (d.re==='buyb'){ const l=p.locations.find(x=>x.id===d.id), price=BE.bldgPrice(S,l), m=d.m==='1';
+    askConfirm('Buy this building?',`Pay ${fmtMoney(m?price*0.3:price)}${m?` down and borrow ${fmtMoney(price*0.7)} at ${BE.mortgageRate(S)}% over 20 years`:''}, plus ${fmtMoney(price*0.02)} in closing costs. The ${fmtMoney(l.rent)} monthly rent stops.`,()=>r(BE.buyBuilding(S,d.id,m)),'Buy'); return; }
+  if (d.re==='sellb'||d.re==='leaseback'){ const l=p.locations.find(x=>x.id===d.id), v=BE.bldgValue(S,l), lb=d.re==='leaseback';
+    askConfirm(lb?'Sell and lease back?':'Sell this building?',`It is worth about ${fmtMoney(v)} (3% selling costs). ${lb?'You keep operating there and pay rent again, fixed for five years.':'You keep operating there and pay the new owner your old rent ('+fmtMoney(l.rent)+'/month), rising 3% a year.'}`,()=>r(BE.sellBuilding(S,d.id,lb)),'Sell'); return; }
+  if (d.re==='buyp'){ const x=(p.re.market||[]).find(y=>y.id===d.id), m=d.m==='1'; if (!x) return;
+    askConfirm('Buy '+esc(x.name)+'?',`Pay ${fmtMoney(m?x.price*0.35:x.price)}${m?` down and borrow ${fmtMoney(x.price*0.65)} at ${BE.mortgageRate(S)}% over 20 years`:''}, plus ${fmtMoney(x.price*0.02)} in closing costs.`,()=>r(BE.buyProperty(S,d.id,m)),'Buy'); return; }
+  if (d.re==='sellp'){ const x=p.re.props.find(y=>y.id===d.id); askConfirm('Sell '+esc(x.name)+'?',`It is worth about ${fmtMoney(BE.propValue(S,x))} (3% selling costs). Any mortgage is paid off.`,()=>r(BE.sellProperty(S,d.id)),'Sell'); return; }
+  if (d.re==='reno') return r(BE.renovateProperty(S,d.id));
 }
 // International: a few big world regions, each entered with a partner or your own operation.
 // Holdings: other businesses you own (divisions), and who leads the company after you.
@@ -8777,7 +8959,7 @@ function finCapital(){
   const term = ct.terms.find(x=>x.months===finUI.term)||ct.terms[1];
   const pay = term.rate==null? null : BE.annuity(finUI.amt,term.rate,term.months);
   const ratingCls = cr.idx<=2?'good':cr.idx<=5?'':'bad';
-  const loans = p.loans.map(l=>`<tr><td>${l.kind==='emergency'?'<span class="pill bad">emergency</span>':'Term loan'} <span class="dim">${dateLabel(S,l.t)}</span></td>
+  const loans = p.loans.map(l=>`<tr><td>${l.kind==='emergency'?'<span class="pill bad">emergency</span>':l.kind==='mortgage'?'Mortgage'+(l.label?' · '+esc(l.label):''):'Term loan'} <span class="dim">${dateLabel(S,l.t)}</span></td>
       <td class="n">${fmtFull(l.balance)}</td><td class="n">${l.rate.toFixed(2)}%</td><td class="n">${fmtFull(l.payment)}</td><td class="n">${l.left}</td>
       <td class="n" style="white-space:nowrap"><button class="btn sm" data-fa="prepay" data-id="${l.id}" data-amt="10000" ${p.cash<1?'disabled':''}>Prepay $10K</button> <button class="btn sm" data-fa="prepay" data-id="${l.id}" data-amt="${Math.ceil(l.balance)}" ${p.cash<l.balance?'disabled':''}>Pay off</button></td></tr>`).join('');
   const avail = Math.max(0,p.credit.limit-p.credit.drawn);
@@ -8866,7 +9048,7 @@ function renderFin(){
     ${line('Depreciation','dep','','Spreading the cost of your café build-out and equipment over 10 years. A real cost, but not a cash payment this month.')}
     ${ps.some(x=>x.writeoff)?line('Write-offs','writeoff'):''}
     ${line('Interest','interest')}
-    ${ps.some(x=>x.divIncome)?line('Divisions &amp; asset sales','divIncome','','Cash your divisions send up, plus gains when you sell a division or sell a location to a franchisee. Not part of operating profit.'):''}
+    ${ps.some(x=>x.divIncome)?line('Property, divisions &amp; asset sales','divIncome','','Net rent from investment property, cash your divisions send up, and gains or losses when you sell a building, a property, a division or a location to a franchisee. Not part of operating profit.'):''}
     ${line('Pre-tax income','pti','tot')}
     ${line('Taxes','tax','','25% on profits, after using up past losses (loss carry-forward).')}
     ${line('Net income','ni','tot hl')}
@@ -8896,6 +9078,7 @@ function renderFin(){
         <tr><td>Cash</td>${moneyCell(bs.cash)}</tr>
         <tr><td>${T('Inventory','Stock on hand, about 10 days of ingredients.')}</td>${moneyCell(bs.inventory)}</tr>
         <tr><td>${T('Equipment & build-outs','What you paid for café build-outs and equipment, minus depreciation so far.')}</td>${moneyCell(bs.ppe)}</tr>
+        ${bs.realEstate?`<tr><td>${T('Real estate','What you paid for the buildings and investment property you own, at cost.')}</td>${moneyCell(bs.realEstate)}</tr>`:''}
         ${bs.goodwill?`<tr><td>${T('Goodwill','What you paid for acquisitions above the book value of their equipment: brands, customers, suppliers.')}</td>${moneyCell(bs.goodwill)}</tr>`:''}
         <tr class="tot"><td>Total assets</td>${moneyCell(bs.assets)}</tr>
         <tr><td>${T('Accounts payable','Supplier bills not yet due.')}</td>${moneyCell(bs.payables)}</tr>
@@ -10014,13 +10197,14 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
   if (d.br){ brandAction(d); return; }
   if (d.fd){ founderAction(d); return; }
   if (d.fm){ firmAction(d); return; }
+  if (d.re){ reAction(d); return; }
   if (d.screen){ if (d.locstabGo) locsTab=d.locstabGo; go(d.screen); return; }
   if (d.setup){ if (d.setup==='start'){ startNew(); return; }
     if (d.setup==='challenge'){ setup.view='new'; setup.mode='challenge'; setup.step=1; showMenu(); return; }

@@ -279,9 +279,9 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   const st=BE.startFirm(s,{name:'Test Capital'}); ok(st.ok && s.firm.name==='Test Capital' && s.founder.cash===fc0-BE.firmCost(s,BE.FIRM_SEED), 'start a firm with seed money');
   ok(Math.abs(BE.netWorth(s)-nw0)<2, 'starting a firm keeps net worth');
   const F=s.firm, ids={};
-  for (const k of Object.keys(BE.FUND_STRATS).slice(0,4)){ const r=BE.launchFund(s,{strategy:k, gp:400000*pl}); ok(r.ok, 'launch '+k); ids[k]=r.fund&&r.fund.id; }
-  ok(!BE.launchFund(s,{strategy:'venture'}).ok, 'at most four funds');
-  BE.closeFund(s,ids.value); ok(F.funds.length===3, 'close a fund'); const v=BE.launchFund(s,{strategy:'venture', gp:1e6*pl}); ok(v.ok, 'launch venture'); ids.venture=v.fund.id;
+  for (const k of ['index','growth','value','hedge','bond']){ const r=BE.launchFund(s,{strategy:k, gp:400000*pl}); ok(r.ok, 'launch '+k); ids[k]=r.fund&&r.fund.id; }
+  ok(!BE.launchFund(s,{strategy:'venture'}).ok, 'at most five funds');
+  BE.closeFund(s,ids.value); BE.closeFund(s,ids.bond); ok(F.funds.length===3, 'close a fund'); const v=BE.launchFund(s,{strategy:'venture', gp:1e6*pl}); ok(v.ok, 'launch venture'); ids.venture=v.fund.id;
   const gF=BE.fundById(s,ids.growth); ok(Math.abs(BE.fundValue(s,gF)-400000*pl)<400000*pl*0.01 && Object.keys(gF.pos).length>3, 'auto fund invests in its strategy');
   ok(Object.keys(BE.fundById(s,ids.index).pos).every(tk=>BE.quote(s,tk).kind!=='player'), 'funds never hold your own company');
   const pool=BE.pmPool(s); ok(pool.length===3 && BE.hirePM(s,ids.growth,pool[0].id).ok && gF.pm, 'hire a portfolio manager');

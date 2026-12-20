@@ -271,6 +271,44 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   const ev=BE.EVENTS.filter(e=>e.id.startsWith('fr_')); ok(ev.length===4, 'four franchise events');
   for (const e of ev){ let w=0; try { w=e.weight(s); } catch(x){ w=-1; } ok(w>=0, e.id+' weight works'); if (w>0){ const d=e.data(s); ok(typeof e.text(s,d)==='string', e.id+' text'); } }
 }
+// 7k. Investment firm: start, funds, fees, flows, your money, trading, venture, close, owner's draw, events
+{ const g=BE.runBotGame('balanced','fm-0',36,{}), s=g.s, p=BE.player(s), pl=BE.priceLevel(s);
+  ok(!BE.startFirm(s).ok, 'a firm needs personal cash');
+  if (!p.pub){ p.cash+=1e6; const fc=s.founder.cash, r=BE.ownerDraw(s,400000); ok(r.ok && Math.abs(s.founder.cash-fc-400000*p.cap.founder)<1 && r.mine+r.others===400000, "owner's draw pays your share"); }
+  s.founder.cash+=5e6; const nw0=BE.netWorth(s), fc0=s.founder.cash;
+  const st=BE.startFirm(s,{name:'Test Capital'}); ok(st.ok && s.firm.name==='Test Capital' && s.founder.cash===fc0-BE.firmCost(s,BE.FIRM_SEED), 'start a firm with seed money');
+  ok(Math.abs(BE.netWorth(s)-nw0)<2, 'starting a firm keeps net worth');
+  const F=s.firm, ids={};
+  for (const k of Object.keys(BE.FUND_STRATS).slice(0,4)){ const r=BE.launchFund(s,{strategy:k, gp:400000*pl}); ok(r.ok, 'launch '+k); ids[k]=r.fund&&r.fund.id; }
+  ok(!BE.launchFund(s,{strategy:'venture'}).ok, 'at most four funds');
+  BE.closeFund(s,ids.value); ok(F.funds.length===3, 'close a fund'); const v=BE.launchFund(s,{strategy:'venture', gp:1e6*pl}); ok(v.ok, 'launch venture'); ids.venture=v.fund.id;
+  const gF=BE.fundById(s,ids.growth); ok(Math.abs(BE.fundValue(s,gF)-400000*pl)<400000*pl*0.01 && Object.keys(gF.pos).length>3, 'auto fund invests in its strategy');
+  ok(Object.keys(BE.fundById(s,ids.index).pos).every(tk=>BE.quote(s,tk).kind!=='player'), 'funds never hold your own company');
+  const pool=BE.pmPool(s); ok(pool.length===3 && BE.hirePM(s,ids.growth,pool[0].id).ok && gF.pm, 'hire a portfolio manager');
+  ok(!BE.hirePM(s,ids.venture,pool[1].id).ok, 'venture funds have no manager');
+  const hF=BE.fundById(s,ids.hedge); ok(!BE.fundTrade(s,hF.id,s.market.cos[0].tk,10000).ok, 'auto funds cannot be traded by hand');
+  BE.setFund(s,hF.id,{mode:'manual'}); const c0=hF.cash, tr=BE.fundTrade(s,hF.id,s.market.cos[0].tk,10000); ok(tr.ok && hF.cash<c0, 'manual trade buys');
+  ok(BE.fundTrade(s,hF.id,s.market.cos[0].tk,-1e9).ok && !hF.pos[s.market.cos[0].tk], 'manual trade sells');
+  const fc1=s.founder.cash, gu=gF.gpUnits; ok(BE.gpInvest(s,gF.id,100000).ok && s.founder.cash===fc1-100000 && gF.gpUnits>gu, 'invest your own money');
+  ok(BE.gpRedeem(s,gF.id,50000).ok && Math.abs(s.founder.cash-(fc1-50000))<1, 'withdraw your own money');
+  BE.setFund(s,gF.id,{mgmt:0.5}); ok(gF.mgmt===0.03, 'fees are capped');  BE.setFund(s,gF.id,{mgmt:0.01});
+  BE.setFirm(s,'analysts',3); BE.setFirm(s,'ir',true); ok(F.analysts===3 && BE.firmPayroll(s).payroll>0, 'firm staff cost money');
+  let deals=0, invested=0;
+  for (let i=0;i<30;i++){ for (const d of F.deals.slice()){ deals++; if (BE.investDeal(s,ids.venture,d.id,0.5).ok) invested++; }
+    BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  ok(deals>0 && invested>0 && BE.fundById(s,ids.venture).startups.length+BE.fundById(s,ids.venture).exits.length===invested, 'venture deals arrive and can be backed');
+  ok(F.hist.length>=30 && F.hist.some(h=>h.rev>0), 'the firm books fee revenue');
+  ok(gF.navHist.length>30 && gF.navHist.every(x=>x>0 && isFinite(x)), 'NAV history stays sane');
+  ok(F.funds.some(f=>f.inTot>0), 'outside investors put money in');
+  ok(BE.firmValue(s)>=0 && BE.gpValue(s)>0, 'firm and fund stakes count toward net worth');
+  const fc2=s.founder.cash, mine=gF.gpUnits*BE.fundNav(s,gF), cl=BE.closeFund(s,gF.id); ok(cl.ok && Math.abs(s.founder.cash-fc2-mine)<mine*0.01+1, 'closing returns your share');
+  F.cash+=10000; const fc3=s.founder.cash; ok(BE.firmPayout(s,10000).ok && s.founder.cash===fc3+10000, 'pay yourself from the firm');
+  ok(s.debugLog.length===0, 'company books still reconcile: '+JSON.stringify(s.debugLog.slice(0,2)));
+  const ev=BE.EVENTS.filter(e=>e.id.startsWith('fm_')); ok(ev.length===6, 'six firm events');
+  for (const e of ev){ let w=0; try { w=e.weight(s); } catch(x){ w=-1; } ok(w>=0, e.id+' weight works'); if (w>0 && e.choice){ const d=e.data(s); ok(typeof e.text(s,d)==='string', e.id+' text');
+      for (const o of e.options){ const c=BE.deserialize(BE.serialize(s)); let res; try { res=o.resolve(c,e.data(c)); } catch(x){ res=x; } ok(typeof res==='string', e.id+' '+o.label+' resolves'); } } }
+  const s2=BE.deserialize(BE.serialize(s)); ok(s2.firm && s2.firm.funds.length===F.funds.length, 'the firm survives save and load');
+}
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

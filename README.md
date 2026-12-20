@@ -378,6 +378,25 @@ Richer cities have more premium buyers, poorer ones more budget buyers, and big 
 - **Four new franchise events:** the owners organize for a royalty cut, a franchisee says a new company store is taking their customers, a star franchisee wants an area deal, and an inspection fails at a weak unit.
 - **Balance:** after 15 years the balanced bot's value is about 3% higher and it has about 18% more franchises than before. Area developers and repeat buyers are offset by owners walking away.
 
+### Update: investment firm and patch notes
+**Investments screen** (new sidebar entry, key `0`). Found an investment firm with your own money and manage other people's money next to it.
+- **Getting personal money:** a firm costs $250K of *personal* cash. Before an IPO, a private company can now pay an **owner's draw**: you keep your ownership share and outside investors get the rest.
+- **Five strategies:**
+  - *Index:* tracks the EMX index, 0.2% fee, steady money.
+  - *Growth:* high-beta stocks, 1% + 10% of gains.
+  - *Value & dividend:* steadier stocks, 0.8% + 10%.
+  - *Hedge fund:* the best businesses, with half the fund shorted against the index. 2% + 20%, judged against 5% a year.
+  - *Venture:* startups you pick yourself. 2% + 20%, judged against 10% a year; money is locked up.
+- **Fees:** the management fee is charged monthly on outside money only. The performance fee is charged each December above the fund's high-water mark. Higher fees slow the money coming in.
+- **Investor flows:** beat your benchmark and money pours in; lag it and investors pull out. The firm's reputation moves with your results.
+- **Who picks the stocks:** a fund follows its strategy, a hired portfolio manager (skill, style and salary; can be poached or fired) adds or loses return, or you switch to manual and trade stocks yourself. Funds can never hold your own company.
+- **Team:** research analysts (better managers and sharper startup scores), a compliance officer (fewer and cheaper regulator visits) and investor relations (more new money). If the firm runs short, the gap comes from your personal cash; after three months in a row the staff are let go.
+- **Venture deals:** new startups pitch every quarter (seed, Series A, Series B) with team and traction scores. Lead the round or take a half or quarter share. Startups are marked monthly; failures can come after six months and exits after about eighteen.
+- **Your money:** invest in or withdraw from your own funds (no fees on your own money), pay yourself from the firm or put money in, and close a fund to return everyone's money. Firm value, firm cash and your fund stakes all count toward net worth.
+- **Events:** a pension fund mandate (more money for a fee cut), a rival poaching your star manager, a regulator examination, an insider tip that can lead to a probe, and fund of the year. **Achievements:** Fund Manager and Billion Under Management.
+
+**Patch notes** on the main menu: every update so far, version by version, plus a clearly labelled list of ideas being considered next.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

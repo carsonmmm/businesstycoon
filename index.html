@@ -77,6 +77,9 @@ button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-v
 .btn.sm{padding:5px 11px;font-size:13px}
 .btn.ghost{background:transparent}
 .btn.danger{border-color:#6b2a2a;color:#ff8a87}
+.fmstrats{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.fmstrat{display:flex;flex-direction:column;gap:6px;text-align:left;background:var(--bg2);border:1px solid var(--line2);border-radius:8px;padding:12px;color:var(--text);cursor:pointer;font:inherit;line-height:1.45}
+.fmstrat b{font-size:15px}.fmstrat:hover{border-color:var(--accent)}.fmstrat.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
 .rbar{display:flex;align-items:center;gap:6px;min-width:96px}
 .rbar b{position:relative;flex:1;height:8px;background:var(--bg2);border-radius:4px;overflow:hidden;min-width:40px}
 .rbar i{position:absolute;top:0;bottom:0;left:0;background:var(--accent);border-radius:4px}
@@ -4487,6 +4490,40 @@ function frStar(s){ const p=player(s); if (openFr(p).length<5) return null;
   return openFr(p).filter(u=>(u.happy??0)>=75 && u.fq>=1 && s.t-u.openedT>=12).sort((a,b)=>b.fq-a.fq)[0] || null; }
 function frWeak(s){ return openFr(player(s)).filter(u=>u.fq<0.82).sort((a,b)=>a.fq-b.fq)[0] || null; }
 const EVENTS = [
+ // ---- investment firm ----
+ {id:'fm_mandate', cat:'Opportunity', choice:true, cd:18, weight:s=>firmBigFund(s) && (fundExcess(firmBigFund(s))||0)>-0.02 ? 0.3 : 0,
+  title:'A pension fund comes calling', text:(s,d)=>{ const f=fundById(s,d.fid); return `The state teachers' pension fund wants to put ${fmtMoney(d.amt)} into ${f.name}, if you cut its management fee to ${fmtPct(Math.max(0,f.mgmt-Math.min(0.0025,f.mgmt*0.3)),2)}.`; },
+  data:s=>{ const f=firmBigFund(s); return {fid:f.id, amt:Math.round(fundValue(s,f)*(0.15+rnd(s)*0.25)/100000)*100000}; }, options:[
+   {label:'Take the mandate', desc:'More money to manage, at a lower fee on the whole fund.', cost:()=>0, resolve:(s,d)=>{ const f=fundById(s,d.fid); if (!f) throw new Error('gone'); f.mgmt=Math.max(0,Math.round((f.mgmt-Math.min(0.0025,f.mgmt*0.3))*100000)/100000); applyFlow(s,f,d.amt); if (f.mode==='auto') rebalanceFund(s,f); s.firm.rep=clamp(s.firm.rep+3,5,95); return `${fmtMoney(d.amt)} arrives. Other investors take note.`; }},
+   {label:'Keep your fees', desc:'Walk away.', cost:()=>0, resolve:()=>'The pension fund goes elsewhere.'},
+  ]},
+ {id:'fm_poach', cat:'Problem', choice:true, cd:18, weight:s=>firmStarPM(s)?0.3:0,
+  title:'A rival firm wants your star manager', text:(s,d)=>{ const f=fundById(s,d.fid); return `${f.pm.name}, who runs ${f.name}, has an offer from a bigger firm for ${fmtMoney(f.pm.salary*1.4)} a month.`; },
+  data:s=>({fid:firmStarPM(s).id}), options:[
+   {label:'Match it', desc:(s,d)=>`Raise their pay 40%.`, cost:()=>0, resolve:(s,d)=>{ const f=fundById(s,d.fid); f.pm.salary=Math.round(f.pm.salary*1.4/100)*100; return `${f.pm.name} stays.`; }},
+   {label:'Let them go', desc:'Some investors follow them out the door.', cost:()=>0, resolve:(s,d)=>{ const f=fundById(s,d.fid), nm=f.pm.name; f.pm=null; applyFlow(s,f,-(f.units-f.gpUnits)*fundNav(s,f)*0.1); s.firm.rep=clamp(s.firm.rep-3,5,95); return `${nm} leaves, and about a tenth of the outside money goes too.`; }},
+  ]},
+ {id:'fm_audit', cat:'Problem', choice:true, cd:24, weight:s=>s.firm && firmAum(s)>firmCost(s,2e7) ? (s.firm.compliance?0.08:0.3) : 0,
+  title:'Regulators examine your firm', text:s=>`Examiners spend a week going through ${s.firm.name}'s records.${s.firm.compliance?' Your compliance officer has everything ready.':' Nobody there is in charge of compliance.'}`,
+  data:s=>({fine:firmCost(s, s.firm.compliance?20000:150000)}), options:[
+   {label:'Settle any findings', desc:(s,d)=>`About ${fmtMoney(d.fine)} from the firm's cash.`, cost:()=>0, resolve:(s,d)=>{ const F=s.firm; F.cash-=d.fine; F.books.other+=d.fine; F.rep=clamp(F.rep-(F.compliance?0:3),5,95); return F.compliance?'Minor paperwork fixes.':'A fine and a press release nobody enjoys.'; }},
+   {label:'Fight it', desc:'Lawyers. Could be nothing, could be worse.', cost:()=>0, resolve:(s,d)=>{ const F=s.firm, law=firmCost(s,40000); F.cash-=law; F.books.other+=law; if (chance(s,F.compliance?0.8:0.45)) return 'The examiners close the file.'; F.cash-=d.fine*2; F.books.other+=d.fine*2; F.rep=clamp(F.rep-8,5,95); return 'You lose: a bigger fine and headlines.'; }},
+  ]},
+ {id:'fm_tip', cat:'Opportunity', choice:true, cd:30, weight:s=>s.firm && s.firm.funds.some(f=>!FUND_STRATS[f.strategy].venture) ? 0.15 : 0,
+  title:'A hot tip', text:(s,d)=>`A banker at dinner hints that ${d.name} is about to be bought at a big premium. It has not been announced.`,
+  data:s=>{ const c=pick(s,s.market.cos), f=s.firm.funds.filter(f=>!FUND_STRATS[f.strategy].venture)[0]; return {tk:c.tk, name:c.name, fid:f.id, gain:Math.round(fundValue(s,f)*0.03)}; }, options:[
+   {label:'Trade on it', desc:'Illegal. A quick 3% for the fund if nobody notices.', cost:()=>0, resolve:(s,d)=>{ const f=fundById(s,d.fid); if (!f) throw new Error('gone'); f.cash+=d.gain; if (chance(s,0.55)) schedule(s,'fm_probe',rint(s,3,8),{gain:d.gain}); return `The fund makes ${fmtMoney(d.gain)} when the deal is announced.`; }},
+   {label:'Report it to compliance', desc:'The right thing; the firm\'s name gets a little better.', cost:()=>0, resolve:s=>{ s.firm.rep=clamp(s.firm.rep+2,5,95); return 'Compliance logs it. Nothing else happens.'; }},
+   {label:'Ignore it', desc:'', cost:()=>0, resolve:()=>'You change the subject.'},
+  ]},
+ {id:'fm_probe', cat:'Problem', choice:true, followUp:true, weight:()=>0,
+  title:'An insider trading probe', text:s=>`Regulators have questions about a well-timed trade at ${s.firm?s.firm.name:'your firm'}.`,
+  data:()=>({}), options:[
+   {label:'Settle', desc:(s,d)=>`Pay back three times the gain (${fmtMoney((d.gain||0)*3)}) and accept a censure.`, cost:()=>0, resolve:(s,d)=>{ const F=s.firm; if (!F) return 'The probe goes nowhere.'; const x=(d.gain||0)*3; F.cash-=x; F.books.other+=x; F.rep=clamp(F.rep-15,5,95); repA(s,-3); return 'Settled. Investors are shaken.'; }},
+   {label:'Fight it in court', desc:'Win and it goes away. Lose and it is much worse.', cost:()=>0, resolve:(s,d)=>{ const F=s.firm; if (!F) return 'The probe goes nowhere.'; F.cash-=firmCost(s,80000); if (chance(s,0.4)) return 'The case collapses for lack of evidence.'; const x=(d.gain||0)*6; F.cash-=x; F.books.other+=x; F.rep=clamp(F.rep-30,5,95); repA(s,-6); return 'Convicted in the press and in court. Money pours out.'; }},
+  ]},
+ {id:'fm_award', cat:'Opportunity', choice:false, cd:12, weight:s=>{ const f=firmBigFund(s); return f && (fundExcess(f)||0)>0.1 ? 0.3 : 0; },
+  title:'Fund of the year', apply:(s,ctx)=>{ const f=firmBigFund(s); s.firm.rep=clamp(s.firm.rep+6,5,95); applyFlow(s,f,fundValue(s,f)*0.08); return `${f.name} is named fund of the year after beating its benchmark by ${fmtPct(fundExcess(f),0)}. New money floods in.`; }},
  // ---- franchise system ----
  {id:'fr_council', cat:'Problem', choice:true, cd:24, weight:s=>{ const p=player(s); return openFr(p).length>=8 && frCfg(p).royalty>0.055 && (frHappyAvg(p)??70)<60 ? 0.35 : 0; },
   title:'Franchisees organize', text:s=>`Your franchise owners have formed an association. They say a ${(player(s).franchise.royalty*100).toFixed(1)}% royalty leaves them too little and want it cut by a point.`,
@@ -5799,11 +5836,288 @@ function stepPlayerStock(s,ctx){
   if (s.t%3===2) quarterlyEarnings(s,p,ctx);
   hostileCheck(s);
 }
+/* ------------------------------ INVESTMENT FIRM ---------------------- */
+// Your own asset manager, owned personally rather than by the company. Seed it with your own money, launch funds,
+// and earn fees on other people's money. Funds hold real stocks from the exchange; a venture fund buys stakes in startups.
+// Accounting: each fund issues units at its net asset value (NAV, starting at $100). Your own money buys "GP units",
+// which pay no fees. Outside investors come and go with your track record.
+const FIRM_SEED=250000, FUND_SETUP=25000, FUND_MIN_GP=100000, FIRM_MAX_FUNDS=4;   // dollars, before price level
+const FUND_STRATS = {
+  index:  {name:'Index fund',            short:'Index',   mgmt:0.002, perf:0,    appeal:1.2, sens:0.4, cashW:0.02, desc:'Tracks the EMX index. Low fees and steady money from people who just want the market. Little room to stand out.'},
+  growth: {name:'Growth fund',           short:'Growth',  mgmt:0.01,  perf:0.10, appeal:0.9, sens:1.0, cashW:0.03, desc:'High-beta technology, autos, travel and housing stocks. Big swings both ways.'},
+  value:  {name:'Value & dividend fund', short:'Value',   mgmt:0.008, perf:0.10, appeal:0.9, sens:0.9, cashW:0.05, desc:'Utilities, staples, healthcare and insurers: steadier, cheaper stocks that hold up in recessions.'},
+  hedge:  {name:'Hedge fund',            short:'Partners',mgmt:0.02,  perf:0.20, appeal:0.7, sens:1.3, cashW:0.10, hedge:0.5, desc:'Owns the best businesses and shorts the index against them: the classic two-and-twenty. Investors expect 5% a year whatever the market does, and a good manager matters most here.'},
+  venture:{name:'Venture fund',          short:'Ventures',mgmt:0.02,  perf:0.20, appeal:0.6, sens:0.6, cashW:1,    venture:true, desc:'Stakes in private startups you pick yourself. Most fail and a few return the whole fund. Money is locked up, so investors never pull out, but they judge you slowly.'},
+};
+const PM_STYLES = {steady:{name:'Steady', noise:1, alpha:0, desc:'Middle of the road.'}, aggressive:{name:'Aggressive', noise:1.8, alpha:0.0005, desc:'Bigger bets: a bit more return on average, much wilder months.'}, quant:{name:'Quant', noise:0.6, alpha:0, desc:'Models over hunches: smooth returns, and analysts help more.'}};
+const STARTUP_SECTORS=['Fintech','Health tech','Climate','AI tools','Consumer','Robotics','Biotech','Logistics','Gaming','Edtech','Security','Space'];
+const STARTUP_A=['Nova','Quill','Ember','Lumen','Atlas','Kite','Pylon','Verge','Orbit','Tandem','Mosaic','Flux','Harbor','Sable','Juniper','Cobalt','Drift','Sprout','Vela','Ionic'];
+const STARTUP_B=['Labs','AI','Health','Pay','Works','Bio','Grid','Robotics','Logic','Ware','Stack','Cloud','Energy','Space'];
+const VC_STAGE = {'Seed':{post:[4,12], fail:0.016, exit:1.1}, 'Series A':{post:[15,50], fail:0.01, exit:0.8}, 'Series B':{post:[60,200], fail:0.006, exit:0.5}};
+function firmCost(s,base){ return Math.round(base*priceLevel(s)); }
+function firmCanStart(s){ const need=firmCost(s,FIRM_SEED); return {need, ok:!s.firm && (s.founder||{cash:0}).cash>=need}; }
+function firmBooks(){ return {mgmt:0, perf:0, payroll:0, office:0, other:0}; }
+function startFirm(s,o={}){
+  if (s.firm) return {ok:false, why:'You already run a firm'};
+  const {need,ok}=firmCanStart(s); if (!ok) return {ok:false, why:`You need ${fmtMoney(need)} of personal cash to set up a firm`};
+  const sur=String(player(s).founder||'').trim().split(' ').pop()||'Founder';
+  const name=String(o.name||'').trim().slice(0,32) || sur+' Capital';
+  s.founder.cash-=need;
+  s.firm={name, t:s.t, cash:need, rep:45, funds:[], deals:[], pmPool:[], poolT:-99, analysts:0, compliance:false, ir:false, hist:[], books:firmBooks(), last:null, nextId:1, paidOut:0, put:need, deficit:0, exits:0, fails:0};
+  addNews(s,`${player(s).founder} founds ${name}, an investment firm, with ${fmtMoney(need)} of their own money.`,'market',true);
+  return {ok:true, firm:s.firm};
+}
+function fundById(s,id){ return s.firm ? s.firm.funds.find(f=>f.id===id) : null; }
+function fundValue(s,f){ let v=f.cash; for (const tk in f.pos){ const q=quote(s,tk); if (q) v+=f.pos[tk]*q.price; } for (const st of f.startups||[]) v+=st.mark; return v; }
+function fundNav(s,f){ return f.units>0 ? fundValue(s,f)/f.units : 100; }
+function firmAum(s){ return s.firm ? sum(s.firm.funds.map(f=>fundValue(s,f))) : 0; }
+function gpValue(s){ return s.firm ? sum(s.firm.funds.map(f=>f.gpUnits*fundNav(s,f))) : 0; }
+function firmValue(s){ const F=s.firm; if (!F) return 0; const h=F.hist.slice(-12), prof=sum(h.map(x=>x.profit)), rev=sum(h.map(x=>x.rev));
+  return Math.max(0, Math.round(F.cash + Math.max(0,prof)*8 + rev)); }
+function launchFund(s,o={}){
+  const F=s.firm; if (!F) return {ok:false, why:'Start a firm first'};
+  const st=FUND_STRATS[o.strategy]; if (!st) return {ok:false, why:'Pick a strategy'};
+  if (F.funds.length>=FIRM_MAX_FUNDS) return {ok:false, why:`At most ${FIRM_MAX_FUNDS} funds`};
+  const setup=firmCost(s,FUND_SETUP), minGp=firmCost(s,FUND_MIN_GP), gp=Math.round(o.gp||minGp);
+  if (gp<minGp) return {ok:false, why:`Put in at least ${fmtMoney(minGp)} of your own money`};
+  if (s.founder.cash<gp) return {ok:false, why:'Not enough personal cash'};
+  if (F.cash<setup) return {ok:false, why:`The firm needs ${fmtMoney(setup)} for the legal setup`};
+  const roman=['I','II','III','IV','V','VI','VII','VIII'][Math.min(7,(F.launched=F.launched||{})[o.strategy]||0)];
+  F.launched[o.strategy]=(F.launched[o.strategy]||0)+1;
+  F.cash-=setup; F.books.other+=setup; s.founder.cash-=gp;
+  const f={id:'f'+(F.nextId++), name:String(o.name||'').trim().slice(0,40)||`${F.name} ${st.short} ${roman}`, strategy:o.strategy, t:s.t,
+    mgmt:st.mgmt, perf:st.perf, units:gp/100, gpUnits:gp/100, cash:gp, pos:{}, short:0, idx0:s.market.index, hwm:100, mode:'auto', pm:null,
+    navHist:[100], idxHist:[s.market.index], aumHist:[gp], flow:0, inTot:0, outTot:0, feesTot:0, startups: st.venture?[]:null, exits:[]};
+  F.funds.push(f); rebalanceFund(s,f);
+  addNews(s,`${F.name} launches ${f.name}.`,'market',false);
+  return {ok:true, fund:f, cost:setup};
+}
+// What an automatic fund wants to own: weights over the listed stocks.
+function fundTargets(s,f){
+  const cos=s.market.cos, w={};
+  if (f.strategy==='index') for (const c of cos) w[c.tk]=c.price*c.shares;
+  else if (f.strategy==='growth') for (const c of cos){ if (c.beta>=1.2) w[c.tk]=c.beta*Math.sqrt(c.price*c.shares); }
+  else if (f.strategy==='value') for (const c of cos){ if (c.beta<=1.0) w[c.tk]=Math.sqrt(c.price*c.shares)/c.beta; }
+  else if (f.strategy==='hedge') for (const c of cos.slice().sort((a,b)=>b.margin-a.margin).slice(0,8)) w[c.tk]=1;
+  const t=sum(Object.values(w))||1; for (const k in w) w[k]/=t; return w;
+}
+function setShort(s,f){ const st=FUND_STRATS[f.strategy]; if (st.hedge){ f.short=fundValue(s,f)*st.hedge; f.idx0=s.market.index; } }
+function rebalanceFund(s,f){
+  const st=FUND_STRATS[f.strategy]; if (st.venture) return;
+  const V=fundValue(s,f), inv=Math.max(0,V*(1-st.cashW)), w=fundTargets(s,f), want={};
+  for (const tk in w){ const q=quote(s,tk); if (q && q.price>0) want[tk]=inv*w[tk]/q.price; }
+  for (const tk of new Set(Object.keys(f.pos).concat(Object.keys(want)))){
+    const q=quote(s,tk), px=q?q.price:0, d=(want[tk]||0)-(f.pos[tk]||0);
+    f.cash -= d*px + Math.abs(d*px)*0.0005;   // trading costs
+    if (want[tk]) f.pos[tk]=want[tk]; else delete f.pos[tk]; }
+  setShort(s,f);
+}
+// Sell a slice of everything to raise cash (redemptions, closing, your own withdrawals).
+function raiseCash(s,f,need){
+  if (f.cash>=need) return true;
+  const inv=fundValue(s,f)-f.cash-sum((f.startups||[]).map(x=>x.mark)); if (inv<=0) return f.cash>=need;
+  const frac=Math.min(1,(need-f.cash)/inv*1.01);
+  for (const tk in f.pos){ const q=quote(s,tk), sh=f.pos[tk]*frac; f.cash+=sh*(q?q.price:0)*0.9995; f.pos[tk]-=sh; if (f.pos[tk]<=1e-9) delete f.pos[tk]; }
+  return f.cash>=need-0.01;
+}
+function tradable(s,tk){ const q=quote(s,tk); if (!q) return null; if (q.kind==='player') return null; return q; }
+// Manual funds: you pick the stocks. dollars > 0 buys, < 0 sells.
+function fundTrade(s,fid,tk,dollars){
+  const f=fundById(s,fid); if (!f) return {ok:false, why:'No such fund'};
+  if (FUND_STRATS[f.strategy].venture) return {ok:false, why:'Venture funds buy startups, not stocks'};
+  if (f.mode!=='manual') return {ok:false, why:'Switch the fund to "You pick the stocks" first'};
+  const q=tradable(s,tk); if (!q) return {ok:false, why: quote(s,tk)&&quote(s,tk).kind==='player' ? 'Compliance will not let a fund you control trade your own company\'s shares' : 'Unknown stock'};
+  if (!(q.price>0)) return {ok:false, why:'That stock is not trading'};
+  if (dollars>0){ dollars=Math.min(dollars, f.cash/1.0005); if (dollars<1) return {ok:false, why:'The fund has no cash left'};
+    f.cash-=dollars*1.0005; f.pos[tk]=(f.pos[tk]||0)+dollars/q.price; return {ok:true, msg:`Bought ${fmtMoney(dollars)} of ${q.name}.`}; }
+  const have=(f.pos[tk]||0)*q.price, amt=Math.min(-dollars, have); if (amt<1) return {ok:false, why:'The fund does not own any'};
+  f.pos[tk]-=amt/q.price; if (f.pos[tk]*q.price<1) delete f.pos[tk]; f.cash+=amt*0.9995; return {ok:true, msg:`Sold ${fmtMoney(amt)} of ${q.name}.`};
+}
+function setFund(s,fid,o){
+  const f=fundById(s,fid); if (!f) return {ok:false};
+  if (o.mgmt!=null) f.mgmt=clamp(+o.mgmt,0,0.03);
+  if (o.perf!=null) f.perf=clamp(+o.perf,0,0.3);
+  if (o.mode && !FUND_STRATS[f.strategy].venture){ f.mode=o.mode==='manual'?'manual':'auto'; if (f.mode==='auto') rebalanceFund(s,f); }
+  if (o.name) f.name=String(o.name).trim().slice(0,40)||f.name;
+  return {ok:true};
+}
+function gpInvest(s,fid,amount){
+  const f=fundById(s,fid); amount=Math.round(amount); if (!f) return {ok:false, why:'No such fund'};
+  if (!(amount>0) || s.founder.cash<amount) return {ok:false, why:'Not enough personal cash'};
+  const nav=fundNav(s,f); s.founder.cash-=amount; f.cash+=amount; f.units+=amount/nav; f.gpUnits+=amount/nav;
+  if (f.mode==='auto') rebalanceFund(s,f);
+  return {ok:true, msg:`You put ${fmtMoney(amount)} into ${f.name}.`};
+}
+function gpRedeem(s,fid,amount){
+  const f=fundById(s,fid); if (!f) return {ok:false, why:'No such fund'};
+  const nav=fundNav(s,f), mine=f.gpUnits*nav; amount=Math.min(Math.round(amount), mine);
+  if (!(amount>0)) return {ok:false, why:'You have nothing in this fund'};
+  if (FUND_STRATS[f.strategy].venture && amount>f.cash) return {ok:false, why:`Venture money is locked up in startups. Only the fund's ${fmtMoney(f.cash)} in cash can come out now.`};
+  if (mine-amount < firmCost(s,FUND_MIN_GP)*0.5 && amount<mine) return {ok:false, why:'Leave at least half the minimum in, or take it all out'};
+  raiseCash(s,f,amount); f.cash-=amount; f.units-=amount/nav; f.gpUnits-=amount/nav; s.founder.cash+=amount;
+  return {ok:true, msg:`${fmtMoney(amount)} back in your personal account.`};
+}
+function closeFund(s,fid){
+  const F=s.firm, f=fundById(s,fid); if (!f) return {ok:false, why:'No such fund'};
+  for (const st of f.startups||[]){ f.cash+=st.mark*0.7; }   // a quick secondary sale at a discount
+  f.startups=[]; raiseCash(s,f,fundValue(s,f)); for (const tk in f.pos) delete f.pos[tk];
+  const nav=f.units>0?f.cash/f.units:0, mine=f.gpUnits*nav, outside=f.cash-mine;
+  s.founder.cash+=mine; F.funds=F.funds.filter(x=>x!==f);
+  if (outside>firmCost(s,500000)) F.rep=clamp(F.rep-4,5,95);
+  addNews(s,`${F.name} closes ${f.name} and returns ${fmtMoney(f.cash)} to its investors.`,'market',false);
+  return {ok:true, mine, outside};
+}
+// People
+function makePM(s){ const skill=clamp(Math.round(55+gauss(s)*14),30,92), style=pick(s,Object.keys(PM_STYLES));
+  return {id:'pm'+(s.firm.nextId++), name:personName(s), skill, style, age:rint(s,29,58), salary:Math.round((8000+Math.pow(skill/50,2.2)*9000)*priceLevel(s)/100)*100}; }
+function pmPool(s){ const F=s.firm; if (!F) return []; if (s.t-F.poolT>=6 || !F.pmPool.length){ F.poolT=s.t; F.pmPool=[0,1,2].map(()=>makePM(s)); } return F.pmPool; }
+function hirePM(s,fid,pmId){
+  const F=s.firm, f=fundById(s,fid); if (!f) return {ok:false, why:'No such fund'};
+  if (FUND_STRATS[f.strategy].venture) return {ok:false, why:'You pick the startups yourself in a venture fund'};
+  const pm=pmPool(s).find(x=>x.id===pmId); if (!pm) return {ok:false, why:'That candidate is gone'};
+  if (f.pm) return {ok:false, why:'Let the current manager go first'};
+  f.pm=pm; pm.since=s.t; F.pmPool=F.pmPool.filter(x=>x!==pm); f.mode='auto'; rebalanceFund(s,f);
+  return {ok:true, msg:`${pm.name} now runs ${f.name}.`};
+}
+function firePM(s,fid){ const F=s.firm, f=fundById(s,fid); if (!f || !f.pm) return {ok:false, why:'No manager to let go'};
+  const sev=f.pm.salary*3; F.cash-=sev; F.books.payroll+=sev; const nm=f.pm.name; f.pm=null; return {ok:true, cost:sev, msg:`${nm} leaves with ${fmtMoney(sev)} in severance.`}; }
+function setFirm(s,key,val){ const F=s.firm; if (!F) return {ok:false};
+  if (key==='analysts') F.analysts=clamp(Math.round(+val),0,10);
+  else if (key==='compliance') F.compliance=!!val;
+  else if (key==='ir') F.ir=!!val;
+  else if (key==='name') F.name=String(val).trim().slice(0,32)||F.name;
+  else return {ok:false};
+  return {ok:true}; }
+function firmPayroll(s){ const F=s.firm, pl=priceLevel(s);
+  const pms=sum(F.funds.map(f=>f.pm?f.pm.salary:0)), staff=F.analysts*9000*pl+(F.compliance?11000*pl:0)+(F.ir?13000*pl:0);
+  const heads=1+F.funds.filter(f=>f.pm).length+F.analysts+(F.compliance?1:0)+(F.ir?1:0);
+  return {payroll:pms+staff, office:(2500+1500*heads)*pl, data:1500*pl}; }
+function firmInject(s,amount){ const F=s.firm; amount=Math.round(amount); if (!F || !(amount>0) || s.founder.cash<amount) return {ok:false, why:'Not enough personal cash'};
+  s.founder.cash-=amount; F.cash+=amount; F.put+=amount; return {ok:true, msg:`${fmtMoney(amount)} moved into ${F.name}.`}; }
+function firmPayout(s,amount){ const F=s.firm; amount=Math.round(amount); if (!F || !(amount>0) || F.cash<amount) return {ok:false, why:'The firm does not have that much cash'};
+  F.cash-=amount; s.founder.cash+=amount; F.paidOut+=amount; return {ok:true, msg:`${fmtMoney(amount)} paid to you.`}; }
+// A private company can pay its owners: you get your share, outside investors get theirs.
+function ownerDraw(s,amount){
+  const p=player(s); amount=Math.round(amount);
+  if (p.pub) return {ok:false, why:'Public companies pay dividends instead (Markets screen)'};
+  if (!(amount>0) || p.cash<amount) return {ok:false, why:'Not enough company cash'};
+  const mine=Math.round(amount*p.cap.founder);
+  p.cash-=amount; p.books.equityIn-=amount; s.founder.cash+=mine;
+  addNews(s,`${p.name} pays its owners ${fmtMoney(amount)}.`,'player',false);
+  return {ok:true, mine, others:amount-mine, msg:`${fmtMoney(mine)} to you${amount>mine?`, ${fmtMoney(amount-mine)} to your investors`:''}.`};
+}
+// Venture deals
+function makeStartup(s){
+  const F=s.firm, stage=pick(s,['Seed','Seed','Series A','Series A','Series B']), V=VC_STAGE[stage], pl=priceLevel(s);
+  const post=Math.round((V.post[0]+rnd(s)*(V.post[1]-V.post[0]))*1e6*pl/10000)*10000, ask=Math.round(post*(0.08+rnd(s)*0.12)/10000)*10000;
+  const q=clamp(0.5+gauss(s)*0.18,0.1,0.95), sd=0.16/(1+F.analysts*0.35);
+  const name=pick(s,STARTUP_A)+(chance(s,0.5)?' ':'')+pick(s,STARTUP_B);
+  return {id:'d'+(F.nextId++), name, sector:pick(s,STARTUP_SECTORS), stage, post, ask, q, team:Math.round(clamp(q+gauss(s)*sd,0.05,0.99)*100), traction:Math.round(clamp(q+gauss(s)*sd*1.3,0.05,0.99)*100), expires:s.t+2};
+}
+// share: how much of the round you take, 0.25 to 1. Others fill the rest.
+function investDeal(s,fid,did,share=1){
+  const F=s.firm, f=fundById(s,fid), d=F&&F.deals.find(x=>x.id===did);
+  if (!f || !FUND_STRATS[f.strategy].venture) return {ok:false, why:'Pick a venture fund'};
+  if (!d) return {ok:false, why:'This deal is gone'};
+  const amt=Math.round(d.ask*clamp(+share||1,0.25,1));
+  if (f.cash<amt) return {ok:false, why:'The fund does not have enough cash'};
+  f.cash-=amt; f.startups.push({id:d.id, name:d.name, sector:d.sector, stage:d.stage, cost:amt, mark:amt, q:d.q, team:d.team, stake:amt/d.post, t:s.t});
+  F.deals=F.deals.filter(x=>x!==d);
+  addNews(s,`${f.name} ${amt>=d.ask?'leads':'joins'} a ${fmtMoney(d.ask)} ${d.stage.toLowerCase()} round in ${d.name}.`,'market',false);
+  return {ok:true, msg:`You own ${fmtPct(amt/d.post,1)} of ${d.name}.`};
+}
+function passDeal(s,did){ const F=s.firm; if (F) F.deals=F.deals.filter(x=>x.id!==did); return {ok:true}; }
+function ventureMonth(s,F,f,ctx){
+  for (const st of f.startups.slice()){
+    const age=s.t-st.t, V=VC_STAGE[st.stage];
+    st.mark*=Math.exp(0.004+(st.q-0.5)*0.02+gauss(s)*0.05);
+    if (age>=6 && chance(s, V.fail*(1.6-st.q*1.2))){
+      f.startups=f.startups.filter(x=>x!==st); F.fails++; f.exits.push({name:st.name, t:s.t, cost:st.cost, got:0});
+      addNews(s,`${st.name}, backed by ${f.name}, shuts down.`,'market',false); continue; }
+    if (age>=18 && chance(s, 0.015*(0.5+st.q))){
+      const mult=Math.max(0.2, Math.exp(gauss(s)*0.8+(st.q-0.5)*2.5+V.exit)), got=st.cost*mult;
+      f.cash+=got; f.startups=f.startups.filter(x=>x!==st); F.exits++; f.exits.push({name:st.name, t:s.t, cost:st.cost, got});
+      const text=mult>=5 ? `${st.name} sells for a fortune: ${f.name} turns ${fmtMoney(st.cost)} into ${fmtMoney(got)} (${mult.toFixed(1)}×).` : `${st.name} is acquired. ${f.name} gets back ${fmtMoney(got)} on ${fmtMoney(st.cost)}.`;
+      addNews(s,text,'market',mult>=5); if (mult>=5){ ctx.headlines.push({text,kind:'market',w:4}); F.rep=clamp(F.rep+3,5,95); } }
+  }
+}
+function fundRet(f,n){ const h=f.navHist; return h.length>n ? h[h.length-1]/h[h.length-1-n]-1 : null; }
+function fundIdxRet(f,n){ const h=f.idxHist; return h.length>n ? h[h.length-1]/h[h.length-1-n]-1 : null; }
+// How a fund is judged: index funds against the index, hedge funds against 5% a year, venture against 10%.
+function fundExcess(f){ const st=FUND_STRATS[f.strategy], r=fundRet(f,12); if (r==null) return null;
+  return st.hedge ? r-0.05 : st.venture ? r-0.10 : r-fundIdxRet(f,12); }
+function fundFlow(s,F,f){
+  const st=FUND_STRATS[f.strategy], pl=priceLevel(s), V=fundValue(s,f), ex=fundExcess(f), M=s.market;
+  const feeDrag=(f.mgmt-st.mgmt)*2.5+(f.perf-st.perf)*0.06;   // investors notice fees above the going rate (and reward cuts)
+  let pct=0.012*st.appeal + clamp(ex??0,-0.4,0.6)*0.06*st.sens + (F.rep-50)/4000 + (F.ir?0.004:0) - feeDrag;
+  if (ex==null) pct*=0.5;   // no track record yet
+  if (M.lastMove<-0.05) pct-=0.02*st.sens;   // a falling market scares people out
+  pct=clamp(pct+gauss(s)*0.006,-0.08,0.08);
+  let base=350000*pl*st.appeal*(0.5+F.rep/100)*(F.ir?1.5:1)*(ex==null?0.6:1)*(1+clamp(ex??0,-0.5,0.5));
+  if (feeDrag>0) base*=Math.max(0.2,1-feeDrag*20);
+  if (st.venture){ pct=Math.max(0,pct)*0.5; base*=0.5; }   // locked up: venture investors cannot leave
+  let flow=V*pct+base;
+  const nav=fundNav(s,f), outside=(f.units-f.gpUnits)*nav;
+  if (flow<0) flow=Math.max(flow,-outside);
+  return flow;
+}
+function applyFlow(s,f,flow){
+  const nav=fundNav(s,f); if (!(nav>0)) return 0;
+  if (flow>0){ f.units+=flow/nav; f.cash+=flow; f.inTot+=flow; }
+  else if (flow<0){ const amt=-flow; raiseCash(s,f,amt); const paid=Math.min(amt,Math.max(0,f.cash)); f.cash-=paid; f.units-=paid/nav; f.outTot+=paid; flow=-paid; }
+  return flow;
+}
+// Monthly, after the market moves.
+function firmMonth(s,ctx){
+  const F=s.firm; if (!F) return;
+  const M=s.market, e=s.economy, pl=priceLevel(s), b=F.books;
+  if (s.t%3===0 && F.funds.some(f=>FUND_STRATS[f.strategy].venture)){
+    F.deals=F.deals.filter(d=>d.expires>s.t); const n=1+(chance(s,0.4)?1:0)+(F.rep>65&&chance(s,0.5)?1:0); for (let i=0;i<n && F.deals.length<5;i++) F.deals.push(makeStartup(s)); }
+  else F.deals=F.deals.filter(d=>d.expires>s.t);
+  let wEx=0, wV=0;
+  for (const f of F.funds){
+    const st=FUND_STRATS[f.strategy];
+    if (f.short){ f.cash-=f.short*(M.index/f.idx0-1); f.cash+=f.short*e.rate/1200; f.short=0; }   // the index short settles; its proceeds earn interest
+    if (f.cash>0) f.cash+=f.cash*e.rate/1200;
+    f.lastAlpha=0;
+    if (!st.venture && f.mode==='auto' && f.pm){ const V=fundValue(s,f), cap=1/(1+V/(1.5e9*pl)), sty=PM_STYLES[f.pm.style];
+      const a=((f.pm.skill-45)/45*0.003 + 0.0004*Math.min(F.analysts,8)*(f.pm.style==='quant'?1.5:1) + sty.alpha)*cap*(st.hedge?1.6:1) + gauss(s)*0.004*sty.noise;
+      f.cash+=V*a; f.lastAlpha=a; }
+    if (st.venture) ventureMonth(s,F,f,ctx);
+    let V=fundValue(s,f);
+    const outShare=f.units>0?Math.max(0,(f.units-f.gpUnits)/f.units):0, mg=V*f.mgmt/12*outShare;
+    f.cash-=mg; b.mgmt+=mg; f.feesTot+=mg; V-=mg;
+    let nav=f.units>0?V/f.units:100;
+    if (s.t%12===11){ if (nav>f.hwm && f.perf>0){ const pf=(nav-f.hwm)*(f.units-f.gpUnits)*f.perf; if (pf>0){ f.cash-=pf; b.perf+=pf; f.feesTot+=pf; nav=(V-pf)/f.units; } } f.hwm=Math.max(f.hwm,nav); }
+    f.navHist.push(nav); f.idxHist.push(M.index); if (f.navHist.length>240){ f.navHist.shift(); f.idxHist.shift(); }
+    f.flow=applyFlow(s,f,fundFlow(s,F,f));
+    if (!st.venture && f.mode==='auto') rebalanceFund(s,f); else setShort(s,f);
+    const V2=fundValue(s,f); f.aumHist.push(V2); if (f.aumHist.length>240) f.aumHist.shift();
+    const ex=fundExcess(f); if (ex!=null){ wEx+=ex*V2; wV+=V2; }
+    if (f.units>0 && V2/f.units<5){ /* a wipeout: investors flee */ F.rep=clamp(F.rep-10,5,95); }
+  }
+  // running the firm
+  const P=firmPayroll(s); b.payroll+=P.payroll; b.office+=P.office; b.other+=P.data;
+  const rev=b.mgmt+b.perf, cost=b.payroll+b.office+b.other, profit=rev-cost;
+  F.cash+=rev-(P.payroll+P.office+P.data);   // setup fees and severance were paid when they happened
+  if (F.cash<0){ const take=Math.min(-F.cash, s.founder.cash); s.founder.cash-=take; F.cash+=take; F.covered=(F.covered||0)+take; }
+  if (F.cash<0){ F.deficit++; if (F.deficit>=3 && (F.analysts||F.ir||F.compliance)){ F.analysts=0; F.ir=false; F.compliance=false;
+      const text=`${F.name} runs out of money and lets its analysts and staff go.`; addNews(s,text,'market',true); ctx.headlines.push({text,kind:'market',w:3}); } }
+  else F.deficit=0;
+  if (wV>0) F.rep=clamp(F.rep+clamp(wEx/wV,-0.3,0.3)*2+(F.compliance?0.05:0),5,95);
+  const aum=firmAum(s);
+  F.last=Object.assign({}, b, {rev, cost, profit, aum}); F.hist.push({t:s.t, aum, rev, cost, profit, cash:F.cash}); if (F.hist.length>240) F.hist.shift();
+  F.books=firmBooks();
+  if (aum>=1e9 && !F.billion){ F.billion=true; const text=`${F.name} now manages more than $1 billion.`; addNews(s,text,'market',true); ctx.headlines.push({text,kind:'market',w:4}); }
+}
+// Event helpers
+function firmStarPM(s){ const F=s.firm; if (!F) return null; return F.funds.filter(f=>f.pm && f.pm.skill>=70 && s.t-(f.pm.since??s.t)>=12).sort((a,b)=>b.pm.skill-a.pm.skill)[0]||null; }
+function firmBigFund(s){ const F=s.firm; if (!F) return null; return F.funds.filter(f=>!FUND_STRATS[f.strategy].venture && fundRet(f,12)!=null && fundValue(s,f)>firmCost(s,5e6)).sort((a,b)=>(fundExcess(b)||0)-(fundExcess(a)||0))[0]||null; }
 function founderShares(p){ return p.pub ? p.cap.founder*p.pub.shares : 0; }
 function netWorth(s){
   const p=player(s), f=s.founder||{cash:0,port:{}};
   const stake = p.pub ? founderShares(p)*p.pub.price : p.cap.founder*p.valuation;
-  return Math.round((s.gameOver&&s.gameOver.founderTake!=null ? s.gameOver.founderTake : (p.alive?stake:0)) + f.cash + portfolioValue(s,f.port));
+  return Math.round((s.gameOver&&s.gameOver.founderTake!=null ? s.gameOver.founderTake : (p.alive?stake:0)) + f.cash + portfolioValue(s,f.port) + firmValue(s) + gpValue(s));
 }
 // ---- public company tools ----
 function boardOk(s,amount){ const p=player(s); if (!p.pub) return true; return p.pub.sat>=40 || amount < marketCap(p)*0.1; }
@@ -6018,6 +6332,8 @@ function checkChallengeEnd(s,ctx){
 /* ------------------------------ ACHIEVEMENTS (stage 8) -------------- */
 const ttm=h=>sum(h.slice(-12).map(x=>x.rev));
 const ACHIEVEMENTS = [
+  {id:'fundmgr', name:'Fund Manager', desc:'Launch a fund at your own investment firm.', test:(s)=>!!(s.firm&&s.firm.funds.length)},
+  {id:'billionaum', name:'Billion Under Management', desc:'Your investment firm manages $1 billion.', test:(s)=>!!(s.firm&&s.firm.billion)},
   {id:'open', name:'Open for Business', desc:'Finish your first month.', test:(s)=>s.t>=1},
   {id:'black', name:'In the Black', desc:'A profitable month.', test:(s,p,h)=>h.some(x=>x.ni>0)},
   {id:'survivor', name:'Survivor', desc:'Stay in business for a year.', test:(s)=>s.t>=12},
@@ -6316,6 +6632,7 @@ function endMonth(s){
   // 9. valuation
   for (const c of s.companies) if (c.alive) c.valuation = computeValuation(s,c);
   stepMarket(s,ctx); stepPlayerStock(s,ctx); settleDeadHoldings(s);
+  firmMonth(s,ctx);   // your investment firm, after prices move
   rec.valuation = p.valuation;
   rec.netWorth = netWorth(s); rec.price = p.pub ? p.pub.price : null; rec.index = s.market.index; rec.mcap = p.pub ? marketCap(p) : null;
   refreshPool(s);
@@ -7012,7 +7329,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
-  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
+  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, FUND_STRATS, PM_STYLES, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
@@ -7273,11 +7590,12 @@ const SCREENS = [
   {id:'comp', name:'Competition', icon:'⚔'},
   {id:'rnd',  name:'R&amp;D',     icon:'⚗'},
   {id:'markets', name:'Markets',  icon:'↗'},
+  {id:'firm', name:'Investments', icon:'◈'},
   {id:'news', name:'News',        icon:'▤'},
   {id:'history', name:'History',  icon:'⌛'},
   {id:'holdings', name:'Holdings', icon:'♛'},
 ];
-const SCREEN_KEYS = ['1','2','3','4','5','6','7','8','9','0','-'];
+const SCREEN_KEYS = ['1','2','3','4','5','6','7','8','9','0','-','='];
 function renderNav(){
   const al = alerts();
   $('#nav').innerHTML = SCREENS.filter(sc=>sc.id!=='holdings' || BE.holdingsOn(S) || BE.successionReady(S) || screen==='holdings').map((sc,i)=>{
@@ -7365,7 +7683,7 @@ window.addEventListener('resize',()=>{ document.querySelectorAll('.chartfit').fo
 document.addEventListener('DOMContentLoaded',()=>{ const mo=new MutationObserver(queueFit); for (const r of [$('#main'),$('#modalbox')]) if (r) mo.observe(r,{childList:true,subtree:true}); });
 function renderScreen(){
   const main=$('#main'); const y=main.scrollTop;
-  const f = {hq:renderHQ, ops:renderOps, locs:renderLocs, rnd:renderRnd, mkt:renderMkt, people:renderPeople, fin:renderFin, comp:renderComp, news:renderNews, markets:renderMarkets, history:renderHistory, holdings:renderHoldings}[screen];
+  const f = {hq:renderHQ, ops:renderOps, locs:renderLocs, rnd:renderRnd, mkt:renderMkt, people:renderPeople, fin:renderFin, comp:renderComp, news:renderNews, markets:renderMarkets, firm:renderFirm, history:renderHistory, holdings:renderHoldings}[screen];
   main.innerHTML = W(withScreenAlerts(f())); fitTables(main); fitCharts(main); main.scrollTop=y;
   if (screen==='ops') updateOps();
   if (screen==='mkt') updateMkt();
@@ -8815,6 +9133,206 @@ function renderPublicCo(){
     <div class="card"><h3>Ownership</h3>${capTable()}</div></div>`;
 }
 
+/* ---------------------------- INVESTMENTS --------------------------- */
+let fmTab='overview', fmSel=null, fmForm={draw:null, gp:null, inv:null, red:null, pay:null, put:null, name:'', fname:'', strat:'growth'}, fmVc=null;
+function fmAmt(k,def){ const v=fmForm[k]; return v!=null&&v>0 ? v : def>=10000?Math.round(def/1000)*1000:Math.round(def); }
+function fmInput(k,def){ def=def>=10000?Math.round(def/1000)*1000:Math.round(def); return `<input type="text" style="width:130px" data-fmamt="${k}" value="${esc(fmtFull(Math.round(fmAmt(k,def))))}">`; }
+function fmRepLabel(r){ return r>=75?'<span class="good">Top tier</span>':r>=60?'<span class="good">Respected</span>':r>=40?'Known':r>=25?'<span class="warn">Shaky</span>':'<span class="bad">Toxic</span>'; }
+function ownerDrawCard(){
+  const p=P(); if (p.pub) return `<div class="card"><h3>Paying yourself</h3><p class="muted">${esc(p.name)} is public, so your personal money comes from dividends on your stake and from selling shares (Markets › Your stock).</p><div class="kv"><div class="k">Personal cash</div><div class="v">${fmtMoney(S.founder.cash)}</div></div></div>`;
+  const def=Math.max(1000,Math.round(Math.max(0,p.cash)*0.1/1000)*1000);
+  return `<div class="card"><h3>Pay yourself from ${esc(p.name)}<span class="r">company cash ${fmtMoney(p.cash)}</span></h3>
+    <p class="hint">An owner's draw moves company cash to the owners. You own ${fmtPct(p.cap.founder,1)}, so you keep that share and your outside investors get the rest. Cash that leaves the company cannot pay for growth.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">Pay out ${fmInput('draw',def)} <button class="btn primary" data-fm="draw">Pay owners</button>
+      ${[0.05,0.1,0.25].map(x=>`<button class="btn sm" data-fm="drawpct" data-v="${x}" ${p.cash<=0?'disabled':''}>${fmtPct(x,0)} of cash</button>`).join('')}</div>
+    <div class="kv" style="margin-top:10px"><div class="k">You would receive</div><div class="v">${fmtMoney(fmAmt('draw',def)*p.cap.founder)}</div><div class="k">Personal cash now</div><div class="v">${fmtMoney(S.founder.cash)}</div></div></div>`;
+}
+function renderFirm(){
+  const F=S.firm;
+  if (!F){
+    const c=BE.firmCanStart(S), sur=String(P().founder||'').trim().split(' ').pop()||'Founder';
+    return `<div class="pagehead"><div><h2>Investments</h2><p>Start an investment firm and manage other people's money with your own.</p></div></div>
+      <div class="grid g12"><div class="card"><h3>Start an investment firm</h3>
+        <p>An investment firm runs <b>funds</b>. You put in your own money, outside investors add theirs, and the firm earns a <b>management fee</b> on the outside money every month plus a <b>performance fee</b> each December when a fund beats its old high (its high-water mark).</p>
+        <ul class="dlglog"><li>Five strategies: index, growth, value, hedge fund and venture capital.</li><li>Hire portfolio managers or pick the stocks yourself.</li><li>Beat your benchmark and money flows in; lag it and investors leave.</li><li>Venture funds back startups: most fail, a few return the whole fund.</li></ul>
+        <div class="kv" style="margin:12px 0"><div class="k">Seed money (from your personal cash)</div><div class="v">${fmtMoney(c.need)}</div><div class="k">Your personal cash</div><div class="v ${c.ok?'':'bad'}">${fmtMoney(S.founder.cash)}</div></div>
+        <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">Firm name <input type="text" data-fmname="firm" maxlength="32" placeholder="${esc(sur)} Capital" value="${esc(fmForm.name)}" style="width:220px"><button class="btn primary" data-fm="start" ${c.ok?'':'disabled'}>Start the firm</button></div>
+        ${c.ok?'':`<p class="hint">You need ${fmtMoney(c.need-S.founder.cash)} more personal cash. Pay yourself from the company (right), take dividends, or sell shares after an IPO.</p>`}</div>
+        ${ownerDrawCard()}</div>`;
+  }
+  if (fmTab==='fund' && !BE.fundById(S,fmSel)) fmTab='overview';
+  if (fmTab==='venture' && !F.funds.some(f=>BE.FUND_STRATS[f.strategy].venture)) fmTab='overview';
+  const tabs=[['overview','Overview']].concat(F.funds.map(f=>['fund:'+f.id, BE.FUND_STRATS[f.strategy].short+(F.funds.filter(x=>x.strategy===f.strategy).length>1?' '+f.name.split(' ').pop():'')]));
+  if (F.funds.some(f=>BE.FUND_STRATS[f.strategy].venture)) tabs.push(['venture',`Startup deals${F.deals.length?' ('+F.deals.length+')':''}`]);
+  tabs.push(['team','Team & costs'],['you','Your money']);
+  const cur=fmTab==='fund'?'fund:'+fmSel:fmTab;
+  let body='';
+  if (fmTab==='overview') body=firmOverview();
+  if (fmTab==='fund') body=firmFund(BE.fundById(S,fmSel));
+  if (fmTab==='venture') body=firmVenture();
+  if (fmTab==='team') body=firmTeam();
+  if (fmTab==='you') body=`<div class="grid g12">${ownerDrawCard()}${firmMoneyCard()}</div>`;
+  return `<div class="pagehead"><div><h2>${esc(F.name)}</h2><p>Your investment firm · ${F.funds.length} fund${F.funds.length===1?'':'s'} · ${fmtMoney(BE.firmAum(S))} under management</p></div>
+    <div class="r seg" style="flex-wrap:wrap">${tabs.map(([k,n])=>`<button class="${cur===k?'on':''}" data-fm="tab" data-v="${k}">${esc(n)}</button>`).join('')}</div></div>${body}`;
+}
+function firmMoneyCard(){
+  const F=S.firm;
+  return `<div class="card"><h3>Money between you and the firm</h3>
+    <div class="kv"><div class="k">Firm cash</div><div class="v">${fmtMoney(F.cash)}</div><div class="k">Your personal cash</div><div class="v">${fmtMoney(S.founder.cash)}</div>
+      <div class="k">You have put in</div><div class="v">${fmtMoney(F.put)}</div><div class="k">Firm has paid you</div><div class="v">${fmtMoney(F.paidOut)}</div>
+      ${F.covered?`<div class="k">Losses you covered</div><div class="v bad">${fmtMoney(F.covered)}</div>`:''}
+      <div class="k">Your money in the funds</div><div class="v">${fmtMoney(BE.gpValue(S))}</div><div class="k">What the firm itself is worth</div><div class="v">${fmtMoney(BE.firmValue(S))}</div></div>
+    <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center">${fmInput('pay',Math.max(1000,Math.round(Math.max(0,F.cash)*0.5/1000)*1000))}<button class="btn primary" data-fm="payout" ${F.cash<=0?'disabled':''}>Pay me from the firm</button></div>
+    <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">${fmInput('put',50000*BE.priceLevel(S))}<button class="btn" data-fm="inject">Put money into the firm</button></div>
+    <p class="hint">The firm pays its own salaries and office from fees. When it runs short, the gap comes out of your personal cash automatically. Firm cash counts toward your net worth.</p></div>`;
+}
+function firmOverview(){
+  const F=S.firm, L=F.last, h=F.hist.slice(-60), pl=BE.priceLevel(S);
+  const rows=F.funds.map(f=>{ const st=BE.FUND_STRATS[f.strategy], V=BE.fundValue(S,f), nav=BE.fundNav(S,f), r=BE.fundRet(f,12), ex=BE.fundExcess(f);
+    return `<tr class="clk" data-fm="tab" data-v="fund:${f.id}"><td><b>${esc(f.name)}</b><div class="dim">${esc(st.name)}${st.venture?'':f.mode==='manual'?' · you pick':f.pm?' · '+esc(f.pm.name):' · no manager'}</div></td>
+      <td class="n">${fmtMoney(V)}</td><td class="n mono">${nav.toFixed(1)}</td><td class="n ${signCls(r)}">${r==null?'—':fmtPct(r,1)}</td><td class="n ${signCls(ex)}">${ex==null?'<span class="dim">new</span>':fmtSigned(ex*100,v=>v.toFixed(1))+' pts'}</td>
+      <td class="n ${signCls(f.flow)}">${fmtSigned(f.flow||0,fmtMoney)}</td><td class="n">${fmtPct(f.mgmt,2)} / ${fmtPct(f.perf,0)}</td><td>${spark(f.navHist.slice(-24))}</td></tr>`; }).join('');
+  const canLaunch=F.funds.length<BE.FIRM_MAX_FUNDS, setup=BE.FUND_SETUP*pl, minGp=BE.FUND_MIN_GP*pl;
+  const strat=BE.FUND_STRATS[fmForm.strat]?fmForm.strat:'growth';
+  return `<div class="grid g12">
+    <div class="card"><h3>Money under management<span class="r mono">${fmtMoney(BE.firmAum(S))}</span></h3>
+      ${h.length>1?lineChart({series:[{name:'AUM',color:'var(--accent)',vals:h.map(x=>x.aum),width:2,area:true}],labels:chartLabels(h),h:200}):'<p class="muted">The chart starts after your first month.</p>'}
+      ${h.length>1?lineChart({series:[{name:'Revenue',color:'var(--good)',vals:h.map(x=>x.rev)},{name:'Costs',color:'var(--bad)',vals:h.map(x=>x.cost),dash:true}],labels:chartLabels(h),h:150}):''}</div>
+    <div class="card"><h3>The firm</h3><div class="kv">
+      <div class="k">Reputation</div><div class="v">${fmRepLabel(F.rep)} · ${Math.round(F.rep)}/100</div>
+      <div class="k">Firm cash</div><div class="v ${F.cash<0?'bad':''}">${fmtMoney(F.cash)}</div>
+      ${L?`<div class="k">Fees last month</div><div class="v">${fmtMoney(L.rev)}${L.perf?` <span class="dim">incl. ${fmtMoney(L.perf)} performance</span>`:''}</div>
+      <div class="k">Costs last month</div><div class="v">${fmtMoney(L.cost)}</div>
+      <div class="k">Profit last month</div><div class="v ${signCls(L.profit)}">${fmtMoney(L.profit)}</div>`:'<div class="k">Last month</div><div class="v dim">no results yet</div>'}
+      <div class="k">Firm value</div><div class="v">${fmtMoney(BE.firmValue(S))}</div>
+      <div class="k">Your money in the funds</div><div class="v">${fmtMoney(BE.gpValue(S))}</div>
+      ${F.exits||F.fails?`<div class="k">Startup exits · failures</div><div class="v">${F.exits} · ${F.fails}</div>`:''}</div>
+      ${F.deficit?`<div class="alert bad" style="margin-top:10px"><div>The firm is losing money and you are covering it from personal cash. After three months in a row it lets its staff go.</div></div>`:''}
+      <p class="hint">Reputation rises when your funds beat their benchmarks and falls when they lag. A good name brings in more money; an investor-relations team (Team tab) helps too.</p></div></div>
+    <div class="sp"></div>
+    <div class="card"><h3>Funds<span class="r">click a fund to manage it</span></h3>${rows?`<div class="tbl-scroll"><table><thead><tr><th>Fund</th><th class="n">Size</th><th class="n" data-tip="Net asset value per unit. Every fund starts at 100.">NAV</th><th class="n">12M return</th><th class="n" data-tip="12-month return minus the benchmark: the index for stock funds, 5% a year for hedge funds, 10% for venture.">vs benchmark</th><th class="n">Last flow</th><th class="n">Fees</th><th>24M</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="muted">No funds yet. Launch your first one below.</p>'}</div>
+    <div class="sp"></div>
+    <div class="card"><h3>Launch a fund<span class="r">${F.funds.length}/${BE.FIRM_MAX_FUNDS} funds</span></h3>
+      ${canLaunch?`<div class="fmstrats">${Object.entries(BE.FUND_STRATS).map(([k,st])=>`<button class="fmstrat ${strat===k?'on':''}" data-fm="strat" data-v="${k}"><b>${esc(st.name)}${strat===k?' <span class="pill info">selected</span>':''}</b><span>${esc(st.desc)}</span><span class="dim">Fees ${fmtPct(st.mgmt,1)} a year${st.perf?' + '+fmtPct(st.perf,0)+' of gains':''}</span></button>`).join('')}</div>
+        <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center">Name <input type="text" data-fmname="fund" maxlength="40" placeholder="${esc(F.name+' '+BE.FUND_STRATS[strat].short)}" value="${esc(fmForm.fname)}" style="width:220px"> Your money ${fmInput('gp',minGp)}
+          <button class="btn primary" data-fm="launch">Launch ${esc(BE.FUND_STRATS[strat].name.toLowerCase())}</button></div>
+        <p class="hint">Legal setup costs the firm ${fmtMoney(setup)}. You put in at least ${fmtMoney(minGp)} of personal money; outside investors arrive once the fund has a record. Fees are only charged on outside money.</p>`
+      :`<p class="muted">The firm runs as many funds as it can handle. Close one to launch another.</p>`}</div>`;
+}
+function firmFund(f){
+  const F=S.firm, st=BE.FUND_STRATS[f.strategy], V=BE.fundValue(S,f), nav=BE.fundNav(S,f), pl=BE.priceLevel(S);
+  const mine=f.gpUnits*nav, outside=V-mine, r12=BE.fundRet(f,12), ix12=BE.fundIdxRet(f,12), ex=BE.fundExcess(f);
+  const n=Math.min(60,f.navHist.length), nh=f.navHist.slice(-n), ih=f.idxHist.slice(-n), base=ih[0]||1, k=nh[0]||100;
+  const chart=n>1?lineChart({series:[{name:'Fund',color:'var(--accent)',vals:nh,width:2},{name:'EMX index',color:'#8aa0b8',vals:ih.map(x=>x/base*k),dash:true}],labels:monthLabels(n),fmt:v=>v.toFixed(0),h:220,zero:false}):'<p class="muted">The chart starts after the fund\'s first month.</p>';
+  const feeBtn=(key,step,val,fmt)=>`<button class="btn sm" data-fm="fee" data-fid="${f.id}" data-k="${key}" data-v="${-step}">−</button> <b style="display:inline-block;min-width:56px;text-align:center">${fmt(val)}</b> <button class="btn sm" data-fm="fee" data-fid="${f.id}" data-k="${key}" data-v="${step}">+</button>`;
+  // holdings
+  let hold='';
+  if (st.venture){
+    const rows=(f.startups||[]).map(x=>`<tr><td><b>${esc(x.name)}</b> <span class="dim">${esc(x.sector)}</span></td><td>${esc(x.stage)}</td><td class="n">${fmtPct(x.stake,1)}</td><td class="n">${fmtMoney(x.cost)}</td><td class="n">${fmtMoney(x.mark)}</td><td class="n ${signCls(x.mark-x.cost)}">${(x.mark/x.cost).toFixed(2)}×</td><td class="n dim">${S.t-x.t} mo</td></tr>`).join('');
+    const ex=(f.exits||[]).slice(-8).reverse().map(x=>`<tr><td>${esc(x.name)}</td><td class="dim">${dateLabel(S,x.t)}</td><td class="n">${fmtMoney(x.cost)}</td><td class="n ${signCls(x.got-x.cost)}">${x.got?fmtMoney(x.got)+' ('+(x.got/x.cost).toFixed(1)+'×)':'shut down'}</td></tr>`).join('');
+    hold=`<div class="card"><h3>Startups<span class="r">${(f.startups||[]).length} companies · cash ${fmtMoney(f.cash)}</span></h3>${rows?`<div class="tbl-scroll"><table><thead><tr><th>Company</th><th>Stage</th><th class="n">Stake</th><th class="n">Cost</th><th class="n">Marked at</th><th class="n">Multiple</th><th class="n">Held</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="muted">No startups yet. New deals arrive every quarter on the <a href="#" data-fm="tab" data-v="venture">Startup deals</a> tab.</p>'}
+      ${ex?`<h4 style="margin-top:12px">Exits and failures</h4><div class="tbl-scroll"><table><thead><tr><th>Company</th><th>When</th><th class="n">Invested</th><th class="n">Got back</th></tr></thead><tbody>${ex}</tbody></table></div>`:''}
+      <p class="hint">Startups are marked up or down each month. After about a year and a half they start to be sold; failures can come at any time after six months.</p></div>`;
+  } else {
+    const manual=f.mode==='manual', chunk=Math.max(1000,Math.round(V*0.05/1000)*1000);
+    const qs=BE.allQuotes(S).filter(q=>!q.dead && q.kind!=='player');
+    const list=(manual?qs:qs.filter(q=>f.pos[q.tk])).map(q=>({q, v:(f.pos[q.tk]||0)*q.price})).sort((a,b)=>b.v-a.v);
+    const rows=list.map(({q,v})=>{ const c1=chg(q.hist,1);
+      return `<tr><td><b class="mono">${esc(q.tk)}</b> ${esc(q.name)}${q.kind==='rival'?' <span class="pill warn">rival</span>':''}</td><td class="dim">${esc(q.sector)}</td><td class="n">${v?fmtMoney(v):'—'}</td><td class="n">${v?fmtPct(v/V,1):'—'}</td><td class="n ${signCls(c1)}">${fmtPct(c1,1)}</td>
+        ${manual?`<td class="n" style="white-space:nowrap"><button class="btn sm" data-fm="trade" data-fid="${f.id}" data-tk="${esc(q.tk)}" data-v="${chunk}" ${f.cash<1000?'disabled':''}>Buy ${fmtMoney(chunk)}</button> <button class="btn sm" data-fm="trade" data-fid="${f.id}" data-tk="${esc(q.tk)}" data-v="${-chunk}" ${v?'':'disabled'}>Sell</button></td>`:''}</tr>`; }).join('');
+    hold=`<div class="card"><h3>Holdings<span class="r">cash ${fmtMoney(f.cash)} (${fmtPct(f.cash/Math.max(1,V),1)})${f.short?` · index short ${fmtMoney(f.short)}`:''}</span></h3>
+      <div class="tbl-scroll"><table><thead><tr><th>Stock</th><th>Sector</th><th class="n">Value</th><th class="n">Weight</th><th class="n">1M</th>${manual?'<th class="n">Trade</th>':''}</tr></thead><tbody>${rows||'<tr><td colspan="6" class="muted">Nothing yet.</td></tr>'}</tbody></table></div>
+      <p class="hint">${manual?'You pick the stocks. Each trade costs 0.05%. Investors still judge you against the benchmark, and cash left idle only earns interest.':'The fund rebalances to its strategy every month. Your own company is never bought: compliance forbids it.'}${st.hedge?' A hedge fund also sells the index short against half its value, so it makes money when its stocks beat the market, not just when the market rises.':''}</p></div>`;
+  }
+  // manager
+  let mgr='';
+  if (st.venture) mgr=`<p class="muted">You choose every startup yourself. More analysts make the team and traction scores on each deal more reliable.</p>`;
+  else if (f.pm){ const sty=BE.PM_STYLES[f.pm.style];
+    mgr=`<div class="kv"><div class="k">Manager</div><div class="v"><b>${esc(f.pm.name)}</b>, ${f.pm.age}</div><div class="k">Skill</div><div class="v">${f.pm.skill}/100</div><div class="k">Style</div><div class="v">${esc(sty.name)} <span class="dim">${esc(sty.desc)}</span></div><div class="k">Pay</div><div class="v">${fmtMoney(f.pm.salary)}/month</div>
+      ${f.lastAlpha?`<div class="k">Edge last month</div><div class="v ${signCls(f.lastAlpha)}">${fmtSigned(f.lastAlpha*100,v=>v.toFixed(2))}% of the fund</div>`:''}</div>
+      <button class="btn sm" data-fm="fire" data-fid="${f.id}" style="margin-top:8px">Let go (3 months' pay: ${fmtMoney(f.pm.salary*3)})</button>`; }
+  else { const fresh=F.pmPool.length && S.t-F.poolT<6;
+    mgr=`<p class="muted" style="margin-top:0">${f.mode==='manual'?'You are picking the stocks yourself.':'No manager: the fund simply follows its strategy and matches the market, minus costs.'} A skilled manager adds return on top; a poor one subtracts it. Above about 45 skill, a manager adds value on average.</p>
+      ${fresh?F.pmPool.map(pm=>`<div class="crisis-opt"><div style="flex:1"><div class="t">${esc(pm.name)}, ${pm.age} · ${esc(BE.PM_STYLES[pm.style].name)}</div><div class="s">Track record suggests skill around ${Math.round(pm.skill/10)*10}. ${fmtMoney(pm.salary)}/month.</div></div><button class="btn primary" data-fm="hire" data-fid="${f.id}" data-v="${pm.id}">Hire</button></div>`).join('')
+        +`<p class="hint">New candidates appear every six months.</p>`
+      :`<button class="btn" data-fm="pmsearch">Look for portfolio managers</button>`}`; }
+  return `<div class="grid g12">
+    <div class="card"><h3>${esc(f.name)}<span class="r mono">NAV ${nav.toFixed(2)}</span></h3>${chart}
+      <div class="kv" style="margin-top:10px"><div class="k">Strategy</div><div class="v">${esc(st.name)}</div><div class="k">Fund size</div><div class="v">${fmtMoney(V)}</div>
+        <div class="k">Your money</div><div class="v">${fmtMoney(mine)} <span class="dim">(${fmtPct(mine/Math.max(1,V),0)})</span></div><div class="k">Outside investors</div><div class="v">${fmtMoney(outside)}</div>
+        <div class="k">12-month return</div><div class="v ${signCls(r12)}">${r12==null?'<span class="dim">after 12 months</span>':fmtPct(r12,1)}${ix12!=null&&!st.hedge&&!st.venture?` <span class="dim">index ${fmtPct(ix12,1)}</span>`:''}</div>
+        <div class="k">vs benchmark</div><div class="v ${signCls(ex)}">${ex==null?'<span class="dim">—</span>':fmtSigned(ex*100,v=>v.toFixed(1))+' points'}</div>
+        <div class="k">Investor money last month</div><div class="v ${signCls(f.flow)}">${fmtSigned(f.flow||0,fmtMoney)}</div>
+        <div class="k">Raised · returned so far</div><div class="v">${fmtMoney(f.inTot)} · ${fmtMoney(f.outTot)}</div>
+        <div class="k">Fees earned so far</div><div class="v">${fmtMoney(f.feesTot)}</div><div class="k">High-water mark</div><div class="v mono">${f.hwm.toFixed(1)}</div></div></div>
+    <div class="card"><h3>Running the fund</h3>
+      <h4>Fees</h4>
+      <div class="kv"><div class="k">Management fee (a year)</div><div class="v">${feeBtn('mgmt',0.0025,f.mgmt,v=>fmtPct(v,2))}</div>
+        <div class="k">Performance fee</div><div class="v">${feeBtn('perf',0.05,f.perf,v=>fmtPct(v,0))}</div></div>
+      <p class="hint">Typical for this strategy: ${fmtPct(st.mgmt,1)}${st.perf?' and '+fmtPct(st.perf,0):''}. Higher fees earn more per dollar but slow the money coming in.</p>
+      ${st.venture?'':`<h4 style="margin-top:12px">Who picks the stocks</h4><div class="seg" style="display:flex"><button style="flex:1" class="${f.mode==='auto'?'on':''}" data-fm="mode" data-fid="${f.id}" data-v="auto">Follow the strategy</button><button style="flex:1" class="${f.mode==='manual'?'on':''}" data-fm="mode" data-fid="${f.id}" data-v="manual">You pick the stocks</button></div>`}
+      <h4 style="margin-top:12px">Portfolio manager</h4>${mgr}
+      <h4 style="margin-top:12px">Your own money</h4>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">${fmInput('inv',50000*pl)}<button class="btn sm primary" data-fm="gpin" data-fid="${f.id}">Invest</button>
+        ${fmInput('red',Math.round(mine*0.25/1000)*1000||1000)}<button class="btn sm" data-fm="gpout" data-fid="${f.id}">Withdraw</button></div>
+      <p class="hint">You pay no fees on your own money. Personal cash: ${fmtMoney(S.founder.cash)}.</p>
+      <h4 style="margin-top:12px">Close the fund</h4><button class="btn sm danger" data-fm="close" data-fid="${f.id}">Close and return the money</button></div></div>
+    <div class="sp"></div>${hold}`;
+}
+function firmVenture(){
+  const F=S.firm, vfs=F.funds.filter(f=>BE.FUND_STRATS[f.strategy].venture); if (!vfs.length) return '';
+  if (!vfs.find(f=>f.id===fmVc)) fmVc=vfs[0].id; const f=BE.fundById(S,fmVc);
+  const score=v=>`<span class="${v>=70?'good':v<40?'bad':''}">${v}</span>`;
+  const deals=F.deals.map(d=>`<div class="crisis-opt" style="align-items:flex-start"><div style="flex:1"><div class="t">${esc(d.name)} <span class="pill info">${esc(d.stage)}</span> <span class="dim">${esc(d.sector)}</span></div>
+      <div class="s">Raising ${fmtMoney(d.ask)} at a ${fmtMoney(d.post)} valuation (after the money). Team ${score(d.team)}/100 · traction ${score(d.traction)}/100 · offer ends ${dateLabel(S,d.expires)}.</div></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:330px">${[[1,'Lead it'],[0.5,'Half'],[0.25,'Quarter']].map(([x,n])=>`<button class="btn sm ${x===1?'primary':''}" data-fm="vc" data-did="${d.id}" data-v="${x}" ${f.cash<d.ask*x?'disabled':''}>${n} · ${fmtMoney(d.ask*x)}</button>`).join('')}<button class="btn sm" data-fm="pass" data-did="${d.id}">Pass</button></div></div>`).join('');
+  return `<div class="grid g12"><div class="card"><h3>Startups raising money now</h3>
+      ${vfs.length>1?`<div class="seg" style="display:flex;margin-bottom:10px">${vfs.map(x=>`<button style="flex:1" class="${x.id===fmVc?'on':''}" data-fm="vcfund" data-v="${x.id}">${esc(x.name)}</button>`).join('')}</div>`:''}
+      ${deals||'<p class="muted">No open deals. New startups pitch every quarter; a strong reputation brings more of them.</p>'}</div>
+    <div class="card"><h3>${esc(f.name)}</h3><div class="kv"><div class="k">Cash to invest</div><div class="v">${fmtMoney(f.cash)}</div><div class="k">Startups held</div><div class="v">${(f.startups||[]).length}</div><div class="k">Analysts</div><div class="v">${F.analysts}</div></div>
+      <p class="hint">Team and traction scores are your analysts' read on each company. With few analysts they are rough guesses; each analyst makes them sharper. Seed deals fail most often but can return 20× or more; Series B deals are safer and smaller wins. Spread your bets: one big winner usually pays for the rest.</p></div></div>`;
+}
+function firmTeam(){
+  const F=S.firm, P2=BE.firmPayroll(S), pl=BE.priceLevel(S), L=F.last;
+  const pms=F.funds.filter(f=>f.pm).map(f=>`<tr><td>${esc(f.pm.name)}</td><td class="dim">${esc(f.name)}</td><td class="n">${f.pm.skill}</td><td class="n">${fmtMoney(f.pm.salary)}</td></tr>`).join('');
+  return `<div class="grid g12"><div class="card"><h3>Your team</h3>
+      <div class="kv"><div class="k">Research analysts</div><div class="v"><button class="btn sm" data-fm="analysts" data-v="-1" ${F.analysts<=0?'disabled':''}>−</button> <b style="display:inline-block;min-width:30px;text-align:center">${F.analysts}</b> <button class="btn sm" data-fm="analysts" data-v="1" ${F.analysts>=10?'disabled':''}>+</button> <span class="dim">${fmtMoney(9000*pl)}/month each</span></div>
+        <div class="k">Compliance officer</div><div class="v"><label><input type="checkbox" data-fmtoggle="compliance" ${F.compliance?'checked':''}> ${fmtMoney(11000*pl)}/month</label></div>
+        <div class="k">Investor relations</div><div class="v"><label><input type="checkbox" data-fmtoggle="ir" ${F.ir?'checked':''}> ${fmtMoney(13000*pl)}/month</label></div></div>
+      <ul class="dlglog" style="margin-top:10px"><li><b>Analysts</b> help every managed fund a little (quant managers most) and sharpen the scores on startup deals.</li><li><b>Compliance</b> makes regulator visits rare and cheap, and slowly builds your reputation.</li><li><b>Investor relations</b> brings in more new money and steadier flows.</li></ul>
+      ${pms?`<h4 style="margin-top:12px">Portfolio managers</h4><table><thead><tr><th>Name</th><th>Fund</th><th class="n">Skill</th><th class="n">Pay</th></tr></thead><tbody>${pms}</tbody></table>`:''}</div>
+    <div class="card"><h3>Monthly costs</h3><table><tbody><tr><td>Salaries</td>${moneyCell(-P2.payroll)}</tr><tr><td>Office</td>${moneyCell(-P2.office)}</tr><tr><td>Market data</td>${moneyCell(-P2.data)}</tr><tr class="tot"><td>Total</td>${moneyCell(-(P2.payroll+P2.office+P2.data))}</tr></tbody></table>
+      ${L?`<h4 style="margin-top:12px">Last month</h4><table><tbody><tr><td>Management fees</td>${moneyCell(L.mgmt)}</tr>${L.perf?`<tr><td>Performance fees</td>${moneyCell(L.perf)}</tr>`:''}<tr><td>Salaries</td>${moneyCell(-L.payroll)}</tr><tr><td>Office</td>${moneyCell(-L.office)}</tr><tr><td>Other (data, legal, fines)</td>${moneyCell(-L.other)}</tr><tr class="tot"><td>Profit</td>${moneyCell(L.profit)}</tr></tbody></table>`:''}
+      <p class="hint">A rough guide: a 1% fee on ${fmtMoney(10e6*pl)} of outside money brings in about ${fmtMoney(10e6*pl*0.01/12)} a month.</p></div></div>`;
+}
+function firmAction(d){
+  const F=S.firm, fid=d.fid, r=(res,ok)=>afterAction(res&&res.ok===false?res.why:(ok||res&&res.msg||''));
+  switch(d.fm){
+    case 'tab': if (d.v.startsWith('fund:')){ fmTab='fund'; fmSel=d.v.slice(5); } else fmTab=d.v; if (screen!=='firm') go('firm'); else renderScreen(); return;
+    case 'strat': fmForm.strat=d.v; renderScreen(); return;
+    case 'vcfund': fmVc=d.v; renderScreen(); return;
+    case 'start': { const res=BE.startFirm(S,{name:fmForm.name}); fmTab='overview'; return r(res, res.ok?`${res.firm.name} is open for business. Launch your first fund.`:null); }
+    case 'draw': case 'drawpct': { const p=P(), amt=d.fm==='drawpct'?Math.round(Math.max(0,p.cash)*(+d.v)/100)*100:fmAmt('draw',0);
+      askConfirm('Pay the owners?',`Move ${fmtMoney(amt)} out of ${esc(p.name)}. You receive ${fmtMoney(amt*p.cap.founder)}${p.cap.founder<0.999?'; your investors get the rest':''}.`,()=>r(BE.ownerDraw(S,amt)),'Pay out'); return; }
+    case 'launch': { const st=BE.FUND_STRATS[fmForm.strat]; const gp=fmAmt('gp',BE.FUND_MIN_GP*BE.priceLevel(S));
+      askConfirm('Launch '+st.name.toLowerCase()+'?',`The firm pays ${fmtMoney(BE.FUND_SETUP*BE.priceLevel(S))} for the legal setup, and ${fmtMoney(gp)} of your personal cash goes in as the first money.`,()=>{ const res=BE.launchFund(S,{strategy:fmForm.strat, gp, name:fmForm.fname}); if (res.ok){ fmForm.fname=''; fmTab='fund'; fmSel=res.fund.id; } r(res, res.ok?`${res.fund.name} is live.`:null); },'Launch'); return; }
+    case 'fee': { const f=BE.fundById(S,fid); const o={}; o[d.k]=Math.round((f[d.k]+(+d.v))*10000)/10000; return r(BE.setFund(S,fid,o)); }
+    case 'mode': return r(BE.setFund(S,fid,{mode:d.v}), d.v==='manual'?'You are picking the stocks now.':'The fund follows its strategy again.');
+    case 'trade': return r(BE.fundTrade(S,fid,d.tk,+d.v));
+    case 'pmsearch': BE.pmPool(S); renderScreen(); return;
+    case 'hire': return r(BE.hirePM(S,fid,d.v));
+    case 'fire': askConfirm('Let the manager go?','They leave with three months of pay from the firm\'s cash.',()=>r(BE.firePM(S,fid)),'Let go'); return;
+    case 'gpin': return r(BE.gpInvest(S,fid,fmAmt('inv',0)));
+    case 'gpout': return r(BE.gpRedeem(S,fid,fmAmt('red',0)));
+    case 'close': { const f=BE.fundById(S,fid); askConfirm('Close '+esc(f.name)+'?',`Every holding is sold${(f.startups||[]).length?' (startups at a 30% discount)':''} and the money goes back to investors, you included. Closing a fund with outside money hurts the firm's reputation.`,()=>{ const res=BE.closeFund(S,fid); fmTab='overview'; r(res, res.ok?`Fund closed. ${fmtMoney(res.mine)} back to you.`:null); },'Close fund'); return; }
+    case 'vc': return r(BE.investDeal(S,fmVc,d.did,+d.v));
+    case 'pass': return r(BE.passDeal(S,d.did),'Passed.');
+    case 'analysts': return r(BE.setFirm(S,'analysts',F.analysts+(+d.v)));
+    case 'payout': return r(BE.firmPayout(S,fmAmt('pay',0)));
+    case 'inject': return r(BE.firmInject(S,fmAmt('put',0)));
+  }
+}
+
 /* ------------------------------ NEWS -------------------------------- */
 let newsTab='paper', paperIdx=null, rankIdx=null;
 function renderNews(){
@@ -9219,9 +9737,68 @@ function setupSteps(){
 const NAME_HINT=BE.NAME_HINTS;
 function startCash(){ return BE.DIFFICULTY[setup.difficulty].cash*(BE.INDUSTRIES[setup.industry].cashMult||1)*BE.BACKGROUNDS[setup.bg].cash*(isDailySetup()?1:BE.FOUNDER_AGES[setup.founder.age].cash); }
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
+/* ------------------------------ PATCH NOTES ------------------------- */
+const PATCH_NOTES = [
+  {v:'1.12', title:'Investment firm', tag:'new', items:[
+    'New Investments screen: found your own investment firm with personal money and manage other people\'s money alongside your own.',
+    'Five fund strategies: index, growth, value & dividend, hedge fund (with an index short) and venture capital.',
+    'Management and performance fees with high-water marks; outside investors pour in when you beat your benchmark and pull out when you lag.',
+    'Hire portfolio managers (steady, aggressive or quant) or pick the stocks yourself. Analysts, compliance and investor relations staff.',
+    'Venture deals every quarter: back seed, Series A and Series B startups, and watch for exits and failures.',
+    'Owner\'s draw: a private company can now pay its owners, which is how a founder raises personal money before an IPO.',
+    'Firm events (pension mandates, poached managers, regulators, insider tips) and two new achievements.',
+    'Patch notes (this page) on the main menu.']},
+  {v:'1.11', title:'Deeper R&D and full franchising', items:[
+    'Roughly ten new research projects per industry, plus shared lab projects (grants, a second lab, patents, a skunkworks team).',
+    'Projects unlock as your company grows, and build on each other in chains that end in big capstone projects.',
+    'A five-column research tree with filters, lock reasons, "leads to" hints and a rush option.',
+    'Franchising rebuilt: applicants to screen, area developers, a training center, field consultants and a national ad fund.',
+    'Franchisee happiness and health, buying units back, selling your own stores to franchisees, and franchise events.']},
+  {v:'1.10', title:'Founder identity', items:['Name your founder, pick an age and a personality trait.','New founder backgrounds and ready-made presets.']},
+  {v:'1.9', title:'Brand identity', items:['Company name and tagline ideas, a richer logo maker and a review step before you start.','Rebrand your company mid-game.']},
+  {v:'1.8', title:'Readability pass', items:['Higher contrast, 12px minimum text, charts that fit their cards, scrollable tables and clearer price boxes.','Products & prices and other dense menus redesigned.']},
+  {v:'1.7', title:'The expansion batch', items:[
+    'Step 6: divisions (run a holding company of businesses in other industries) and legacy succession.',
+    'Step 5: customer segments to target, each wanting different prices and quality.',
+    'Step 4: international expansion into Canada, Western Europe, East Asia and Latin America.',
+    'Step 3: suppliers and the supply chain, with backup suppliers and disruptions.',
+    'Step 2: regional directors and an organization chart.',
+    'Step 1: annual executive reviews (bonuses, raises, warnings) and visible seasons with seasonal opportunities.']},
+  {v:'1.6', title:'Delegation that reports back', items:['Every delegated job now shows what it did each month.','HR can handle manager raises.','Alerts explain themselves; the mystery Operations badge is gone.']},
+  {v:'1.5', title:'Save slots', items:['Up to five save slots plus an autosave; copy, load, delete, import and export.']},
+  {v:'1.4', title:'Executive team', items:['Delegate marketing, operations, finance, technology and HR jobs to your executives.','Company stages from startup to corporation, with decisions that change as you grow.','An advisor with suggestions on the HQ screen.']},
+  {v:'1.3', title:'Four new industries', items:['Car dealerships, grocery stores, hotels and a clothing brand.','A round of bug fixes found by automated play-testing.']},
+  {v:'1.2', title:'Learning the game', items:['A guided tour for your first game.','A Help panel with the rules on one page and a searchable glossary.','Tooltips that spell out every acronym.']},
+  {v:'1.1', title:'Hosting and saves', items:['Copy and paste saves, export save files, and on-screen messages instead of pop-up alerts.']},
+  {v:'1.0', title:'Launch', items:['Balance and polish across every industry. The full game goes live.']},
+  {v:'0.8', title:'Scoring and careers', items:['Challenge scenarios, the daily challenge, scores out of 1,000, achievements, the Hall of Fame and the History screen.']},
+  {v:'0.7', title:'The stock market', items:['The Empire Exchange, funding rounds, the IPO, quarterly earnings, the board, buybacks, dividends, splits and hostile takeovers.']},
+  {v:'0.6', title:'Events and the news', items:['More than 130 events, the Empire Street Journal, yearly Top 25 rankings and CEO of the Year.']},
+  {v:'0.5', title:'Rivals', items:['Rival companies with six personalities, relationships, signature moves, mergers and bankruptcies.']},
+  {v:'0.4', title:'Industries', items:['Six industries to choose from, founder backgrounds and the new-game wizard.']},
+  {v:'0.3', title:'Expansion', items:['Multiple cities and locations, products, R&D, franchising and acquisitions.']},
+  {v:'0.2', title:'Finance and people', items:['Loans, credit, the full set of financial statements, hiring, wages and managers.']},
+  {v:'0.1', title:'The core loop', items:['Open one location, set prices and staff, and play month by month.']},
+];
+const PATCH_PLANNED = [
+  ['Real estate', 'Buy the buildings your locations sit in instead of renting, and build a property portfolio.'],
+  ['More of the world', 'More international regions beyond the first four, each with its own tastes and costs.'],
+  ['Investment firm, part two', 'Bond funds, private equity buyouts of listed companies, and raising a second venture fund from outside investors.'],
+  ['Founder\'s life', 'Spend personal money on a lifestyle, a foundation and philanthropy, with effects on reputation.'],
+  ['Board meetings', 'Quarterly board meetings where directors push their own agendas.'],
+  ['Phones and tablets', 'A layout that works on small screens.'],
+];
+function patchNotesHTML(){
+  return `<div class="card" style="margin-bottom:14px"><h3>Coming next <span class="pill warn">planned</span></h3>
+      <p class="hint" style="margin-top:0">Ideas being considered for future updates. Plans can change, and nothing here is in the game yet.</p>
+      <ul class="dlglog">${PATCH_PLANNED.map(([t,d])=>`<li><b>${esc(t)}:</b> ${esc(d)}</li>`).join('')}</ul></div>
+    ${PATCH_NOTES.map((n,i)=>`<div class="card" style="margin-bottom:10px"><h3><span class="mono dim" style="margin-right:10px">v${n.v}</span>${esc(n.title)}${i===0?' <span class="pill good">latest</span>':''}</h3>
+      <ul class="dlglog">${n.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}`;
+}
 function showMenu(){
   $('#setup').classList.add('on'); $('#app').style.visibility='hidden';
   const ls=lastSlot(), auto=ls&&metaOf(ls), used=SLOTS.filter(k=>load(k)).length;
+  if (setup.view==='notes'){ $('#setup').innerHTML=`<div class="wrap" style="max-width:820px"><div class="row" style="margin-bottom:14px"><button class="btn ghost" data-setup="menu">‹ Menu</button><h2 style="margin-left:8px">Patch notes</h2><span class="dim" style="margin-left:auto">Version ${PATCH_NOTES[0].v}</span></div>${patchNotesHTML()}</div>`; return; }
   if (setup.view==='hof'){ $('#setup').innerHTML=`<div class="wrap"><div class="row" style="margin-bottom:14px"><button class="btn ghost" data-setup="menu">‹ Menu</button><h2 style="margin-left:8px">Hall of Fame</h2></div>${hofHTML()}<div class="sp"></div>${achHTML(null)}<div class="sp"></div>${highScoresHTML()}</div>`; return; }
   if (setup.view==='menu'){
     $('#setup').innerHTML = `<div class="wrap">
@@ -9235,6 +9812,7 @@ function showMenu(){
         <div class="card"><h4>Saves</h4><p class="muted">${used} of 5 slots used. Load another game, delete one, or import a save file.</p><button class="btn" data-act="saves-menu">Load game</button></div>
         <div class="card"><h4>Hall of Fame</h4><p class="muted">${metaGet('hof',[]).length} finished careers · ${Object.keys(metaGet('ach',{})).length} of ${BE.ACHIEVEMENTS.length+1} achievements.</p><button class="btn" data-act="hof-menu">View</button></div>
         <div class="card"><h4>How to play</h4><p class="muted">New here? Read the rules in one page, or look up any term in the glossary. The guided tour starts with your first game.</p><button class="btn" data-act="help">Help</button></div>
+        <div class="card"><h4>Patch notes · v${PATCH_NOTES[0].v}</h4><p class="muted">What's new: ${esc(PATCH_NOTES[0].title)}. Every past update, and what might come next.</p><button class="btn" data-setup="notes">Read</button></div>
       </div>
     </div>`;
     return;
@@ -9436,12 +10014,13 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
   if (d.br){ brandAction(d); return; }
   if (d.fd){ founderAction(d); return; }
+  if (d.fm){ firmAction(d); return; }
   if (d.screen){ if (d.locstabGo) locsTab=d.locstabGo; go(d.screen); return; }
   if (d.setup){ if (d.setup==='start'){ startNew(); return; }
     if (d.setup==='challenge'){ setup.view='new'; setup.mode='challenge'; setup.step=1; showMenu(); return; }
@@ -9605,6 +10184,9 @@ document.addEventListener('change', e=>{
   if (t.id==='importfile' && t.files[0]){ importSave(t.files[0]); return; }
   if (t.dataset && t.dataset.brsel){ const B=brandTarget(t.dataset.brctx); if (B){ B[t.dataset.brsel]=t.value; refreshBrand(t.dataset.brctx); } return; }
   if (!S) return;
+  if (t.dataset.fmamt){ const v=parseMoney(t.value); fmForm[t.dataset.fmamt]=v>0?v:null; renderScreen(); return; }
+  if (t.dataset.fmname){ if (t.dataset.fmname==='firm') fmForm.name=t.value; else fmForm.fname=t.value; return; }
+  if (t.dataset.fmtoggle){ const r=BE.setFirm(S,t.dataset.fmtoggle,t.checked); afterAction(r.ok?(t.checked?'Hired.':'Position closed.'):''); return; }
   if (t.dataset.ipofloat!=null){ ipoForm.float=(+t.value)/100; renderScreen(); return; }
   if (t.dataset.iposec!=null){ ipoForm.secondary=(+t.value)/100; renderScreen(); return; }
   if (t.dataset.priceinput){ const v=parseFloat(t.value); if (isFinite(v)&&v>0){ const k=t.dataset.priceinput; P().prices[k]=BE.round2(clamp(v,0.25,Math.max(99,priceRef(k)*10))); } t.value=pxStr(P().prices[t.dataset.priceinput],t.dataset.priceinput); updateOps(); }
@@ -9790,12 +10372,13 @@ const GUIDE = [
   ['Annual reviews','Every December, each executive who has been on the job for six months gets a review: one to five stars, from their area\'s results (satisfaction and growth for the COO, awareness for the CMO, interest costs and cash for the CFO, finished R&D for the CTO, morale and manager quits for HR), the delegated jobs they ran, and their skill. You choose a bonus, a raise, keep, a warning or letting them go. Rewards lift morale and help them grow; unrewarded stars sulk; warnings can make a weak executive step up or quit. If you are public, the board watches what you do with poor performers.'],
   ['Seasons','Every industry has busy and quiet months, shown in <b>Season ahead</b> on the HQ. Staff up (and order stock) before peaks and trim before quiet months. Seasonal opportunities such as a fall menu, a summer festival, a New Year promotion or holiday pop-ups arrive in their month. A delegated COO staffs for the coming month and a delegated CMO times the budget to the season.'],
   ['Research','The tech tree on the R&amp;D screen runs left to right: foundations first, then projects that build on them, up to one or two <b>breakthroughs</b> per industry. Some projects stay locked until your company reaches a stage (Small business, Growing, National, Corporation); stages count once reached. <b>Research programs</b> change R&amp;D itself: tax credits cut costs, an innovation lab adds a team, patents earn licensing income and a skunkworks team works faster. <b>Rush</b> a running project to finish it in about half the time for 50% more.'],
+  ['Investments','Found an investment firm with $250K of personal cash (before an IPO, pay yourself an owner\'s draw on the Investments screen). Launch up to four funds: index, growth, value, hedge or venture. The firm earns a <b>management fee</b> on outside money every month and a <b>performance fee</b> each December above the fund\'s best level so far (its high-water mark). Beat your benchmark and investors pour money in; lag it and they leave. Hire portfolio managers or pick the stocks yourself, back startups in a venture fund, and pay yourself from the firm when it profits.'],
   ['Franchising','Once franchising opens, choose who signs: let your quality standards screen applicants, or review each one yourself (more people apply, and a COO can screen for you). <b>Area developers</b> pay up front for several units in one region. Owners judge their profit against your own stores: support them with a training center, field consultants and an ad fund, and keep the royalty fair. Happy owners bring in more applicants and buy more units; unhappy ones walk away. You can also buy a franchise back, or sell one of your own locations to a franchisee.'],
   ['Growing up','Your company moves through five stages, from Startup to Corporation, by revenue (and, for chains, number of locations). Each stage brings different decisions: family loans and local awards early on; consultants, supplier deals and poached executives in the middle; arena deals, activist investors, regulators and senators at the top. The HQ shows your stage.'],
   ['The advisor','The <b>Advisor</b> card on the HQ suggests your best next moves: products to launch, R&D to start, places to expand, executives to hire, jobs to delegate, prices to fix. Many have a one-click button; ✕ hides an idea for six months.'],
   ['Rivals and events','Three to five rivals with their own personalities fight you city by city. Events hit every month; some ask you to decide. Costs are shown, but outcomes are not always certain.'],
   ['Money from investors','Banks lend against your credit rating. Investors buy part of the company in funding rounds. Big enough, profitable companies can go public with an IPO, and from then on the market and a board judge you every quarter.'],
-  ['Keyboard','<b>Space</b> or <b>Enter</b>: end the month. <b>1–9, 0, -</b>: switch screens. <b>Esc</b>: close a window. In the tour, the arrow keys move between steps.'],
+  ['Keyboard','<b>Space</b> or <b>Enter</b>: end the month. <b>1–9, 0, -, =</b>: switch screens. <b>Esc</b>: close a window. In the tour, the arrow keys move between steps.'],
 ];
 function showGuide(){
   openModal(`<div class="hd"><div class="k">Help</div><h2>How to play</h2></div>

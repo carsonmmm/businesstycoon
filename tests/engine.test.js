@@ -551,6 +551,25 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   for (let i=0;i<3;i++){ d.pendingDecisions=[]; BE.endMonth(d); }
   ok(dp.brand[cid].aw>a0+0.03 && BE.popState(dp).log.length===1, 'awareness rises in the city');
 }
+// 7y. Succession planning: groom a successor, promote step by step, hand over, judge the first two years
+{ const g=grownGame('succ-t',36,{},(s,p)=>!BE.succWhy(s)||true), s=g.s, p=BE.player(s); s.pendingDecisions=[]; s.sizeMax=Math.max(s.sizeMax||0,2);
+  p.cash+=3e6; p.books.cashStart+=3e6; p.paidIn+=3e6;
+  ok(BE.succWhy(s)===null, 'succession planning opens for a growing company');
+  const o=BE.succCandidates(s).find(x=>x.kind==='outside'), cash=p.cash, r=BE.nameSuccessor(s,'outside');
+  ok(r.ok && s.succ && p.cash<cash, 'name an outside successor (search fee): '+(r.why||''));
+  ok(!BE.nameSuccessor(s,'heir0').ok, 'one successor at a time');
+  ok(BE.setSuccProgram(s,'rotation').ok && !BE.promoteSuccessor(s).ok, 'not ready to promote on day one');
+  const r0=s.succ.ready; for (let i=0;i<6;i++){ while (s.pendingDecisions.length) BE.resolveDecision(s,0,0); BE.endMonth(s); }
+  ok(s.succ && s.succ.ready>r0+5, 'readiness grows with training');
+  let m=0; while (s.succ && m<120){ while (s.pendingDecisions.length) BE.resolveDecision(s,0,0); BE.endMonth(s); m++; if (!BE.succNextWhy(s)) BE.promoteSuccessor(s); }
+  ok(!s.succ && s.ceo && s.ceo.name===o.name && s.ceo.gen===2, 'the successor becomes CEO: '+JSON.stringify(s.ceo));
+  ok(s.trans && s.trans.ready>=85 && s.chair, 'a prepared handover, the old CEO chairs the board');
+  for (let i=0;i<25;i++){ while (s.pendingDecisions.length) BE.resolveDecision(s,0,0); BE.endMonth(s); }
+  ok(s.trans.done && ['thrived','held it together','struggled'].includes(s.dynasty[s.dynasty.length-1].verdict), 'a verdict after two years');
+  ok(s.debugLog.length===0, 'books reconcile through a succession');
+  const h=BE.runBotGame('balanced','succ-r',24).s, hp=BE.player(h); h.pendingDecisions=[]; BE.ceoOf(h).age=60;
+  ok(BE.handOver(h,'heir0').ok && h.trans.ready<30 && BE.ceoFx(h,hp).sales<BE.CEO_TRAITS[h.ceo.trait].sales*(1+(h.ceo.skill-60)/400), 'a rushed handover hurts sales for a while');
+}
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

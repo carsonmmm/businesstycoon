@@ -364,6 +364,7 @@ button.swatch{padding:0} .swatch.sm{width:22px;height:22px}
 .org-foot{margin-top:10px;font-size:12px;color:var(--muted);text-align:center}
 .dlgst{font-size:12px;line-height:1.4;flex:1;min-width:200px} .dlgst.good{color:var(--text)} .dlgst.good b{color:var(--good)}
 .sbars{display:flex;gap:6px;align-items:flex-end;height:112px}
+.succladder{display:flex;gap:4px;margin-top:10px}.succladder .succstep{flex:1;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;display:flex;flex-direction:column;gap:2px;opacity:.6}.succladder .succstep.done{opacity:1;border-color:var(--good)}.succladder .succstep.next{opacity:1;border-color:var(--accent)}.succladder .succstep span{color:var(--muted)}
 .popstrip{display:flex;gap:4px;margin-top:10px}.popstrip>div{flex:1;text-align:center;padding:5px 2px;border:1px solid var(--line);border-radius:6px;font-size:12px;display:flex;flex-direction:column;gap:2px;opacity:.6}.popstrip>div.on{opacity:1;border-color:var(--accent);background:rgba(217,139,58,.14)}
 .sbar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;font-size:12px}
 .sbar .sb{width:100%;max-width:34px;border-radius:4px 4px 0 0;opacity:.85}
@@ -3406,13 +3407,18 @@ const CEO_TRAITS = {
   steady:   {name:'Steady',   sales:1.01, cost:0.99, desc:'No drama, small gains everywhere.'},
 };
 function ceoOf(s){ const p=player(s); return s.ceo ||= {name:p.founder&&p.founder!=='You'?p.founder:'You', age:s.founderAge||(p.bg==='veteran'?46:34), gen:1, since:0, trait:'founder', skill:s.founderAge?FOUNDER_AGES[s.founderAge].skill:60, kind:'founder'}; }
-function ceoFx(s,c){ if (!c.isPlayer || !s.ceo) return {sales:1, cost:1}; const t=CEO_TRAITS[s.ceo.trait]||CEO_TRAITS.founder, k=(s.ceo.skill-60)/400;
-  return {sales:t.sales*(1+k), cost:t.cost*(1-k*0.5)}; }
+function ceoFx(s,c){ if (!c.isPlayer || (!s.ceo && !s.succ && !s.trans)) return {sales:1, cost:1};
+  const fx=(tr,skill)=>{ const t=CEO_TRAITS[tr]||CEO_TRAITS.founder, k=(skill-60)/400; return {sales:t.sales*(1+k), cost:t.cost*(1-k*0.5)}; };
+  let f = s.ceo ? fx(s.ceo.trait,s.ceo.skill) : {sales:1, cost:1};
+  if (s.succ && s.succ.step>=1){ const w=SUCC_STEPS[s.succ.step].share, g=fx(s.succ.trait,s.succ.skill); f={sales:f.sales*(1-w)+g.sales*w, cost:f.cost*(1-w)+g.cost*w}; }   // a president or co-CEO already shapes results
+  if (s.trans && s.t-s.trans.t0<12) f.sales*=1-0.06*(1-s.trans.ready/100)*(1-(s.t-s.trans.t0)/12);   // a shaky first year under a new CEO
+  if (s.chair && s.t<s.chair.until) f.sales*=1.005;   // the old CEO, now chair, still opens doors
+  return f; }
 function successionReady(s){ const c=ceoOf(s); return c.age>=55 || s.t-c.since>=240; }
 function successionOptions(s){
   const p=player(s), c=ceoOf(s);
   if (!s.heirs || s.heirsT!==c.gen){ s.heirsT=c.gen; const last=(c.name==='You'?LAST[0]:c.name.split(' ').slice(-1)[0]);
-    s.heirs=[0,1].map(()=>({name:pick(s,FIRST)+' '+last, age:rint(s,27,40), skill:clamp(Math.round(52+gauss(s)*14),25,92), trait:pick(s,['builder','operator','visionary','steady'])})); }
+    s.heirs=[0,1].map(()=>({name:pick(s,FIRST)+' '+last, age:Math.max(14,c.age-rint(s,24,33)), skill:clamp(Math.round(52+gauss(s)*14),25,92), trait:pick(s,['builder','operator','visionary','steady'])})); }
   const out=s.heirs.map((h,i)=>({id:'heir'+i, kind:'heir', name:h.name, age:h.age, skill:h.skill, trait:h.trait, cost:0, note:'Family. Keeps your stake in the family; skill is a gamble.'}));
   for (const r of EXEC_IDS){ const x=p.execs[r]; if (x) out.push({id:'exec-'+r, kind:'exec', role:r, name:x.name, age:x.age, skill:x.skill, trait:x.skill>=70?'operator':'steady', cost:0, note:`Your ${EXEC_ROLES[r].name}. Knows the business; leaves their seat empty.`}); }
   out.push({id:'outside', kind:'outside', name:s.outsideCeo ? s.outsideCeo.name : (s.outsideCeo=makePresident(s,10)).name, age:s.outsideCeo.age, skill:s.outsideCeo.skill, trait:'builder', cost:Math.round(250000*priceLevel(s)), note:'An outside CEO from a search firm. Reliable skill, but expensive.'});
@@ -3424,11 +3430,15 @@ function handOver(s,optId){
   if (o.kind==='exec') fireExec(s,p,o.role,true);
   (s.dynasty ||= []).push({gen:c.gen, name:c.name, from:c.since, to:s.t, valuation:p.valuation, trait:c.trait});
   if (o.kind==='heir' && s.founder){ const tax=Math.round(Math.max(0,s.founder.cash)*0.2); s.founder.cash-=tax; s.estateTax=(s.estateTax||0)+tax; }
-  s.ceo={name:o.name, age:o.age, gen:c.gen+1, since:s.t, trait:o.trait, skill:o.skill, kind:o.kind};
+  const planned=s.succ && s.succ.id===o.id && s.succ.name===o.name ? s.succ : null;
+  if (s.succ && !planned) dropSuccessor(s);
+  s.ceo={name:o.name, age:o.age, gen:c.gen+1, since:s.t, trait:o.trait, skill:planned?Math.round(planned.skill):o.skill, kind:o.kind};
+  s.chair={name:c.name, until:s.t+24}; s.succ=null;
   s.heirs=null; s.outsideCeo=null; s.successionDue=false;
+  startTransition(s, planned ? planned.ready : ({heir:15, exec:40, outside:50})[o.kind]||30, o.name);
   addNews(s,`${c.name==='You'?'The founder':c.name} hands ${p.name} to ${o.name}${o.kind==='heir'?', the next generation of the family':o.kind==='exec'?', promoted from within':', an outside hire'}.`,'player',true);
   return {ok:true}; }
-function legacyMonth(s){ const c=ceoOf(s); if (s.t%12===11) c.age++;
+function legacyMonth(s){ const c=ceoOf(s); if (s.t%12===11){ c.age++; for (const h of s.heirs||[]) h.age++; }
   if (c.age>=75 && !s.successionDue){ s.successionDue=true; addNews(s,`At ${c.age}, ${c.name==='You'?'you are':c.name+' is'} being pressed to name a successor.`,'player',true); } }
 
 /* ------------------------------ CUSTOMER SEGMENTS -------------------- */
@@ -4655,6 +4665,13 @@ const EVENTS = [
    {label:'Blend the two', desc:'An integration program: costs money, small hit to everyone, culture improves a little.', cost:()=>0, resolve:s=>resolveCulture(s,'blend')},
   ]},
  // ---- government contracts ----
+ {id:'succ_poach', cat:'People', choice:true, weight:()=>0,
+  title:'A rival wants your successor',
+  text:(s,d)=>`${d.rival} has offered ${d.name}, your successor in training, the top job there. ${d.name} is tempted.`,
+  data:()=>({}), options:[
+   {label:'Match it', desc:'A retention bonus to keep them, and they come back more committed.', cost:(s,d)=>d.bonus, resolve:(s,d)=>resolvePoach(s,d,true)},
+   {label:'Let them go', desc:'Years of training walk out the door. You can name someone else.', cost:()=>0, resolve:(s,d)=>resolvePoach(s,d,false)},
+  ]},
  {id:'gov_renew', cat:'Opportunity', choice:true, weight:()=>0,
   title:'A government contract is up for renewal',
   text:(s,d)=>`${d.agency} is happy with your work on ${d.name.toLowerCase()}. It offers another ${d.months/12} years at ${fmtMoney(d.monthly)} a month, repriced for today's costs.`,
@@ -7273,6 +7290,115 @@ function runPopupEvent(s,cityId,kind,months,delay){ delay=Math.round(delay||1); 
   P0.events.push({id:'pe'+(P0.nid++), cityId, kind, name:q.name, months:q.months, run:0, start:s.t+delay-1, str:q.str, cost:q.cost, aw0:b?b.aw:0});
   s.modifiers.push({kind:'attract', cityId, companyId:p.id, mult:1+0.08*q.str, months:q.months+delay-1, note:'Pop-up event'}); P0.opened++;
   return {ok:true, msg:`${q.name} in ${CITY[cityId].name} for ${q.months} month${q.months===1?'':'s'}: ${fmtMoney(q.cost)}. Awareness there climbs while it runs.`}; }
+/* ------------------------------ SUCCESSION PLANNING ------------------ */
+// Groom a successor for years before the handover: train them, promote them step by step, and the better
+// prepared they are, the smoother the transition. A rushed handover shakes customers, staff and executives.
+const SUCC_PROGRAMS = {
+  shadow:  {name:'Shadow the CEO',        cost:0,    ready:1.0, skill:0.10, desc:'They sit in on every meeting and watch how decisions get made. Free, but slow.'},
+  rotation:{name:'Job rotation',          cost:4000, ready:1.6, skill:0.20, desc:'Stints in operations, marketing and finance. They learn the business from the floor up.'},
+  school:  {name:'Executive program',     cost:9000, ready:0.8, skill:0.45, desc:'A top business school program for future CEOs. Skill grows fastest, but they are away from the business.'},
+  lead:    {name:'Run part of the company',cost:0,   ready:2.4, skill:0.25, desc:'Real responsibility: a region or a division of their own. The fastest way to get ready, and their mistakes cost real money.'},
+};
+const SUCC_STEPS = [
+  {name:'Named successor',  ready:0,  share:0,   desc:'Announced to the company and the press. Training starts.'},
+  {name:'President and COO',ready:35, share:0.3, desc:'Runs day-to-day operations. Their skill and style start to shape results.'},
+  {name:'Co-CEO',           ready:65, share:0.6, desc:'Shares the top job with the CEO. Most decisions are theirs now.'},
+  {name:'CEO',              ready:85, share:1,   desc:'The handover. The outgoing CEO stays on as chair for two years.'},
+];
+const SUCC_START = {heir:5, exec:22, outside:28};
+function succWhy(s){ const c=ceoOf(s); return (c.age>=45 || s.t-c.since>=120 || stageReached(s)>=2) ? null : `Succession planning opens once ${c.name==='You'?'you are':c.name+' is'} 45, ${c.name==='You'?'have':'has'} led for 10 years, or the company is a ${SIZE_STAGES[2].name.toLowerCase()}`; }
+function succSearchFee(s){ return Math.round(120000*priceLevel(s)/1000)*1000; }
+function succCandidates(s){ const p=player(s), c=ceoOf(s);
+  if (!s.heirs || s.heirsT!==c.gen){ s.heirsT=c.gen; const last=(c.name==='You'?LAST[0]:c.name.split(' ').slice(-1)[0]);
+    s.heirs=[0,1].map(()=>({name:pick(s,FIRST)+' '+last, age:Math.max(14,c.age-rint(s,24,33)), skill:clamp(Math.round(48+gauss(s)*14),25,90), trait:pick(s,['builder','operator','visionary','steady'])})); }
+  if (!s.outsideCeo) s.outsideCeo=makePresident(s,10);
+  const out=s.heirs.map((h,i)=>({id:'heir'+i, kind:'heir', name:h.name, age:h.age, skill:h.skill, trait:h.trait, salary:0, note:'Family. Keeps the company in the family. Starts from scratch, so it takes years.'}));
+  for (const r of EXEC_IDS){ const x=p.execs[r]; if (x) out.push({id:'exec-'+r, kind:'exec', role:r, name:x.name, age:x.age, skill:x.skill, trait:x.skill>=70?'operator':'steady', salary:0, note:`Your ${EXEC_ROLES[r].name}. Knows the business. The other executives may resent being passed over.`}); }
+  const o=s.outsideCeo; out.push({id:'outside', kind:'outside', name:o.name, age:o.age, skill:o.skill, trait:'builder', salary:Math.round(o.salary*1.4/100)*100, fee:succSearchFee(s), note:'A CEO-in-waiting from a search firm. Ready sooner, but paid well, and rivals may try to lure them away.'});
+  return out; }
+function succProgramWhy(s,k){ const P0=SUCC_PROGRAMS[k], p=player(s); if (!P0) return 'Unknown program';
+  if (k==='lead' && !((p.divisions||[]).length || regionsOn(s))) return 'Needs a region (regional directors) or a division for them to run';
+  if (k==='lead' && (!s.succ || s.succ.step<1)) return 'Promote them to president first';
+  return null; }
+function nameSuccessor(s,optId){
+  const why=succWhy(s); if (why) return {ok:false, why}; if (s.succ) return {ok:false, why:'You already have a successor in training'};
+  const p=player(s), o=succCandidates(s).find(x=>x.id===optId); if (!o) return {ok:false, why:'No such candidate'};
+  if (o.age<18) return {ok:false, why:`${o.name} is ${o.age}: too young to start`};
+  if (o.fee){ if (p.cash<o.fee) return {ok:false, why:'Not enough cash for the search'}; payNow(p,o.fee,'hiring','CEO successor search'); }
+  s.succ={id:o.id, kind:o.kind, role:o.role||null, name:o.name, age:o.age, skill:o.skill, trait:o.trait, salary:o.salary, ready:SUCC_START[o.kind], step:0, since:s.t, stepT:s.t, prog:'shadow', log:[], misses:0};
+  if (o.kind==='exec') for (const r of EXEC_IDS){ const x=p.execs[r]; if (x && r!==o.role) x.morale=clamp(x.morale-8,0,100); }   // passed over
+  succLog(s,`${o.name} named successor${o.kind==='heir'?' (family)':o.kind==='exec'?` (your ${EXEC_ROLES[o.role].name})`:' (outside hire)'}.`);
+  addNews(s,`${p.name} names ${o.name} as the future CEO${o.kind==='heir'?', keeping the company in the family':''}.`,'player',true);
+  return {ok:true, msg:`${o.name} is your named successor. Pick a training program and promote them as they get ready.`}; }
+function succLog(s,text){ const S0=s.succ; if (!S0) return; S0.log.unshift({t:s.t,text}); S0.log=S0.log.slice(0,10); }
+function setSuccProgram(s,k){ if (!s.succ) return {ok:false, why:'Name a successor first'}; const why=succProgramWhy(s,k); if (why) return {ok:false, why};
+  s.succ.prog=k; const P0=SUCC_PROGRAMS[k]; return {ok:true, msg:`${s.succ.name}: ${P0.name.toLowerCase()}${P0.cost?`, ${fmtMoney(P0.cost*priceLevel(s))} a month`:''}.`}; }
+function succNextWhy(s){ const S0=s.succ; if (!S0) return 'No successor'; const nx=SUCC_STEPS[S0.step+1]; if (!nx) return 'Already done';
+  if (S0.ready<nx.ready) return `They need readiness ${nx.ready} (now ${Math.floor(S0.ready)})`;
+  if (s.t-S0.stepT<6) return `Give them at least 6 months in the current role (${6-(s.t-S0.stepT)} to go)`;
+  return null; }
+function promoteSuccessor(s){ const why=succNextWhy(s); if (why) return {ok:false, why}; const S0=s.succ, p=player(s);
+  S0.step++; S0.stepT=s.t; const st=SUCC_STEPS[S0.step];
+  if (S0.step>=3) return completeSuccession(s);
+  succLog(s,`Promoted to ${st.name}.`); addNews(s,`${S0.name} becomes ${st.name} of ${p.name}.`,'player',S0.step>=2);
+  return {ok:true, msg:`${S0.name} is now ${st.name}. ${st.desc}`}; }
+function dropSuccessor(s){ const S0=s.succ, p=player(s); if (!S0) return {ok:false, why:'No successor'};
+  s.succ=null; if (S0.kind==='exec' && p.execs[S0.role] && chance(s,0.5)){ fireExec(s,p,S0.role,true); addNews(s,`${S0.name} leaves ${p.name} after losing the succession race.`,'player',true); return {ok:true, msg:`${S0.name} took it badly and resigned.`}; }
+  if (S0.kind==='heir') p.rep=clamp(p.rep-1,0,100);
+  addNews(s,`${p.name} drops its succession plan for ${S0.name}.`,'player',false);
+  return {ok:true, msg:`${S0.name} is no longer your successor.${S0.kind==='heir'?' Family dinners will be awkward for a while.':''}`}; }
+// readiness at the handover decides how rough the transition is
+function startTransition(s,ready,name){ const p=player(s);
+  s.trans={t0:s.t, ready, name, val0:p.valuation||computeValuation(s,p), idx0:s.market?s.market.index:1, exits:[]};
+  for (const r of EXEC_IDS){ const x=p.execs[r]; if (x && chance(s,0.3*(1-ready/100))){ s.trans.exits.push(x.name); fireExec(s,p,r,true);
+    addNews(s,`${x.name}, ${p.name}'s ${EXEC_ROLES[r].name}, resigns rather than work for the new CEO.`,'player',true); } }
+  p.rep=clamp(p.rep-(1-ready/100)*6,0,100);   // customers and the press wonder whether the new CEO is up to it
+  for (const l of openLocs(p)) l.morale=clamp(l.morale-(1-ready/100)*10,0,100); }
+function completeSuccession(s){ const S0=s.succ, p=player(s), c=ceoOf(s);
+  (s.dynasty ||= []).push({gen:c.gen, name:c.name, from:c.since, to:s.t, valuation:p.valuation, trait:c.trait, groomed:true, ready:Math.round(S0.ready)});
+  if (S0.kind==='exec' && p.execs[S0.role]) fireExec(s,p,S0.role,true);   // their old seat is empty now
+  if (S0.kind==='heir' && s.founder){ const tax=Math.round(Math.max(0,s.founder.cash)*0.2); s.founder.cash-=tax; s.estateTax=(s.estateTax||0)+tax; }
+  s.ceo={name:S0.name, age:S0.age, gen:c.gen+1, since:s.t, trait:S0.trait, skill:Math.round(S0.skill), kind:S0.kind};
+  s.chair={name:c.name, until:s.t+24};
+  s.heirs=null; s.outsideCeo=null; s.successionDue=false; s.succ=null;
+  startTransition(s,S0.ready,S0.name);
+  addNews(s,`After years of preparation, ${c.name==='You'?'the founder':c.name} hands ${p.name} to ${S0.name} and stays on as chair.`,'player',true);
+  return {ok:true, msg:`${S0.name} is CEO. ${c.name==='You'?'You stay':c.name+' stays'} on as chair for two years. Readiness ${Math.round(S0.ready)}: ${S0.ready>=85?'a smooth handover':'expect some bumps'}.`}; }
+function succMonth(s,ctx){ const p=player(s), S0=s.succ;
+  if (S0){
+    if (S0.kind==='exec' && (!p.execs[S0.role] || p.execs[S0.role].name!==S0.name)){ succLog(s,'Left the company.'); s.succ=null;
+      const text=`${p.name}'s succession plan collapses: ${S0.name} has left.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:4}); }
+    else {
+      const P0=SUCC_PROGRAMS[S0.prog]||SUCC_PROGRAMS.shadow, pl=priceLevel(s);
+      if (succProgramWhy(s,S0.prog)) S0.prog='shadow';
+      if (P0.cost) payNow(p,P0.cost*pl,'other','Successor training');
+      if (S0.salary) payNow(p,S0.salary,'salaries','Successor salary');
+      const pace=(0.7+0.6*S0.skill/100)*(S0.step>=1?1.15:1)*(S0.kind==='heir'&&S0.age<28?0.8:1);
+      S0.ready=clamp(S0.ready+P0.ready*pace,0,100); S0.skill=clamp(S0.skill+P0.skill*(1-S0.skill/100)*1.6,0,95);
+      if (s.t%12===11) S0.age++;
+      if (S0.prog==='lead' && chance(s,0.04*(1.2-S0.skill/100))){ const loss=Math.round(Math.max(20000*pl, ttmRev(s,p)*0.004)/1000)*1000;
+        payNow(p,loss,'other','Successor misstep'); S0.misses++; succLog(s,`A costly mistake in their part of the business: ${fmtMoney(loss)}.`); }
+      // a rival comes calling for a well-prepared outsider or executive
+      if (S0.kind!=='heir' && S0.ready>45 && S0.step<3 && chance(s,0.008) && !s.pendingDecisions.some(d=>d.id==='succ_poach')){
+        const bonus=Math.round(Math.max(60000*pl,(S0.salary||(p.execs[S0.role]||{salary:15000}).salary)*12)/1000)*1000;
+        const rv=s.companies.filter(x=>x.alive&&!x.isPlayer); s.pendingDecisions.push({id:'succ_poach', t:s.t, data:{name:S0.name, rival:rv.length?pick(s,rv).name:'A rival', bonus}}); }
+      if (S0.kind==='heir' && S0.step===0 && s.t-S0.since>=24 && S0.ready<30 && chance(s,0.01)){ s.succ=null;
+        const text=`${S0.name} decides the family business is not for them, and leaves to start something of their own.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:3}); }
+    }
+  }
+  // the first two years under a new CEO: how did they do?
+  const T0=s.trans; if (T0 && !T0.done && s.t-T0.t0>=24){ T0.done=true;
+    const rel=(p.valuation/Math.max(1,T0.val0))/((s.market?s.market.index:1)/Math.max(0.01,T0.idx0));
+    const verdict = rel>=1.1 ? 'thrived' : rel>=0.9 ? 'held it together' : 'struggled';
+    const g=(s.dynasty||[])[s.dynasty.length-1]; if (g) Object.assign(g,{verdict, rel:round2(rel)});
+    T0.verdict=verdict; T0.rel=rel;
+    const text=`Two years in, ${T0.name} has ${verdict==='thrived'?`grown ${p.name} faster than the market`:verdict==='held it together'?`kept ${p.name} on course`:`struggled: ${p.name} has lost ground`}.`;
+    addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:4}); }
+}
+function resolvePoach(s,d,keep){ const S0=s.succ, p=player(s); if (!S0 || S0.name!==d.name) return 'Too late, it is settled.';
+  if (keep){ S0.ready=clamp(S0.ready+2,0,100); succLog(s,`Turned down ${d.rival}: retention bonus ${fmtMoney(d.bonus)}.`); return `${S0.name} stays, with a ${fmtMoney(d.bonus)} retention bonus.`; }
+  s.succ=null; if (S0.kind==='exec' && p.execs[S0.role]) fireExec(s,p,S0.role,true);
+  addNews(s,`${S0.name}, ${p.name}'s heir apparent, leaves to run ${d.rival}.`,'player',true); return `${S0.name} leaves for ${d.rival}. You will need a new successor.`; }
 /* ------------------------------ BOARD OF DIRECTORS ------------------ */
 // Outside investors or a stock listing bring a board. It meets every quarter, asks for promises and remembers them.
 const BOARD_AGENDAS = {
@@ -7947,6 +8073,7 @@ function endMonth(s){
   if (p.alive) legalMonth(s,ctx);   // lawsuits arrive, offers move, trials end
   if (p.alive) govMonth(s,ctx);   // tenders are decided, contracts run, audits and renewals
   if (p.alive) popupMonth(s,ctx);   // pop-ups count their months and close when the season ends
+  if (p.alive) succMonth(s,ctx);   // the successor trains; the new CEO's first two years are judged
   loyaltyMonth(s,ctx);   // programs fill up with members; rivals copy yours
   if (p.alive) subBrandMonth(s);   // merged brands fade into yours
   if (p.alive) esopMonth(s,ctx);   // option grants vest; leavers return unvested options; the rich may cash out
@@ -8663,6 +8790,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
+  SUCC_PROGRAMS, SUCC_STEPS, succWhy, succSearchFee, succCandidates, succProgramWhy, nameSuccessor, setSuccProgram, succNextWhy, promoteSuccessor, dropSuccessor, completeSuccession, succMonth,
   POPUP_SPOTS, POPUP_KINDS, POPUP_EVENTS, popState, popupSpots, popupSlots, activePopups, popupSpot, popupQuote, popupWhy, openPopup, popupVerdict, popupKeepCost, popupKeepWhy, keepPopup, endPopupEarly, popupEventQuote, popupEventWhy, runPopupEvent,
   rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, MERGE_PREMIUMS, rivalWorth, playerWorth, rivalDebt, mergeWhy, mergeTerms, proposeMerger, completeMerger, resolveCulture, absorbRival, ESOP_MGR_PCT, ESOP_SWAP, esopState, esopVal, vestFrac, grantsFor, personEquity, esopBoost, swapPayWhy, swapPay, refreshWhy, refreshPct, refreshGrant, setMgrPlan, staffGrantWhy, staffGrant, esopMonth, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
@@ -8934,7 +9062,7 @@ const SCREENS = [
 const SCREEN_KEYS = ['1','2','3','4','5','6','7','8','9','0','-','=','[',']'];
 function renderNav(){
   const al = alerts(), nav=$('#nav'), y=nav.scrollTop;
-  nav.innerHTML = SCREENS.filter(sc=>sc.id!=='holdings' || BE.holdingsOn(S) || BE.successionReady(S) || screen==='holdings').map((sc,i)=>{
+  nav.innerHTML = SCREENS.filter(sc=>sc.id!=='holdings' || BE.holdingsOn(S) || BE.successionReady(S) || !BE.succWhy(S) || screen==='holdings').map((sc,i)=>{
     const bad = al.filter(a=>a.go===sc.id && a.cls==='bad');
     const badge = bad.length ? `<span class="badge" title="${esc(W(bad.map(a=>a.text).join('\n')))}">!</span>` : '';
     return `<button class="${screen===sc.id?'on':''}" data-screen="${sc.id}"><span style="width:16px;text-align:center">${sc.id==='ops'?IND().icon:sc.icon}</span>${sc.name}${badge}<span class="k">${SCREEN_KEYS[i]||''}</span></button>`;
@@ -9774,16 +9902,52 @@ function renderHoldings(){
   }
   return `<div class="pagehead"><div><h2>Holdings</h2><p>Other businesses you own, and who leads ${esc(p.name)} next.</p></div></div>${body}<div class="sp"></div>${legacyCard()}`;
 }
+function succSection(){
+  const why=BE.succWhy(S), S0=S.succ, pl=BE.priceLevel(S);
+  if (why && !S0) return `<p class="hint" style="margin:10px 0 0">${esc(why)}. Then you can groom a successor for years before you hand over.</p>`;
+  if (!S0){ const cands=BE.succCandidates(S).map(o=>`<tr><td><b>${esc(o.name)}</b>, ${o.age} <span class="pill">${o.kind==='heir'?'family':o.kind==='exec'?'executive':'outside'}</span><div class="hint">${esc(o.note)}</div></td><td>${rbar(o.skill,null,true)}</td>
+      <td class="n">${o.fee?fmtMoney(o.fee)+`<div class="hint">then ${fmtMoney(o.salary)}/mo</div>`:'—'}</td><td class="n"><button class="btn sm primary" data-succ="name" data-id="${o.id}" ${o.age<18?`disabled data-tip="${esc(o.name)} is ${o.age}: too young to start. Ask again in ${18-o.age} year${18-o.age===1?'':'s'}."`:''}>Groom</button></td></tr>`).join('');
+    return `<h4 style="margin:14px 0 6px">${T('Succession plan','Pick someone now and train them for years. A well-prepared successor takes over smoothly; a rushed handover can cost you executives, staff morale and customers.')}</h4>
+      <table class="compact"><thead><tr><th>Candidate</th><th>Skill</th><th class="n">Cost</th><th></th></tr></thead><tbody>${cands}</tbody></table>`; }
+  const nx=BE.SUCC_STEPS[S0.step+1], nwhy=BE.succNextWhy(S), r=Math.floor(S0.ready);
+  const ladder=BE.SUCC_STEPS.map((st,i)=>`<div class="succstep ${i<=S0.step?'done':''} ${i===S0.step+1?'next':''}" data-tip="${esc(st.desc+(st.ready?' Needs readiness '+st.ready+'.':''))}"><b>${esc(st.name)}</b><span>${i<=S0.step?'✓':st.ready?'readiness '+st.ready:''}</span></div>`).join('');
+  const progs=Object.entries(BE.SUCC_PROGRAMS).map(([k,P0])=>{ const w=BE.succProgramWhy(S,k); return `<button class="${S0.prog===k?'on':''}" data-succ="prog" data-v="${k}" ${w?'disabled':''} data-tip="${esc(P0.desc+(P0.cost?' '+fmtMoney(P0.cost*pl)+' a month.':'')+(w?' '+w+'.':''))}">${esc(P0.name)}</button>`; }).join('');
+  return `<h4 style="margin:14px 0 6px">Succession plan</h4>
+    <div class="row between" style="align-items:center;gap:10px;flex-wrap:wrap"><div><b>${esc(S0.name)}</b>, ${S0.age} <span class="pill">${S0.kind==='heir'?'family':S0.kind==='exec'?'executive':'outside'}</span> <span class="hint">in training ${S.t-S0.since} months${S0.salary?` · ${fmtMoney(S0.salary)}/mo`:''}</span></div>
+      <button class="btn sm danger" data-succ="drop">Drop</button></div>
+    <div class="kv" style="margin-top:8px"><div class="k">Skill</div><div class="v">${rbar(S0.skill,null,true)}</div>
+      <div class="k">${T('Readiness','How prepared they are to run the company: it grows with training and responsibility. The handover needs 85. The higher it is, the smoother the transition.')}</div><div class="v"><div class="row" style="gap:8px;align-items:center"><div class="meter ${r>=85?'good':r>=50?'warn':''}" style="flex:1"><i style="width:${r}%"></i></div><span class="mono">${r}</span></div></div></div>
+    <div class="succladder">${ladder}</div>
+    <div class="row between" style="align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap"><span>Training</span><div class="seg">${progs}</div></div>
+    <div class="row between" style="align-items:center;margin-top:10px;gap:8px"><span class="hint">${nwhy?esc(nwhy)+'.':esc(nx.desc)}</span>
+      <button class="btn ${nx&&nx.share===1?'primary':''}" data-succ="promote" ${nwhy?'disabled':''}>${nx&&nx.share===1?'Hand over the company':'Promote to '+esc(nx?nx.name:'')}</button></div>
+    ${S0.log.length?`<ul class="dlglog" style="margin-top:8px">${S0.log.slice(0,4).map(x=>`<li><span class="hint">${esc(dateLabel(S,x.t))}</span> · ${esc(x.text)}</li>`).join('')}</ul>`:''}`;
+}
+function transSection(){ const T0=S.trans; if (!T0) return '';
+  if (T0.done) return '';
+  const m=S.t-T0.t0;
+  return `<div class="alert ${T0.ready>=85?'info':'warn'}" style="margin-top:10px"><div>${esc(T0.name)}'s first two years: month ${m} of 24. Readiness at the handover was ${Math.round(T0.ready)}${T0.exits.length?`; ${T0.exits.length} executive${T0.exits.length>1?'s':''} left (${esc(T0.exits.join(', '))})`:''}. ${m<12&&T0.ready<85?'Sales are a little soft while customers and staff get used to the new CEO.':'The company is settling in.'} The verdict comes at 24 months.</div></div>`; }
+function succAction(d){
+  const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+  if (d.succ==='name') return r(BE.nameSuccessor(S,d.id));
+  if (d.succ==='prog') return r(BE.setSuccProgram(S,d.v));
+  if (d.succ==='promote'){ const nx=BE.SUCC_STEPS[S.succ.step+1];
+    if (nx && nx.share===1) return askConfirm('Hand over the company?',`${S.succ.name} becomes CEO and you keep playing as them. ${S.succ.ready>=85?'They are ready.':''} You stay on as chair for two years.`,()=>r(BE.promoteSuccessor(S)),'Hand over');
+    return r(BE.promoteSuccessor(S)); }
+  if (d.succ==='drop') return askConfirm('Drop your successor?',`${S.succ.name} stops training. ${S.succ.kind==='exec'?'They may resign over it.':''}`,()=>r(BE.dropSuccessor(S)),'Drop');
+}
 function legacyCard(){
   const c=BE.ceoOf(S), ready=BE.successionReady(S), dyn=S.dynasty||[], ft=BE.founderTraitOn(S), tr=ft?{name:'Founder · '+BE.FOUNDER_TRAITS[ft].name, desc:[BE.FOUNDER_TRAITS[ft].up,BE.FOUNDER_TRAITS[ft].down].filter(Boolean).join(' ')+' Fades when you hand over.'}:(BE.CEO_TRAITS[c.trait]||BE.CEO_TRAITS.founder);
-  const opts = ready ? BE.successionOptions(S).map(o=>`<tr><td><b>${esc(o.name)}</b>, ${o.age}<div class="hint">${esc(o.note)}</div></td><td>${rbar(o.skill,null,true)}</td><td><span class="pill" data-tip="${esc((BE.CEO_TRAITS[o.trait]||{}).desc||'')}">${esc((BE.CEO_TRAITS[o.trait]||{}).name||o.trait)}</span></td><td class="n">${o.cost?fmtMoney(o.cost):'—'}</td><td class="n"><button class="btn sm primary" data-hold="handover" data-id="${o.id}">Hand over</button></td></tr>`).join('') : '';
-  return `<div class="card"><h3>Leadership and legacy<span class="r">generation ${c.gen}</span></h3>
+  const opts = ready ? BE.successionOptions(S).map(o=>`<tr><td><b>${esc(o.name)}</b>, ${o.age}<div class="hint">${S.succ&&S.succ.id===o.id&&S.succ.name===o.name?`<b>Your successor in training</b>, readiness ${Math.floor(S.succ.ready)}.`:esc(o.note)}</div></td><td>${rbar(S.succ&&S.succ.id===o.id&&S.succ.name===o.name?S.succ.skill:o.skill,null,true)}</td><td><span class="pill" data-tip="${esc((BE.CEO_TRAITS[o.trait]||{}).desc||'')}">${esc((BE.CEO_TRAITS[o.trait]||{}).name||o.trait)}</span></td><td class="n">${o.cost?fmtMoney(o.cost):'—'}</td><td class="n"><button class="btn sm primary" data-hold="handover" data-id="${o.id}">Hand over</button></td></tr>`).join('') : '';
+  return `<div class="card"><h3>Leadership and succession<span class="r">generation ${c.gen}</span></h3>
     <div class="kv"><div class="k">CEO</div><div class="v">${esc(c.name)}, ${c.age}</div><div class="k">Style</div><div class="v" data-tip="${esc(tr.desc)}">${esc(tr.name)}</div><div class="k">Leading since</div><div class="v">${esc(dateLabel(S,c.since))}</div></div>
     ${S.successionDue?'<div class="alert bad" style="margin-top:10px">You must name a successor.</div>':''}
-    ${ready?`<h4 style="margin:12px 0 6px">Successors</h4><table><thead><tr><th>Candidate</th><th>Skill</th><th>Style</th><th class="n">Cost</th><th></th></tr></thead><tbody>${opts}</tbody></table>
-      <p class="hint" style="margin-bottom:0">You keep playing as the new CEO. Their skill and style nudge sales and costs across the company. An heir keeps your stake in the family (personal wealth pays 20% estate tax).</p>`
-      :`<p class="hint" style="margin-bottom:0">Succession opens once the CEO is 55 or has led for 20 years. Past 75, the family insists.</p>`}
-    ${dyn.length?`<h4 style="margin:12px 0 6px">The dynasty</h4><table><tbody>${dyn.map(g=>`<tr><td>Generation ${g.gen}</td><td>${esc(g.name)}</td><td class="dim">${esc(dateLabel(S,g.from))} to ${esc(dateLabel(S,g.to))}</td><td class="n">handed over at ${fmtMoney(g.valuation)}</td></tr>`).join('')}</tbody></table>`:''}</div>`;
+    ${S.chair&&S.t<S.chair.until?`<p class="hint" style="margin:8px 0 0">${esc(S.chair.name==='You'?'The founder':S.chair.name)} chairs the board until ${esc(dateLabel(S,S.chair.until))}.</p>`:''}
+    ${transSection()}${succSection()}
+    ${ready?`<h4 style="margin:14px 0 6px">${T('Hand over now','Skip the training: hand over today. Anyone but a groomed successor starts with low readiness, so expect a rough first year.')}</h4><table><thead><tr><th>Candidate</th><th>Skill</th><th>Style</th><th class="n">Cost</th><th></th></tr></thead><tbody>${opts}</tbody></table>
+      <p class="hint" style="margin-bottom:0">You keep playing as the new CEO. Their skill and style nudge sales and costs across the company. An heir keeps your stake in the family (personal wealth pays 20% estate tax).${S.succ?` Handing over to anyone but ${esc(S.succ.name)} ends your succession plan.`:''}</p>`
+      :`<p class="hint" style="margin-bottom:0">${S.succ?'A groomed successor can take over as soon as they are ready. ':''}Handing over without one opens once the CEO is 55 or has led for 20 years. Past 75, the family insists.</p>`}
+    ${dyn.length?`<h4 style="margin:12px 0 6px">The dynasty</h4><table><tbody>${dyn.map(g=>`<tr><td>Generation ${g.gen}</td><td>${esc(g.name)}</td><td class="dim">${esc(dateLabel(S,g.from))} to ${esc(dateLabel(S,g.to))}</td><td class="n">handed over at ${fmtMoney(g.valuation)}</td><td>${g.verdict?`<span class="pill ${g.verdict==='thrived'?'good':g.verdict==='struggled'?'bad':''}" data-tip="How the next CEO did in their first two years, against the stock market.">next CEO ${esc(g.verdict)}</span>`:g.ready!=null?`<span class="hint">groomed · readiness ${g.ready}</span>`:''}</td></tr>`).join('')}</tbody></table>`:''}</div>`;
 }
 let spinForm=null;
 function showSpin(){
@@ -11967,7 +12131,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -11980,6 +12144,7 @@ document.addEventListener('click', e=>{
   if (d.lab){ laborAction(d); return; }
   if (d.legal){ legalAction(d); return; }
   if (d.gov){ govAction(d); return; }
+  if (d.succ){ succAction(d); return; }
   if (d.pop){ popAction(d); return; }
   if (d.popf && t.tagName!=='SELECT'){ popForm[d.popf]=+d.v; renderScreen(); return; }
   if (d.loy){ loyaltyAction(d); return; }

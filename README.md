@@ -504,6 +504,33 @@ The four planned features plus a review of every screen. Each feature added a ne
   - A rival's poaching offer for your successor no longer charges the retention bonus twice.
 - **Events:** found defects and successor poaching attempts. The old generic product recall and trade show events are retired.
 
+### Update: opening hours, weather and disasters, customer reviews, celebrity endorsements and R&D part two
+
+- **Opening hours** (Locations screen, stores only):
+  - Six plans: short, standard, extended, late night, 24/7, and peak season (extended in busy months, standard otherwise). Set every location at once or each one separately; new locations start on the company default.
+  - Longer hours raise the pull on customers (by industry) and staff and equipment capacity. They also raise wages (up to 1.46 times for 24/7), fixed overhead, wear, and lower morale.
+  - Limits: food trucks stay at extended or less, 24/7 coffee needs a drive-thru or airport site, 24/7 gyms need the keycard access project, and 24-hour gym formats are always open.
+  - Each option shows an estimated monthly profit change, with advice for locations turning customers away or sitting empty. The COO can review hours each quarter.
+- **Weather and disasters** (Operations screen):
+  - Eight hazards (hurricane, flood, blizzard, tornado, wildfire, earthquake, heat wave, ice storm), each with a season and a risk level for 25 cities. Weather has its own dice, so it doesn't change the rest of a seeded game.
+  - A storm hurts demand across the city, closes locations for part of the month (gyms lose members instead), damages buildings and costs repairs. Some industries gain: drinks in heat waves, car dealers after hurricanes, grocers in blizzards.
+  - Insurance: property cover (65% of damage) or full cover (90%, plus half the lost business). Premiums rise after claims and are forgiven after two quiet years. An emergency plan cuts closures by 30%.
+  - Hurricanes are forecast a month ahead (board up or ride it out). After major storms you can donate, discount or focus on reopening.
+- **Customer reviews and ratings** (Marketing screen):
+  - Each location, or a brand's product, builds a star rating from satisfaction. New reviews come in with every month's customers, and old ones slowly fade.
+  - Once there are enough reviews, a rating changes the customers a location attracts, from -14% to +8%. Rivals are rated too.
+  - The card lists what reviewers complain about (quality, waits, value or staff), recent review quotes and a fix for each problem. An owner or a community manager can answer reviews.
+  - Events: a one-star review going viral, rivals review-bombing you, and an offer of fake five-star reviews (the review sites may catch you, with a fine).
+- **Celebrity endorsements** (Marketing screen):
+  - A roster of five or six stars, refreshed every six months: rising stars, household names and (for bigger companies) A-listers. Each has a type with an industry fit, a fame score and a personality (steady, wild card, on the rise, past their peak, loyal).
+  - Signing fee up front, then a monthly fee that follows your sales and fame. The pull is highest in the first two months and wears thin over the contract.
+  - A collab (brands) or appearance tour (stores) gives two strong months, once every six months. Fame drifts, and a rising star can break out mid-contract.
+  - Scandals: drop them (free with a morals clause, otherwise up to three months' buyout), stand by them, or pause the campaign. Renewal talks start two months before the end, and rivals may bid for your star or sign their own.
+- **R&D part two:** 12 more projects per industry (40–45 each), a new product for every industry, four shared lab programs (university partnership, open innovation, a second lab, moonshots), and a compact tree view.
+- **Fixes:**
+  - Effects added after the books close (from events and storms) now take effect the next month and last their full length. Before, they expired before ever applying.
+  - The satisfaction breakdown on each location now fills in.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

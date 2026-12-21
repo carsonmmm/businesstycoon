@@ -373,6 +373,64 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   const ev=BE.EVENTS.filter(e=>/^(re_|life_|bd_)/.test(e.id)); ok(ev.length===8, 'eight new events');
   for (const e of ev){ let w=0; try { w=e.weight(s); } catch(x){ w=-1; } ok(w>=0, e.id+' weight works'); }
 }
+// 7p. Labor unions: drives, recognition, contracts, strikes and wage floors
+{ const g=grownGame('lab-t',30,{},(s,p)=>BE.openLocs(p).length>=3), s=g.s, p=BE.player(s);
+  const L=BE.laborState(p), locs=BE.openLocs(p); ok(BE.setLaborStance(s,'coop').ok && !BE.setLaborStance(s,'bogus').ok, 'set a labor stance');
+  const d=BE.startDrive(s,p,locs[0]); ok(!!d && L.drives.length===1 && !BE.startDrive(s,p,locs[0]), 'one union drive per location');
+  p.cash+=1e5; ok(BE.driveAction(s,d.id,'listen').ok && !BE.driveAction(s,d.id,'listen').ok, 'listening sessions once');
+  ok(BE.driveAction(s,d.id,'recognize').ok && locs[0].union && L.drives.length===0, 'recognize a union');
+  for (let i=0;i<3 && !s.pendingDecisions.some(x=>x.id==='labor_talks');i++){ s.pendingDecisions=[]; BE.endMonth(s); }
+  ok(s.pendingDecisions.some(x=>x.id==='labor_talks'), 'first contract talks follow');
+  const w0=locs[0].staff.wage; BE.signContract(s,p,0.04); ok(L.contract && Math.abs(locs[0].staff.wage-w0*1.04)<0.02 && locs[0].uFloor===locs[0].staff.wage, 'a contract raises wages and sets a floor');
+  s.pendingDecisions=[]; locs[0].staff.wage=0.8; BE.endMonth(s); ok(locs[0].staff.wage>=locs[0].uFloor, 'wages cannot go below the union floor');
+  BE.startStrike(s,p,0.06); ok(locs[0].strike && L.strikes===1, 'a strike starts');
+  for (let i=0;i<7 && L.strike;i++){ s.pendingDecisions=[]; BE.endMonth(s); }
+  ok(!L.strike && !locs[0].strike && L.signed===2, 'mediators end a long strike');
+  ok(s.debugLog.length===0, 'books reconcile with unions: '+JSON.stringify(s.debugLog.slice(0,2)));
+  const s2=BE.deserialize(BE.serialize(s)); ok(BE.player(s2).labor && BE.player(s2).labor.signed===2, 'labor survives save and load');
+}
+// 7q. Lawsuits: cases, settling, countering, experts, trials and insurance
+{ const g=grownGame('legal-t',24,{},(s,p)=>BE.openLocs(p).length>=2 && p.cash>1e5 && !s.crisis), s=g.s, p=BE.player(s), L=BE.legalState(p);
+  ok(BE.setLegalTier(s,1).ok && L.tier===1, 'hire a law firm'); ok(!BE.setLegalTier(s,3).ok, 'an in-house team waits for a bigger company');
+  ok(BE.setInsurance(s,true).ok && L.insured, 'buy liability insurance');
+  p.cash+=2e6; p.books.cashStart+=2e6; p.paidIn+=2e6; const k1=BE.newCase(s,p,'injury'), k2=BE.newCase(s,p,'firing'), k3=BE.newCase(s,p,'contract');
+  ok(L.cases.length>=3 && k1.claim>0 && k1.offer>0 && k1.offer<k1.claim, 'cases open with a claim and an offer');
+  const c0=p.cash; ok(BE.settleCase(s,k1.id).ok && !L.cases.includes(k1) && L.settled===1, 'settle a case');
+  ok(c0-p.cash<=Math.round(25000*BE.priceLevel(s))+1, 'insurance covers an injury settlement above the deductible');
+  ok(BE.prepCase(s,k2.id).ok && !BE.prepCase(s,k2.id).ok && k2.prep>0, 'expert witnesses once');
+  BE.counterCase(s,k3.id); BE.counterCase(s,k3.id); ok(!L.cases.includes(k3) || !BE.counterCase(s,k3.id).ok, 'two counteroffers at most');
+  for (let i=0;i<12 && L.cases.some(k=>k.id===k2.id);i++){ s.pendingDecisions=[]; s.execReview=null; const r=BE.endMonth(s); }
+  ok(L.won+L.lost+L.settled>=2 && !L.cases.some(k=>k.id===k2.id), 'trials resolve');
+  ok(s.debugLog.length===0, 'books reconcile with lawsuits: '+JSON.stringify(s.debugLog.slice(0,2)));
+}
+// 7r. Spin-offs: list a division, the index does not jump, shares go where they should
+{ const s=BE.newGame({seed:'spintest',industry:'coffee'}), p=BE.player(s);
+  for (let i=0;i<6;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  s.unlockHoldings=true; p.cash+=6e7; p.paidIn+=6e7; p.books.cashStart+=6e7;
+  ok(BE.buyDivision(s,BE.divTargets(s)[0].id).ok, 'buy a division to spin off');
+  const d=p.divisions[0]; ok(!!BE.spinWhy(s,d), 'a new division cannot list');
+  d.since=s.t-13; for (let i=0;i<30 && BE.divValue(s,d)<20e6*BE.priceLevel(s);i++) d.rev*=1.3;
+  ok(BE.spinWhy(s,d)===null, 'a grown division can list: '+BE.spinWhy(s,d));
+  const idx=s.market.index, n=s.market.cos.length, T=BE.spinTerms(s,d.id,0.5,true);
+  const r=BE.spinOff(s,d.id,0.5,true); ok(r.ok && s.market.cos.length===n+1 && Math.abs(s.market.index-idx)<0.01, 'listed without moving the index');
+  ok(!p.divisions.includes(d) && p.port[r.tk] && p.port[r.tk].sh===T.restShares, 'the company keeps the other half');
+  ok(p.spinoffs.length===1, 'spin-off recorded');
+  BE.endMonth(s); ok(s.debugLog.length===0, 'books reconcile after a spin-off: '+JSON.stringify(s.debugLog.slice(0,2)));
+}
+// 7s. Sandbox: the rules reach the game
+{ ok(JSON.stringify(BE.sandboxClean({rivals:99, economy:'boom'}))===JSON.stringify(Object.assign(BE.sandboxClean({}),{economy:'boom'})), 'bad sandbox values fall back to defaults');
+  const s=BE.newGame({seed:'sb-t',industry:'coffee',mode:'sandbox',sandbox:{cash:2000000,rivals:0,economy:'boom',events:'off',bankrupt:'off'}}), p=BE.player(s);
+  ok(s.sandbox && s.companies.length===1 && p.cash>=2e6, 'custom cash and no rivals');
+  for (let i=0;i<40;i++){ s.pendingDecisions=[]; BE.endMonth(s); }
+  ok(s.economy.phase==='expansion' && s.companies.length===1, 'endless boom, and no newcomers');
+  const cut=p.cash+5e7; p.cash-=cut; p.books.cashStart-=cut; p.paidIn-=cut; if (p.credit) p.credit.auto=false;
+  let crisis=0; for (let i=0;i<6;i++){ s.pendingDecisions=[]; BE.endMonth(s); if (s.crisis) crisis++; }
+  ok(!s.gameOver && crisis>=4, 'no bankruptcy when it is off: '+crisis);
+  const s3=BE.newGame({seed:'sb-t3',industry:'gym',mode:'sandbox',sandbox:{rivals:6,aggro:'ruthless',luck:'harsh',economy:'bust'}});
+  ok(s3.companies.length===7 && BE.diffOf(s3).rivalAggro===2 && BE.diffOf(s3).harsh===1.5 && s3.economy.phase==='recession', 'six ruthless rivals in a recession');
+  const g=BE.runBotGame('balanced','sb-t4',36,{industry:'sneakers',mode:'sandbox',sandbox:{rivals:0,events:'high'}}); ok(g.s.debugLog.length===0 && g.months>0, 'a zero-rival sandbox game with many events runs clean');
+  const s5=BE.newGame({seed:'sb-t5',industry:'coffee'}); ok(!s5.sandbox && BE.diffOf(s5)===BE.DIFFICULTY.normal, 'careers are unchanged');
+}
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

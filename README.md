@@ -425,6 +425,28 @@ Every item on the planned list except a phone layout (the game is built for a de
 - **Events:** a pension fund bids for your property, a big tenant leaves, a roof needs repair, the press notices your lifestyle, burnout, a charity gala, the board demands a CEO coach, a famous executive offers to join the board.
 - **Achievements:** Landlord, Around the World, Barbarian at the Gate, Philanthropist, Promise Keeper.
 
+### Update: labor unions, lawsuits, spin-offs and sandbox
+Every item on the planned list. Each update added a new idea to the *Coming next* list in the patch notes.
+- **Labor unions** (People screen):
+  - *Organizing drives:* three months of morale under 42 (likelier with below-market pay, or with a union elsewhere in the company) can start a drive. The vote comes three months later; over 50% support forms a union.
+  - *Your moves:* listening sessions ($5K, support −6, morale +8), labor consultants ($15K, support −12, morale −4, reputation −1, and a 30% chance of an unfair labor practice charge), or voluntary recognition (goodwill in later talks).
+  - *The contract:* one master contract for all union locations, renegotiated every three years. The union asks for a raise of roughly 1–4.5% on top of market pay. Accept, meet halfway or hold firm at no raise; the last two can fail and start a strike. Union pay can't be cut below the contract floor, and severance doubles.
+  - *Strikes:* union locations run at 20% of staff capacity, with reputation and morale falling each month. Give in, offer a middle deal or wait them out; mediators settle at half the demand after six months.
+  - *Labor stance:* neutral; cooperative ($1,500 a month per union location, happier union staff, better odds in talks); or hard line (fewer drives, lower morale everywhere, tougher talks).
+- **Lawsuits and a legal team** (Finance screen):
+  - Seven kinds of case: customer injury, wrongful termination, wage-and-hour class actions, product liability, contract disputes, patent claims and consumer class actions. Claims scale with company size.
+  - Each case has a claim, an offer to settle and a trial date 5–10 months out. Settle, counter at 60% of the offer (twice at most), hire expert witnesses (+10% odds) or go to trial, where damages run 50–130% of the claim.
+  - Legal teams: no counsel, a law firm on retainer ($4K a month), general counsel ($18K, once you are a Small business), or an in-house team ($45K, once you are a Growing company). Better teams mean cheaper fees, better odds and fewer suits.
+  - Liability insurance covers injury and product claims above a $25K deductible.
+  - With the Patent portfolio research project, you can sue a rival who copies you, license the patent, or let it go.
+- **Spin-offs** (Holdings screen): a division at least a year old and worth about $15M can list on the exchange at $20 a share (6% fees). Sell 20%, 50% or 100%. Keep the rest as a company investment, or hand it to the owners (your share goes to your personal account). The market index is adjusted so it doesn't jump.
+- **Sandbox mode** (main menu): starting cash ($25K to $10M before industry and founder adjustments), 0–6 rivals, rival aggression (calm to ruthless), the economy (normal cycle, endless boom, long recession, wild swings), random events (off, few, normal, many), bad luck (gentle, normal, harsh) and bankruptcy on or off. Sandbox games are marked in the Hall of Fame; achievements from them are not kept.
+- **Fixes and balance:**
+  - Stocks your company owns now count toward its valuation.
+  - The board is slower to oust a founder: it takes four low quarters, confidence under 25, a minority founder stake and a year without new investment.
+  - A sneaker drop whose shipment was delayed by a shortage now releases when it arrives, instead of getting stuck and blocking every later drop.
+- **Events and achievements:** contract talks, strikes, labor board charges, a fair-employer award, patent infringement; Common Ground, Untouchable and Spin Doctor.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

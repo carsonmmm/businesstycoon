@@ -2432,7 +2432,7 @@ function fulfilGoods(s,P){
     cityServed[cityId]=sv; cityRev[cityId]=rv; }
   // limited drops released this month: hype decides how fast they sell; leftovers go to the outlet at 40% of the drop price
   const drops=[];
-  for (const dr of (c.drops||[])) if (dr.status==='ordered' && dr.release===s.t && stockOf(c,'drop:'+dr.id).u>0){
+  for (const dr of (c.drops||[])) if (dr.status==='ordered' && dr.release<=s.t && stockOf(c,'drop:'+dr.id).u>0){
     const st=stockOf(c,'drop:'+dr.id), hype=dropDemand(s,c,dr), soldD=Math.min(st.u,hype), left=st.u-soldD, avg=st.v/st.u;
     const rev=soldD*dr.price+left*dr.price*0.4;
     drops.push({id:dr.id, hype, sold:soldD, left, revenue:rev, cogs:st.u*avg});
@@ -2516,7 +2516,7 @@ function bookMonth(s,c,m){
       // headcount changes vs. the start of the month: new hires cost recruiting, cuts cost severance
       const dF = loc.staff.fte - (loc.fteStart ?? loc.staff.fte);
       if (dF>0) L.hiring += dF*900*priceLevel(s);
-      if (dF<0){ L.hiring += -dF*cityWage(s,loc.cityId)*loc.staff.wage*IND(s).staff.hours*(loc.union?1:0.5); loc.laidOff = -dF; }   // union contracts double severance else loc.laidOff = 0;
+      if (dF<0){ L.hiring += -dF*cityWage(s,loc.cityId)*loc.staff.wage*IND(s).staff.hours*(loc.union?1:0.5); loc.laidOff = -dF; } else loc.laidOff = 0;   // union contracts double severance
       L.benefits = benefitCost(s,c,loc);
       L.mgr = loc.manager ? loc.manager.salary : 0;
       L.rent = loc.own ? 0 : loc.rent;
@@ -4614,8 +4614,8 @@ const EVENTS = [
    {label:'Accept', desc:(s,d)=>`A ${fmtPct(d.demand,1)} raise at every union location. No risk of a strike.`, cost:()=>0, resolve:(s,d)=>{ signContract(s,player(s),d.demand); return 'Deal. Everyone shakes hands.'; }},
    {label:'Meet them halfway', desc:(s,d)=>`Offer ${fmtPct(d.demand/2,1)}. About ${Math.round(talksOdds(s,player(s),'half')*100)}% chance they take it; otherwise they strike.`, cost:()=>0,
     resolve:(s,d)=>{ const c=player(s); if (chance(s,talksOdds(s,c,'half'))){ signContract(s,c,Math.round(d.demand*0.5*200)/200); return 'After a long night, they take it.'; } startStrike(s,c,d.demand); return 'They walk out. The strike begins.'; }},
-   {label:'Hold firm at 1%', desc:(s,d)=>`About ${Math.round(talksOdds(s,player(s),'firm')*100)}% chance they accept; otherwise they strike.`, cost:()=>0,
-    resolve:(s,d)=>{ const c=player(s); if (chance(s,talksOdds(s,c,'firm'))){ signContract(s,c,0.01); return 'They grumble, but they sign.'; } startStrike(s,c,d.demand); return 'They walk out. The strike begins.'; }},
+   {label:'Hold firm: no raise', desc:(s,d)=>`Market pay only. About ${Math.round(talksOdds(s,player(s),'firm')*100)}% chance they accept; otherwise they strike.`, cost:()=>0,
+    resolve:(s,d)=>{ const c=player(s); if (chance(s,talksOdds(s,c,'firm'))){ signContract(s,c,0); return 'They grumble, but they sign.'; } startStrike(s,c,d.demand); return 'They walk out. The strike begins.'; }},
   ]},
  {id:'labor_strike', cat:'People', choice:true, weight:()=>0,
   title:'The strike goes on',
@@ -6617,7 +6617,8 @@ function driveAction(s,did,act){
 }
 function talksDemand(s,c){
   const n=openLocs(c).length||1, share=unionLocs(c).length/n, h=s.history.months.slice(-12), rev=sum(h.map(x=>x.rev)), ni=sum(h.map(x=>x.ni));
-  return Math.round((0.035+share*0.04+(rev>0&&ni/rev>0.08?0.02:0)+rnd(s)*0.025)*200)/200;
+  // a raise on top of market pay (wages already follow the market), so a few points is a lot
+  return Math.round((0.01+share*0.015+(rev>0&&ni/rev>0.08?0.01:0)+rnd(s)*0.01)*200)/200;
 }
 function talksOdds(s,c,kind){
   const L=laborState(c), U=unionLocs(c), mor=U.length? sum(U.map(l=>l.morale))/U.length : 55;
@@ -6626,7 +6627,7 @@ function talksOdds(s,c,kind){
 }
 function signContract(s,c,raise){
   const L=laborState(c), lvl=L.contract?L.contract.level:1;
-  for (const l of unionLocs(c)){ l.staff.wage=round2(l.staff.wage*(1+raise)); l.uFloor=l.staff.wage; l.strike=false; l.morale=clamp(l.morale+(raise>0.03?6:2),0,100); }
+  for (const l of unionLocs(c)){ l.staff.wage=round2(l.staff.wage*(1+raise)); l.uFloor=l.staff.wage; l.strike=false; l.morale=clamp(l.morale+(raise>=0.02?6:raise>0?2:-3),0,100); }
   L.contract={raise, t:s.t, ends:s.t+CONTRACT_MONTHS, level:round2(Math.max(1,lvl)*(1+raise))}; L.signed++; L.talksDue=null;
   const wasStrike=!!L.strike; L.strike=null;
   L.log.unshift({t:s.t, text:`Signed a ${CONTRACT_MONTHS/12}-year contract with a ${fmtPct(raise,1)} raise${wasStrike?' after a strike':''}.`}); L.log=L.log.slice(0,10);
@@ -6661,7 +6662,7 @@ function laborMonth(s,ctx){
   // new drives: months of low morale, worse pay, and a union elsewhere in the company make it likelier
   const hasUnion=unionLocs(c).length>0;
   for (const loc of openLocs(c)){ if (loc.union || driveFor(c,loc.id) || (loc.driveCd||0)>s.t) continue;
-    let p = loc.lowMorale>=3 ? 0.1 : (hasUnion && loc.morale<55 ? 0.02 : 0);
+    let p = loc.lowMorale>=3 ? 0.05 : (hasUnion && loc.morale<48 ? 0.01 : 0);
     if (loc.staff.wage<0.97) p*=1.5; if (L.stance==='hard') p*=0.7; if (loc.hq && isBrand(s)) p*=0.5;
     if (p>0 && chance(s,p)) startDrive(s,c,loc,ctx); }
   // contracts expire; the first contract follows the first union
@@ -10878,6 +10879,7 @@ const PATCH_NOTES = [
     'Sandbox mode: set your own starting cash, number of rivals and how fierce they are, the economy (normal, endless boom, long recession or wild swings), how many random events turn up, how hard bad luck hits, and whether you can go bankrupt.',
     'Stocks your company owns now count toward its valuation.',
     'The board is slower to oust a founder: it now takes a year of very low confidence, a minority stake and no fresh investment.',
+    'Fixed: a sneaker or clothing drop delayed by a supply shortage now releases when the stock arrives, instead of getting stuck.',
   ]},
   {v:'1.13', title:'Real estate, more of the world, the board and your own life', items:[
     'Real estate: buy the buildings your locations rent, with cash or a mortgage. Owned buildings pay no rent and rise or fall with the property market. Sale and leaseback frees up cash.',
@@ -11542,6 +11544,10 @@ const GUIDE = [
   ['Real estate','The Real estate tab on the Locations screen lets you buy the buildings your locations rent (with cash or a 70% mortgage over 20 years). An owned building pays no rent, costs about 1.2% of its value a year to keep, and moves with the property market. Sell it any time, or sell and lease it back to free up cash. You can also buy investment property: shops, offices, apartments and warehouses that pay rent every month. Prices follow interest rates: when rates rise, buildings get cheaper.'],
   ['Founder','The Founder screen is your own life, paid from personal cash. Pick a lifestyle, buy homes, cars, art or bigger toys, and take holidays. Your wellbeing rises with a good life and time off and falls with overwork; happy founders lift staff morale, burned-out ones drag it down. Start a foundation with at least $1M: it grants 5% a year to the cause you choose, which helps your reputation, culture or hometown. Possessions count toward your net worth.'],
   ['The board','Once you take outside investment or list your shares, investors get seats on a board of directors. Each director cares about one thing: growth, profit, cash, reputation or staff. The board meets at the end of every quarter, reviews the results and asks you for two promises. Keep a promise and confidence jumps; miss it and confidence falls hard; decline and it dips a little. Confidence changes the valuation in funding rounds, and for a public company it moves shareholder satisfaction. A board below 30 confidence blocks new rounds, and if outside investors own most of the company, a full year of very low confidence gets you replaced. Independent directors (People screen) are steadier and lift the whole board\'s mood.'],
+  ['Labor unions','Staff at a location with months of low morale or below-market pay may start a union drive (People screen). You have three months before the vote: hold listening sessions, bring in consultants (risky) or recognize the union. Union locations share one contract, renegotiated every three years: the raise comes on top of market pay, sets a wage floor, and doubles severance. Turn the union down and they may strike, cutting those locations to skeleton crews. Pick a labor stance: neutral, cooperative (costs money, calmer talks) or hard line (fewer drives, worse mood).'],
+  ['Lawsuits','Customers, staff, suppliers and patent holders sue, more often as you grow. Each case shows the claim, an offer to settle and your odds at trial. Settle, counter (up to twice), hire expert witnesses, or let it go to trial. A law firm, general counsel or in-house team (Finance screen) costs money every month but cuts fees, improves your odds and prevents some suits. Liability insurance pays injury and product claims above a deductible.'],
+  ['Spin-offs','A division that has run for a year and is worth about $15M or more can list on the exchange (Holdings screen). Sell 20%, half or all of it to the public, then keep the rest as an investment or give it to the owners, including you. Shares your company owns count toward its value.'],
+  ['Sandbox','A sandbox game uses your own rules instead of a difficulty: starting cash, zero to six rivals and how fierce they are, the economy, how many random events, how hard bad luck hits, and whether you can go bankrupt. Sandbox games go into the Hall of Fame marked as sandbox; achievements earned there are not kept.'],
   ['Franchising','Once franchising opens, choose who signs: let your quality standards screen applicants, or review each one yourself (more people apply, and a COO can screen for you). <b>Area developers</b> pay up front for several units in one region. Owners judge their profit against your own stores: support them with a training center, field consultants and an ad fund, and keep the royalty fair. Happy owners bring in more applicants and buy more units; unhappy ones walk away. You can also buy a franchise back, or sell one of your own locations to a franchisee.'],
   ['Growing up','Your company moves through five stages, from Startup to Corporation, by revenue (and, for chains, number of locations). Each stage brings different decisions: family loans and local awards early on; consultants, supplier deals and poached executives in the middle; arena deals, activist investors, regulators and senators at the top. The HQ shows your stage.'],
   ['The advisor','The <b>Advisor</b> card on the HQ suggests your best next moves: products to launch, R&D to start, places to expand, executives to hire, jobs to delegate, prices to fix. Many have a one-click button; ✕ hides an idea for six months.'],

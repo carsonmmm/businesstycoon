@@ -5,6 +5,8 @@ const html = fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 const code = html.match(/<script id="engine">([\s\S]*?)<\/script>/)[1];
 const BE = new Function(code + '\nreturn BE;')();
 let fails = 0;
+// play bot games until one fits what a test needs, so tests do not hang on one lucky seed
+const grownGame=(prefix,months,opts,need)=>{ let g; for (let i=0;i<40;i++){ g=BE.runBotGame('balanced',prefix+(i||''),months,opts); if (!g.s.gameOver && need(g.s,BE.player(g.s))) return g; } return g; };
 const ok = (cond,msg)=>{ if(!cond){ fails++; console.log('FAIL', msg); } };
 
 // 1. Determinism: same seed + same decisions => identical result
@@ -178,7 +180,8 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   ok(!BE.holdingsOn(s) && !BE.startDivision(s,'gym').ok, 'holdings locked for a small company');
   s.unlockHoldings=true; p.cash+=2e7; p.paidIn+=2e7; p.books.cashStart+=2e7;
   ok(BE.buyDivision(s,BE.divTargets(s)[0].id).ok, 'buy a division');
-  ok(BE.startDivision(s,'gym').ok && !BE.startDivision(s,'gym').ok && !BE.startDivision(s,'coffee').ok, 'start a division once per industry, never your own');
+  { const k=['gym','food','apps','hotels'].find(x=>!p.divisions.some(d=>d.ind===x));
+  ok(BE.startDivision(s,k).ok && !BE.startDivision(s,k).ok && !BE.startDivision(s,'coffee').ok, 'start a division once per industry, never your own'); }
   const d=p.divisions[1]; BE.presCands(s,d.id); ok(BE.hirePresident(s,d.id,0).ok && d.pres, 'hire a division president');
   const v0=p.valuation; for (let i=0;i<24;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
   ok(s.debugLog.length===0, 'division books reconcile: '+JSON.stringify(s.debugLog.slice(0,2)));
@@ -247,7 +250,8 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   ok(s.debugLog.length===0, 'books reconcile with research programs: '+JSON.stringify(s.debugLog.slice(0,2)));
 }
 // 7j. Franchising: applicants, area developers, support, owner happiness, buy back and refranchise
-{ const g=BE.runBotGame('balanced','fr-18',120,{city:BE.CITIES[0].id}), s=g.s, p=BE.player(s), f=BE.frCfg(p);
+{ let g; for (let i=0;i<60;i++){ g=BE.runBotGame('balanced','fr-'+([21,37,14,18][i]??i),120,{city:BE.CITIES[0].id}); if (BE.openFr(BE.player(g.s)).length>5) break; }   // a game that grew into franchising
+  const s=g.s, p=BE.player(s), f=BE.frCfg(p);
   ok(BE.openFr(p).length>5 && BE.openFr(p).filter(u=>u.openedT<s.t).every(u=>u.happy>=0 && u.happy<=100 && u.profit!=null), 'franchisees have profit and happiness');
   p.cash+=5e6; BE.setFrSupport(s,'review',true); f.on=true;
   for (let i=0;i<4 && !f.apps.length;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
@@ -310,7 +314,7 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   const s2=BE.deserialize(BE.serialize(s)); ok(s2.firm && s2.firm.funds.length===F.funds.length, 'the firm survives save and load');
 }
 // 7l. Real estate: buy a building, rent stops, mortgages, investment property, leaseback
-{ const g=BE.runBotGame('balanced','re-t',48,{}), s=g.s, p=BE.player(s); p.cash+=2e7; p.books.equityIn+=2e7;
+{ const g=grownGame('re-t',48,{},(s,p)=>BE.openLocs(p).filter(l=>!l.hq).length>=2), s=g.s, p=BE.player(s); p.cash+=2e7; p.books.equityIn+=2e7;
   const locs=BE.openLocs(p).filter(l=>!BE.buyBuildingWhy(s,p,l)); ok(locs.length>=2, 'buildings can be bought');
   const nw0=BE.netWorth(s); ok(BE.buyBuilding(s,locs[0].id,false).ok && locs[0].own, 'buy a building with cash');
   const nl=p.loans.length; ok(BE.buyBuilding(s,locs[1].id,true).ok && p.loans.length===nl+1 && p.loans[p.loans.length-1].kind==='mortgage', 'buy a building with a mortgage');

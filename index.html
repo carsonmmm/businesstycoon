@@ -2534,6 +2534,7 @@ function bookMonth(s,c,m){
   if (c.isPlayer && c.re) bookRealEstate(s,c,b);   // buildings and investment property
   if (c.isPlayer && c.board) b.overhead+=boardFeesMonthly(c);   // independent directors' retainers
   if (c.isPlayer && c.labor) b.overhead+=laborFees(s,c);   // labor-management committees
+  if (c.isPlayer && c.legal) b.overhead+=legalMonthly(s,c);   // lawyers, case fees and liability insurance
   // one-off revenue (catering etc.)
   if (b.extraRevenue){ b.revenue+=b.extraRevenue; b.revByProduct.other=(b.revByProduct.other||0)+b.extraRevenue; b.cogs+=b.extraCogs; }
   b.marketing += marketingSpend(c);
@@ -4530,6 +4531,20 @@ const EVENTS = [
    {label:'Make the headline gift', desc:(s,d)=>`${fmtMoney(d.amt)} of personal money.`, cost:()=>0, resolve:(s,d)=>{ const r=donate(s,Math.min(d.amt,s.founder.cash),d.cause); return r.ok?'A standing ovation and good press.':'You cannot cover it after all.'; }},
    {label:'Give a little', desc:(s,d)=>`${fmtMoney(d.amt*0.1)}.`, cost:()=>0, resolve:(s,d)=>{ donate(s,Math.min(d.amt*0.1,s.founder.cash),d.cause); return 'A polite thank-you.'; }},
    {label:'Send regrets', desc:'', cost:()=>0, resolve:()=>'You skip it.'},
+  ]},
+ // ---- lawsuits ----
+ {id:'legal_infringe', cat:'Opportunity', choice:true, cd:24, weight:s=>{ const p=player(s); return hasTech(p,'x_patents') && s.companies.some(c=>!c.isPlayer&&c.alive) ? 0.15 : 0; },
+  title:'A rival copies your patented work',
+  text:(s,d)=>`Your lawyers say ${company(s,d.rid).name} is using one of your patents without paying. They could owe you ${fmtMoney(d.dmg)}.`,
+  data:s=>{ const r=pick(s,s.companies.filter(c=>!c.isPlayer&&c.alive)); return {rid:r.id, dmg:Math.round(Math.max(150000*priceLevel(s),Math.min(r.cash*0.15,3e6*priceLevel(s)))/1000)*1000}; }, options:[
+   {label:'Sue', desc:(s,d)=>`Legal fees up front. About ${Math.round(clamp(0.55+LEGAL_TIERS[legalState(player(s)).tier].odds,0,0.9)*100)}% chance of winning the full amount.`, cost:s=>Math.round(50000*priceLevel(s)),
+    resolve:(s,d)=>{ const p=player(s), r=company(s,d.rid); if (!r||!r.alive) return 'They go out of business before the trial.';
+      if (chance(s,clamp(0.55+LEGAL_TIERS[legalState(p).tier].odds,0,0.9))){ const amt=Math.min(d.dmg,Math.max(0,r.cash)); r.cash-=amt; p.cash+=amt; p.books.divIncome+=amt; p.books.paidNow-=amt; legalState(p).won++; r.rel=clamp((r.rel||0)-15,-100,100);
+        addNews(s,`${p.name} wins a patent case against ${r.name}: ${fmtMoney(amt)} in damages.`,'player',true); return `You win ${fmtMoney(amt)}.`; }
+      legalState(p).lost++; return 'The court finds no infringement. The fees are gone.'; }},
+   {label:'Offer a license', desc:(s,d)=>`They pay about ${fmtMoney(d.dmg*0.3)} now and the matter is closed.`, cost:()=>0,
+    resolve:(s,d)=>{ const p=player(s), r=company(s,d.rid); if (!r||!r.alive) return 'They are gone.'; const amt=Math.round(Math.min(d.dmg*0.3,Math.max(0,r.cash))); r.cash-=amt; p.cash+=amt; p.books.divIncome+=amt; p.books.paidNow-=amt; return `${r.name} takes a license for ${fmtMoney(amt)}.`; }},
+   {label:'Let it go', desc:'Not worth the fight.', cost:()=>0, resolve:()=>'You let it slide.'},
   ]},
  // ---- labor unions ----
  {id:'labor_talks', cat:'People', choice:true, weight:()=>0,
@@ -6591,6 +6606,88 @@ function laborMonth(s,ctx){
     L.talksDue=s.t+99; s.pendingDecisions.push({id:'labor_talks', t:s.t, data:{demand:talksDemand(s,c), first:!L.contract}}); }
   if (!unionLocs(c).length && L.talksDue!=null){ L.talksDue=null; }
 }
+/* ------------------------------ LAWSUITS & LEGAL ------------------- */
+const LEGAL_TIERS = [
+  {name:'No counsel',          cost:0,     odds:0,    fees:1,    freq:1,    lvl:0, desc:'You hire a lawyer only when you are sued, at full hourly rates.'},
+  {name:'Law firm on retainer',cost:4000,  odds:0.08, fees:0.8,  freq:0.9,  lvl:0, desc:'An outside firm that knows your business. Cheaper fees, better odds.'},
+  {name:'General counsel',     cost:18000, odds:0.15, fees:0.6,  freq:0.75, lvl:1, desc:'Your own top lawyer. Catches problems before they become lawsuits.'},
+  {name:'In-house legal team', cost:45000, odds:0.22, fees:0.45, freq:0.6,  lvl:2, desc:'A full department: compliance, contracts and litigation.'},
+];
+const CASE_TYPES = {
+  injury:  {name:'Customer injury',            who:'A customer',              ok:s=>!isBrand(s),                         claim:[40e3,250e3],  merit:[0.3,0.6],  insured:true,  w:s=>1},
+  firing:  {name:'Wrongful termination',       who:'A former employee',       ok:()=>true,                               claim:[50e3,400e3],  merit:[0.25,0.55], w:s=>1+(player(s).mgrQuits||0)*0.1},
+  wages:   {name:'Wage-and-hour class action', who:'Current and former staff', ok:()=>true,                               claim:null,          merit:[0.3,0.65], w:s=>{ const ls=openLocs(player(s)); const w=ls.length?sum(ls.map(l=>l.staff.wage))/ls.length:1; return w<1?2:0.4; }},
+  product: {name:'Product liability',          who:'A customer',              ok:s=>isBrand(s)||['food','drinks','grocery','cars'].includes(s.industry), claim:[100e3,2e6], merit:[0.25,0.55], insured:true, w:s=>1},
+  contract:{name:'Contract dispute',           who:'A supplier',              ok:()=>true,                               claim:[50e3,500e3],  merit:[0.3,0.6],  w:s=>0.8},
+  patent:  {name:'Patent claim',               who:'A patent holding company', ok:s=>isBrand(s)||s.industry==='apps',     claim:[200e3,3e6],   merit:[0.12,0.3], w:s=>1.2},
+  consumer:{name:'Consumer class action',      who:'Customers nationwide',    ok:s=>stageReached(s)>=3,                  claim:null,          merit:[0.2,0.5],  w:s=>0.8},
+};
+const LEGAL_FIRMS=['Hartley & Moss','Bracken Law Group','Sutton Reyes LLP','Dunmore Partners','Castellan & Ward','Pierce Lindgren'];
+function legalState(c){ return c.legal ||= {tier:0, insured:false, cases:[], log:[], nid:1, won:0, lost:0, settled:0, paid:0}; }
+function legalTierWhy(s,k){ const T=LEGAL_TIERS[k]; if (!T) return 'Unknown'; if (stageReached(s)<T.lvl) return `Opens once you are a ${SIZE_STAGES[T.lvl].name}`; return null; }
+function setLegalTier(s,k){ k=+k; const why=legalTierWhy(s,k); if (why) return {ok:false, why}; const L=legalState(player(s)); L.tier=k;
+  return {ok:true, msg:`Legal: ${LEGAL_TIERS[k].name}${LEGAL_TIERS[k].cost?`, ${fmtMoney(LEGAL_TIERS[k].cost*priceLevel(s))} a month`:''}.`}; }
+function insurancePremium(s,c){ return Math.round(Math.max(1500*priceLevel(s), ttmRev(s,c)/12*0.004)); }
+function setInsurance(s,on){ const L=legalState(player(s)); L.insured=!!on; return {ok:true, msg:on?`Liability insurance on: ${fmtMoney(insurancePremium(s,player(s)))} a month.`:'Liability insurance cancelled.'}; }
+function caseFee(s,c,k){ const L=legalState(c); return Math.round((k.claim*0.015+2500*priceLevel(s))*LEGAL_TIERS[L.tier].fees); }
+function legalMonthly(s,c){ const L=c.legal; if (!L) return 0; return LEGAL_TIERS[L.tier].cost*priceLevel(s) + (L.insured?insurancePremium(s,c):0) + sum(L.cases.map(k=>k.fight?caseFee(s,c,k):0)); }
+function winChance(s,c,k){ const L=legalState(c); return clamp(1-k.merit+LEGAL_TIERS[L.tier].odds+(k.prep||0),0.05,0.95); }
+function newCase(s,c,type,ctx){
+  const T=CASE_TYPES[type], L=legalState(c), pl=priceLevel(s), ttm=ttmRev(s,c);
+  let claim;
+  if (type==='wages'){ const fte=sum(openLocs(c).map(l=>l.staff.fte)); claim=fte*rint(s,1500,4000)*pl; }
+  else if (type==='consumer') claim=Math.max(2e6*pl, ttm*(0.01+rnd(s)*0.04));
+  else claim=Math.exp(Math.log(T.claim[0])+rnd(s)*Math.log(T.claim[1]/T.claim[0]))*pl*clamp(Math.sqrt(ttm/(4e6*(IND(s).goalScale||1))),0.3,3);   // plaintiffs ask for what a company can pay
+  claim=Math.round(claim/1000)*1000;
+  const merit=round2(T.merit[0]+rnd(s)*(T.merit[1]-T.merit[0]));
+  const k={id:'lc'+(L.nid++), type, who:T.who, claim, merit, t:s.t, trialT:s.t+rint(s,5,10), fight:true, prep:0, countered:0};
+  k.offer=Math.round(claim*(merit*0.7+0.08)/1000)*1000;
+  L.cases.push(k);
+  const text=`${c.name} is sued: ${T.name.toLowerCase()}, ${fmtMoney(claim)} claimed.`; addNews(s,text,'player',claim>ttm*0.02); if (ctx && claim>ttm*0.02) ctx.headlines.push({text,kind:'player',w:4});
+  return k;
+}
+function caseOf(c,id){ return c.legal ? c.legal.cases.find(k=>k.id===id) : null; }
+function closeCase(s,c,k,how,amt){
+  const L=legalState(c); L.cases=L.cases.filter(x=>x!==k); const T=CASE_TYPES[k.type];
+  let paid=amt||0, covered=0;
+  if (paid>0 && L.insured && T.insured){ const ded=Math.round(25000*priceLevel(s)); covered=Math.max(0,paid-ded); paid-=covered; }
+  if (paid>0) payNow(c,paid,'other',how==='settled'?'Legal settlement':'Court judgment');
+  L.paid+=paid; if (how==='won') L.won++; else if (how==='lost') L.lost++; else L.settled++;
+  L.log.unshift({t:s.t, text:`${T.name} (${fmtMoney(k.claim)} claimed): ${how==='won'?'won at trial':how==='lost'?`lost, ${fmtMoney(amt)} in damages`:`settled for ${fmtMoney(amt)}`}${covered?`, insurance paid ${fmtMoney(covered)}`:''}.`}); L.log=L.log.slice(0,10);
+  return {paid, covered};
+}
+function settleCase(s,id){ const c=player(s), k=caseOf(c,id); if (!k) return {ok:false, why:'No such case'};
+  const r=closeCase(s,c,k,'settled',k.offer); return {ok:true, msg:`Settled for ${fmtMoney(k.offer)}${r.covered?` (insurance covers ${fmtMoney(r.covered)})`:''}.`}; }
+function counterCase(s,id){ const c=player(s), k=caseOf(c,id); if (!k) return {ok:false, why:'No such case'};
+  if (k.countered>=2) return {ok:false, why:'They will not negotiate further before trial'};
+  k.countered++; const low=Math.round(k.offer*0.6/1000)*1000;
+  if (chance(s,clamp(0.6-k.merit*0.6+LEGAL_TIERS[legalState(c).tier].odds,0.1,0.85))){ const r=closeCase(s,c,k,'settled',low); return {ok:true, msg:`They accept ${fmtMoney(low)}. Case closed${r.covered?` (insurance covers ${fmtMoney(r.covered)})`:''}.`}; }
+  k.offer=Math.round(k.offer*1.05/1000)*1000; return {ok:true, msg:`They turn down ${fmtMoney(low)} and raise their ask to ${fmtMoney(k.offer)}.`};
+}
+function expertCost(s,k){ return Math.round(Math.max(5000*priceLevel(s),k.claim*0.06)/100)*100; }
+function prepCase(s,id){ const c=player(s), k=caseOf(c,id); if (!k) return {ok:false, why:'No such case'};
+  if (k.prep) return {ok:false, why:'You already hired expert witnesses'}; const cost=expertCost(s,k); if (c.cash<cost) return {ok:false, why:'Not enough cash'};
+  payNow(c,cost,'other','Expert witnesses'); k.prep=0.1; return {ok:true, msg:`Expert witnesses hired for ${fmtMoney(cost)}. Your odds at trial improve.`}; }
+function legalMonth(s,ctx){
+  const c=player(s); if (!c.alive) return; const L=legalState(c);
+  // trials and drifting offers
+  for (const k of L.cases.slice()){
+    if (s.t>=k.trialT){ const T=CASE_TYPES[k.type];
+      if (chance(s,winChance(s,c,k))){ closeCase(s,c,k,'won',0); addNews(s,`${c.name} wins in court: a jury rejects the ${T.name.toLowerCase()} claim.`,'player',true); }
+      else { const dmg=Math.round(k.claim*(0.5+rnd(s)*0.8)/1000)*1000; const r=closeCase(s,c,k,'lost',dmg);
+        if (k.type==='consumer'||k.type==='product') c.rep=clamp(c.rep-3,0,100);
+        const text=`${c.name} loses a ${T.name.toLowerCase()} case and owes ${fmtMoney(dmg)}${r.covered?' (mostly insured)':''}.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:dmg>ttmRev(s,c)*0.02?6:3}); }
+      continue; }
+    const left=k.trialT-s.t; if (left<=3) k.offer=Math.round(k.offer*(k.merit>0.45?1.04:0.95)/1000)*1000;
+  }
+  // new lawsuits: bigger companies are bigger targets; good lawyers prevent some
+  const base=(0.012+0.008*stageReached(s))*LEGAL_TIERS[L.tier].freq;
+  if (L.cases.length<5 && chance(s,base)){
+    const types=Object.keys(CASE_TYPES).filter(k=>CASE_TYPES[k].ok(s)), w=types.map(k=>CASE_TYPES[k].w(s));
+    let r=rnd(s)*sum(w), i=0; while (i<types.length-1 && (r-=w[i])>0) i++;
+    newCase(s,c,types[i],ctx);
+  }
+}
 /* ------------------------------ BOARD OF DIRECTORS ------------------ */
 // Outside investors or a stock listing bring a board. It meets every quarter, asks for promises and remembers them.
 const BOARD_AGENDAS = {
@@ -6715,8 +6812,9 @@ function boardMonth(s,ctx){
   let warn=null;
   if (conf<30){ B.low++;
     if (!p.pub){ B.block=true;
-      if (B.low>=3 && p.cap.founder<0.5){ s.gameOver={reason:'ousted', t:s.t}; const text=`The board of ${p.name} replaces its founder as CEO.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:9}); return; }
-      warn = B.low>=2 && p.cap.founder<0.5 ? 'The investors on your board control the company and are discussing a new CEO. One more quarter like this and you are out.' : 'The board will not back another funding round until its confidence recovers above 40.'; }
+      const lastIn=Math.max(-99,...p.cap.investors.map(x=>x.t||0));   // investors who just put money in give the CEO a year
+      if (B.low>=4 && conf<25 && p.cap.founder<0.5 && s.t-lastIn>=12){ s.gameOver={reason:'ousted', t:s.t}; const text=`The board of ${p.name} replaces its founder as CEO.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:9}); return; }
+      warn = B.low>=2 && p.cap.founder<0.5 ? 'The investors on your board control the company and are discussing a new CEO. Win back their confidence soon or you will be replaced.' : 'The board will not back another funding round until its confidence recovers above 40.'; }
     else warn='Directors are talking to shareholders behind your back. Shareholder satisfaction is falling.';
   } else { B.low=0; if (conf>=40) B.block=false; }
   // new proposals: the two loudest agendas around the table
@@ -6963,6 +7061,7 @@ function checkChallengeEnd(s,ctx){
 /* ------------------------------ ACHIEVEMENTS (stage 8) -------------- */
 const ttm=h=>sum(h.slice(-12).map(x=>x.rev));
 const ACHIEVEMENTS = [
+  {id:'untouchable', name:'Untouchable', desc:'Win five lawsuits in court.', test:(s)=>!!(player(s).legal&&player(s).legal.won>=5)},
   {id:'commonground', name:'Common Ground', desc:'Sign three union contracts without a single strike.', test:(s)=>{ const L=player(s).labor; return !!(L&&L.signed>=3&&L.strikes===0); }},
   {id:'promises', name:'Promise Keeper', desc:'Keep six promises to your board in a row.', test:(s)=>!!(player(s).board&&player(s).board.streak>=6)},
   {id:'landlord', name:'Landlord', desc:'Own five properties: buildings or investment property.', test:(s)=>{ const p=player(s); return p.locations.filter(l=>l.own).length+((p.re||{}).props||[]).length>=5; }},
@@ -7259,6 +7358,7 @@ function endMonth(s){
   if (p.alive) legacyMonth(s);   // the CEO ages
   if (p.alive) supplyMonth(s,ctx);   // contracts expire; a vendor may miss next month's deliveries
   if (p.alive) laborMonth(s,ctx);   // union drives, votes, contract talks and strikes
+  if (p.alive) legalMonth(s,ctx);   // lawsuits arrive, offers move, trials end
   if (p.alive && s.t%12===11) startExecReview(s,ctx);   // December closes the year: time for executive reviews
   if (p.alive) boardMonth(s,ctx);   // the board meets at the end of each quarter
   // 7. rival AI turns
@@ -7971,7 +8071,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
-  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
+  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
@@ -8348,6 +8448,7 @@ function alerts(){
   if (S.gameOver && S.gameOver.reason!=='bankrupt') return [{cls:S.gameOver.reason==='ousted'?'bad':'good', text:{sold:'You sold the company.',retired:'You retired.',complete:'The challenge is over: '+(S.score?S.score.total+' points, grade '+S.score.grade+'.':''),ousted:'The board voted you out.'}[S.gameOver.reason]+' Look around, then start again from the main menu.', act:'menu', btn:'Main menu'}];
   if (S.gameOver) return [{cls:'bad', text:'The company is bankrupt. Look around, then start a new career from the main menu.', act:'menu', btn:'Main menu'}];
   if (S.pendingDecisions.length) out.push({cls:'bad', text:`${S.pendingDecisions.length} decision${S.pendingDecisions.length>1?'s':''} waiting for you.`, act:'decide', btn:'Decide'});
+  { const G=P().legal, near=G?G.cases.filter(k=>k.trialT-S.t<=1):[]; if (near.length) out.push({cls:'warn', go:'fin', text:`${near.length} lawsuit${near.length>1?'s go':' goes'} to trial at the end of ${near.some(k=>k.trialT<=S.t)?'this':'next'} month. Settle on the Finance screen, or let the jury decide.`}); }
   { const L=P().labor; if (L&&L.strike) out.push({cls:'bad', go:'people', text:`Your union staff are on strike (month ${L.strike.months+1}). Union locations run at about 20% capacity.`});
     if (L&&L.drives.length) out.push({cls:'warn', go:'people', text:`Union drive${L.drives.length>1?'s':''} under way in ${L.drives.map(d=>{ const l=BE.findLoc(S,d.loc); return l?BE.CITY[l.cityId].name:'?'; }).join(', ')}. Votes come ${BE.DRIVE_MONTHS} months after a drive starts.`}); }
   if (S.boardMeeting) out.push({cls:'warn', go:'people', text:`Your ${S.boardMeeting.label} board meeting is waiting: the directors want your answer on ${S.boardMeeting.proposals.length} proposals.`, act:'boardmeeting', btn:'Open'});
@@ -9371,6 +9472,38 @@ function moralePill(m){ return `<span class="mono ${m>=60?'good':m<40?'bad':'war
 function fxDelta(a,b,label,invert){ const d=(a/b-1)*(invert?-1:1); if (Math.abs(d)<0.003) return ''; return `<span class="${d>0?'good':'bad'}">${d>0?'+':'−'}${Math.abs(d*100).toFixed(1)}% ${label}</span>`; }
 function fxSummary(fxNew,fxOld){ return [fxDelta(fxNew.sales,fxOld.sales,'sales'),fxDelta(fxNew.prod,fxOld.prod,'productivity'),fxDelta(fxNew.cost,fxOld.cost,'costs',true)].filter(Boolean).join(' · ')||'<span class="dim">about the same</span>'; }
 function noMgrFx(p,l){ return BE.mgrFx(S,p,Object.assign({},l,{manager:null})); }
+/* ------------------------------ LEGAL ------------------------------- */
+function legalCard(){
+  const p=P(), L=p.legal||{tier:0,insured:false,cases:[],log:[],won:0,lost:0,settled:0,paid:0}, pl=BE.priceLevel(S);
+  const tiers=BE.LEGAL_TIERS.map((X,k)=>{ const why=BE.legalTierWhy(S,k);
+    return `<button class="${L.tier===k?'on':''}" data-legal="tier" data-v="${k}" ${why?'disabled':''} data-tip="${esc(X.desc+(why?' '+why+'.':'')+(X.cost?' '+fmtMoney(X.cost*pl)+' a month.':''))}">${esc(X.name)}</button>`; }).join('');
+  const LT=BE.LEGAL_TIERS[L.tier];
+  const rows=L.cases.map(k=>{ const C=BE.CASE_TYPES[k.type], win=BE.winChance(S,p,k), left=k.trialT-S.t;
+    return `<tr><td><b>${esc(C.name)}</b><div class="hint">${esc(k.who)} · filed ${esc(dateLabel(S,k.t))}${C.insured&&L.insured?' · insured':''}</div></td>
+      <td class="n mono">${fmtMoney(k.claim)}</td><td class="n mono">${Math.round(win*100)}%</td><td class="n mono">${fmtMoney(BE.caseFee(S,p,k))}</td><td class="n">${left<=0?'this month':left+' mo'}</td>
+      <td class="n"><div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:wrap">
+        <button class="btn sm primary" data-legal="settle" data-id="${k.id}" data-tip="Pay their current ask and close the case.">Settle · ${fmtMoney(k.offer)}</button>
+        <button class="btn sm" data-legal="counter" data-id="${k.id}" ${k.countered>=2?'disabled':''} data-tip="Offer 60% of their ask. If they refuse, their ask rises 5%. Twice at most.">Counter · ${fmtMoney(Math.round(k.offer*0.6/1000)*1000)}</button>
+        <button class="btn sm" data-legal="prep" data-id="${k.id}" ${k.prep?'disabled':''} data-tip="Expert witnesses and mock trials: +10 points of win chance.">Experts · ${fmtMoney(BE.expertCost(S,k))}</button></div></td></tr>`; }).join('');
+  const prem=BE.insurancePremium(S,p);
+  return `<div class="card"><h3>Legal<span class="r">${L.cases.length} open case${L.cases.length===1?'':'s'} · ${fmtMoney(BE.legalMonthly(S,p)||0)} a month</span></h3>
+    <div class="row between" style="align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px"><span>Your lawyers</span><div class="seg">${tiers}</div></div>
+    <p class="hint" style="margin-top:0">${esc(LT.desc)} ${LT.odds?`+${Math.round(LT.odds*100)} points of win chance at trial, ${Math.round((1-LT.fees)*100)}% lower case fees and ${Math.round((1-LT.freq)*100)}% fewer lawsuits.`:''}</p>
+    <div class="row between" style="align-items:center;margin-bottom:10px"><span>${T('Liability insurance','Covers damages and settlements in customer injury and product liability cases above a $25K deductible (scaled to prices).')}</span>
+      <button class="btn sm ${L.insured?'primary':''}" data-legal="insure" data-v="${L.insured?0:1}">${L.insured?'Insured · cancel':'Buy cover · '+fmtMoney(prem)+'/mo'}</button></div>
+    ${rows?`<div class="tbl-scroll"><table><thead><tr><th>Case</th><th class="n">Claim</th><th class="n">Win chance</th><th class="n">Fees / mo</th><th class="n">Trial</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="hint">Cases you do not settle go to trial. Win and you pay nothing more; lose and you owe 50% to 130% of the claim.</p>`
+      :`<p class="hint">No open cases. Bigger companies get sued more often.</p>`}
+    ${L.log.length?`<h4 style="margin:12px 0 6px">Closed cases · won ${L.won}, lost ${L.lost}, settled ${L.settled} · ${fmtMoney(L.paid)} paid</h4><ul class="dlglog">${L.log.slice(0,5).map(x=>`<li><span class="hint">${esc(dateLabel(S,x.t))}</span> · ${esc(x.text)}</li>`).join('')}</ul>`:''}</div>`;
+}
+function legalAction(d){
+  const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+  if (d.legal==='tier') return r(BE.setLegalTier(S,+d.v));
+  if (d.legal==='insure') return r(BE.setInsurance(S,d.v==='1'));
+  if (d.legal==='settle'){ const k=BE.caseOf(P(),d.id); askConfirm('Settle this case?',`Pay ${fmtMoney(k.offer)} and close it.`,()=>r(BE.settleCase(S,d.id)),'Settle'); return; }
+  if (d.legal==='counter') return r(BE.counterCase(S,d.id));
+  if (d.legal==='prep') return r(BE.prepCase(S,d.id));
+}
 /* ------------------------------ LABOR ------------------------------- */
 function laborCard(){
   const p=P(), L=p.labor, pl=BE.priceLevel(S), U=BE.unionLocs(p), n=BE.openLocs(p).length;
@@ -9705,7 +9838,9 @@ function renderFin(){
       <div class="sp"></div>${finOwnership()}</div>
   </div>
   <div class="sp"></div>
-  ${finCapital()}`;
+  ${finCapital()}
+  <div class="sp"></div>
+  ${legalCard()}`;
 }
 
 /* ------------------------------ COMPETITION ------------------------- */
@@ -10628,10 +10763,12 @@ function startCash(){ return BE.DIFFICULTY[setup.difficulty].cash*(BE.INDUSTRIES
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.14', title:'Labor unions', tag:'new', items:[
+  {v:'1.14', title:'Labor unions and lawsuits', tag:'new', items:[
     'Labor unions: unhappy, underpaid staff launch organizing drives. Hold listening sessions, bring in consultants or recognize the union, then watch the vote.',
     'A master union contract with wage floors, double severance and lower turnover. Negotiate every three years: accept, meet halfway or hold firm.',
     'Strikes: union locations run on skeleton crews until you settle, they give up, or mediators step in. Pick a labor stance: neutral, cooperative or hard line.',
+    'Lawsuits: customer injuries, wrongful termination, wage class actions, product liability, contract disputes, patent claims and consumer class actions. Settle, counter, hire experts or go to trial.',
+    'A legal team on the Finance screen, from a law firm on retainer to an in-house department, plus liability insurance. Sue rivals who copy your patents.',
   ]},
   {v:'1.13', title:'Real estate, more of the world, the board and your own life', items:[
     'Real estate: buy the buildings your locations rent, with cash or a mortgage. Owned buildings pay no rent and rise or fall with the property market. Sale and leaseback frees up cash.',
@@ -10684,10 +10821,10 @@ const PATCH_NOTES = [
   {v:'0.1', title:'The core loop', items:['Open one location, set prices and staff, and play month by month.']},
 ];
 const PATCH_PLANNED = [
-  ['Lawsuits and a legal team', 'Product claims, contract disputes and patent fights, with an in-house counsel to handle them.'],
   ['Spin-offs', 'List one of your divisions as its own public company and keep a stake.'],
   ['Sandbox mode', 'Choose your starting cash, rivals, economy and events for a custom game.'],
   ['Government contracts', 'Bid for school, hospital and city contracts: steady, long-term revenue with strict rules and public scrutiny.'],
+  ['Customer loyalty programs', 'Points, memberships and app rewards that keep regulars coming back, at a cost to your margins.'],
 ];
 function patchNotesHTML(){
   return `<div class="card" style="margin-bottom:14px"><h3>Coming next <span class="pill warn">planned</span></h3>
@@ -10915,7 +11052,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -10926,6 +11063,7 @@ document.addEventListener('click', e=>{
   if (d.lf){ lifeAction(d); return; }
   if (d.bd){ boardAction(d); return; }
   if (d.lab){ laborAction(d); return; }
+  if (d.legal){ legalAction(d); return; }
   if (d.screen){ if (d.locstabGo) locsTab=d.locstabGo; go(d.screen); return; }
   if (d.setup){ if (d.setup==='start'){ startNew(); return; }
     if (d.setup==='challenge'){ setup.view='new'; setup.mode='challenge'; setup.step=1; showMenu(); return; }
@@ -11287,7 +11425,7 @@ const GUIDE = [
   ['Investments','Found an investment firm with $250K of personal cash (before an IPO, pay yourself an owner\'s draw on the Investments screen). Launch up to five funds: index, growth, value, hedge, bonds, private equity or venture. The firm earns a <b>management fee</b> on outside money every month and a <b>performance fee</b> each December above the fund\'s best level so far (its high-water mark). Beat your benchmark and investors pour money in; lag it and they leave. Hire portfolio managers or pick the stocks yourself, back startups in a venture fund, buy whole companies with borrowed money in a private equity fund, and pay yourself from the firm when it profits. Venture and private equity funds lock money up: they raise new money in a yearly fundraising round instead of taking it every month.'],
   ['Real estate','The Real estate tab on the Locations screen lets you buy the buildings your locations rent (with cash or a 70% mortgage over 20 years). An owned building pays no rent, costs about 1.2% of its value a year to keep, and moves with the property market. Sell it any time, or sell and lease it back to free up cash. You can also buy investment property: shops, offices, apartments and warehouses that pay rent every month. Prices follow interest rates: when rates rise, buildings get cheaper.'],
   ['Founder','The Founder screen is your own life, paid from personal cash. Pick a lifestyle, buy homes, cars, art or bigger toys, and take holidays. Your wellbeing rises with a good life and time off and falls with overwork; happy founders lift staff morale, burned-out ones drag it down. Start a foundation with at least $1M: it grants 5% a year to the cause you choose, which helps your reputation, culture or hometown. Possessions count toward your net worth.'],
-  ['The board','Once you take outside investment or list your shares, investors get seats on a board of directors. Each director cares about one thing: growth, profit, cash, reputation or staff. The board meets at the end of every quarter, reviews the results and asks you for two promises. Keep a promise and confidence jumps; miss it and confidence falls hard; decline and it dips a little. Confidence changes the valuation in funding rounds, and for a public company it moves shareholder satisfaction. A board below 30 confidence blocks new rounds, and if outside investors own most of the company they can replace you. Independent directors (People screen) are steadier and lift the whole board\'s mood.'],
+  ['The board','Once you take outside investment or list your shares, investors get seats on a board of directors. Each director cares about one thing: growth, profit, cash, reputation or staff. The board meets at the end of every quarter, reviews the results and asks you for two promises. Keep a promise and confidence jumps; miss it and confidence falls hard; decline and it dips a little. Confidence changes the valuation in funding rounds, and for a public company it moves shareholder satisfaction. A board below 30 confidence blocks new rounds, and if outside investors own most of the company, a full year of very low confidence gets you replaced. Independent directors (People screen) are steadier and lift the whole board\'s mood.'],
   ['Franchising','Once franchising opens, choose who signs: let your quality standards screen applicants, or review each one yourself (more people apply, and a COO can screen for you). <b>Area developers</b> pay up front for several units in one region. Owners judge their profit against your own stores: support them with a training center, field consultants and an ad fund, and keep the royalty fair. Happy owners bring in more applicants and buy more units; unhappy ones walk away. You can also buy a franchise back, or sell one of your own locations to a franchisee.'],
   ['Growing up','Your company moves through five stages, from Startup to Corporation, by revenue (and, for chains, number of locations). Each stage brings different decisions: family loans and local awards early on; consultants, supplier deals and poached executives in the middle; arena deals, activist investors, regulators and senators at the top. The HQ shows your stage.'],
   ['The advisor','The <b>Advisor</b> card on the HQ suggests your best next moves: products to launch, R&D to start, places to expand, executives to hire, jobs to delegate, prices to fix. Many have a one-click button; ✕ hides an idea for six months.'],

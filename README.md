@@ -421,7 +421,7 @@ Every item on the planned list except a phone layout (the game is built for a de
   - *Seats:* each investor with 5% or more gets a seat (up to four); a listing adds two shareholder seats. You can appoint up to three independent directors (a search fee plus a yearly retainer).
   - *Agendas:* each director cares about growth, profit, cash, reputation or staff.
   - *Quarterly meetings:* the board reviews the quarter and asks for two promises. Keep a promise and confidence rises; miss it and confidence falls further; decline and it dips a little. Skipping the meeting costs confidence too.
-  - *Effects:* confidence scales funding-round valuations (−15% to +15%) and moves shareholder satisfaction for a public company. Below 30, the board blocks new rounds. If outside investors own most of a private company, three bad quarters in a row get you replaced.
+  - *Effects:* confidence scales funding-round valuations (−15% to +15%) and moves shareholder satisfaction for a public company. Below 30, the board blocks new rounds. If outside investors own most of a private company, a year of quarters below 30 (ending under 25, and at least a year after their last investment) gets you replaced.
 - **Events:** a pension fund bids for your property, a big tenant leaves, a roof needs repair, the press notices your lifestyle, burnout, a charity gala, the board demands a CEO coach, a famous executive offers to join the board.
 - **Achievements:** Landlord, Around the World, Barbarian at the Gate, Philanthropist, Promise Keeper.
 

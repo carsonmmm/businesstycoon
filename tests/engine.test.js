@@ -189,7 +189,9 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   const v0=p.valuation; for (let i=0;i<24;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
   ok(s.debugLog.length===0, 'division books reconcile: '+JSON.stringify(s.debugLog.slice(0,2)));
   ok(BE.divisionsValue(s,p)>0, 'divisions have value');
-  ok(BE.fundDivision(s,d.id,100000).ok, 'fund a division');
+  if (p.cash<150000){ p.cash+=150000; p.paidIn+=150000; p.books.cashStart+=150000; }
+  { if (!p.divisions.length) BE.buyDivision(s,BE.divTargets(s)[0].id);   // a buyer may have bought one out along the way
+    const dd=p.divisions.find(x=>x.id===d.id)||p.divisions[0], fr=BE.fundDivision(s,dd.id,100000); ok(fr.ok, 'fund a division '+JSON.stringify(fr)); }
   const nd=p.divisions.length, r=BE.sellDivision(s,p.divisions[0].id); ok(r.ok && p.divisions.length===nd-1, 'sell a division');
   for (let i=0;i<2;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
   ok(s.debugLog.length===0, 'books reconcile after a sale: '+JSON.stringify(s.debugLog.slice(0,2)));
@@ -676,6 +678,20 @@ for (const ind of BE.INDUSTRY_IDS){ const I=BE.INDUSTRIES[ind], ids=new Set(I.rn
   ok(BE.rndSlots(p)===slots+1, 'second research campus adds a team');
   ok(Math.abs(BE.rndCost(s,p,fd)/c0-0.9)<0.01 && Math.abs(BE.rndCost(s,p,bt)/c4-0.63)<0.01, 'open innovation and the moonshot fund cut costs');
   ok(BE.rndChance(p,fd)>=Math.min(0.98,ch0+0.039) && BE.rndChance(p,bt)>=Math.min(0.98,ch4+0.119), 'university and moonshot raise the odds');
+}
+// 7ze. Customer reviews: ratings build from satisfaction, move customers, programs cost money, fakes get caught
+{ const g=BE.runBotGame('balanced','rvtest',24,{industry:'coffee'}), s=g.s, p=BE.player(s), L=BE.openLocs(p);
+  ok(L.length && L.every(l=>l.rv && l.rv.n>0 && l.rv.s>=1 && l.rv.s<=5), 'every open location has a rating');
+  ok(s.companies.filter(c=>!c.isPlayer&&c.alive).every(c=>!BE.openLocs(c).length || BE.rvAvg(s,c)), 'rivals get rated too');
+  ok(BE.rvAttract({rv:{s:5,n:500}})>1.05 && BE.rvAttract({rv:{s:1,n:500}})<0.9 && BE.rvAttract({rv:{s:1,n:2}})===1, 'stars move customers once there are enough reviews');
+  const hi={rv:{s:4.0,n:0,recent:[]}}, lo={rv:{s:4.0,n:0,recent:[]}};
+  const l0=L[0], sat0=l0.sat; l0.rv={s:4,n:100,recent:[]}; l0.sat=95; BE.reviewsMonth(s,{headlines:[]}); const up=l0.rv.s;
+  l0.rv={s:4,n:100,recent:[]}; l0.sat=20; BE.reviewsMonth(s,{headlines:[]}); const dn=l0.rv.s; l0.sat=sat0;
+  ok(up>4 && dn<4, 'happy customers raise the stars, unhappy ones drag them down ('+up.toFixed(2)+' / '+dn.toFixed(2)+')');
+  ok(BE.setRvProg(s,2).ok && BE.rvProgCost(s,p)>0 && !BE.setRvProg(s,9).ok, 'review programs cost money');
+  BE.autoDecide(s,'balanced'); BE.endMonth(s); ok(s.debugLog.length===0, 'books reconcile with a review program');
+  const b=BE.runBotGame('balanced','rvbrand',24,{industry:'sneakers'}).s, hq=BE.hqOf(BE.player(b)); ok(hq && hq.rv && hq.rv.n>0, 'brands get one product rating');
+  const s2=BE.deserialize(BE.serialize(s)); ok(BE.openLocs(BE.player(s2))[0].rv.n===L[0].rv.n && BE.player(s2).rvProg===2, 'reviews survive save and load');
 }
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);

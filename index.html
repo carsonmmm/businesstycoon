@@ -106,6 +106,7 @@ select option{background:var(--panel2);color:var(--text)}
 .techtree .tech{min-width:0;overflow-wrap:anywhere}
 .tech{border:1px solid var(--line2);border-radius:8px;padding:9px 11px;margin-bottom:8px;background:var(--panel2)}
 .tech.compact{padding:6px 10px;margin-bottom:6px}
+.stars{color:#f0c050;letter-spacing:1px;white-space:nowrap} .rvlist .rv{padding:5px 0;border-top:1px solid var(--line2);font-size:13.5px} .rvlist .rv:first-child{border-top:0}
 .wxhaz{display:inline-block;font-size:12px;padding:1px 7px;border-radius:10px;border:1px solid var(--line2);margin:1px 2px 1px 0;white-space:nowrap} .wxhaz.l3{border-color:#8a3b3b;color:#f2a0a0} .wxhaz.l2{border-color:#7a6326;color:#f0cf7a} .tech.compact b{font-size:13px;cursor:help}
 .tech.done{border-color:#1f5134;background:#10241a} .tech.locked{opacity:.55} .tech.active{border-color:#6b5a1f}
 tr.selrow td{background:var(--panel3)}
@@ -2463,7 +2464,7 @@ function simulateStores(s){
       const lf = site.traffic*F.traffic*loc.ramp*(loc.popup?loc.popup.buzz:1)*(0.85+0.3*loc.sat/100)*(0.85+0.15*loc.condition)*en.fx.sales*sf;
       // beyond what the quality justifies, customers balk: a soft ceiling on pricing power
       const over = pi/Math.pow(tierQ(s,c)*(loc.fq||1)*F.q,0.8) - 1.1, balk = over>0 ? Math.exp(-2.5*over) : 1;
-      en.pi=pi; en.A = Math.pow(q,E.a)*Math.pow(b,E.b)*Math.pow(lf,E.c)*Math.pow(1/pi,eEff)*balk*modMult(s,'attract',cityId,c.id,loc.id)*(1+menu[c.id].draw)*tdem[c.id]*(c.target?segAttract(s,c,cityId):1)*(loc.hours?hoursFx(s,loc).draw:1);
+      en.pi=pi; en.A = Math.pow(q,E.a)*Math.pow(b,E.b)*Math.pow(lf,E.c)*Math.pow(1/pi,eEff)*balk*modMult(s,'attract',cityId,c.id,loc.id)*(1+menu[c.id].draw)*tdem[c.id]*(c.target?segAttract(s,c,cityId):1)*(loc.hours?hoursFx(s,loc).draw:1)*rvAttract(loc);
       sumA += en.A; sumAPI += en.A*pi;
     }
     const avgPI = sumAPI/sumA;
@@ -2555,7 +2556,7 @@ function simulateBrand(s){
       const pi=companyPriceIndex(s,c,cityId), b=brandScoreB(c,cityId);
       const over=pi/Math.pow(P.q,0.8)-1.1, balk=over>0? Math.exp(-2.5*over):1;
       const A=Math.pow(P.q,E.a)*Math.pow(b,E.b)*Math.pow(reach,E.c)*Math.pow(1/pi,E.e/Math.sqrt(city.income))*balk*P.satF*P.mgr.sales
-        *modMult(s,'attract',cityId,c.id,null)*(1+P.menu.draw)*P.fx.demand*freshness(s,c)*(c.target?segAttract(s,c,cityId):1);
+        *modMult(s,'attract',cityId,c.id,null)*(1+P.menu.draw)*P.fx.demand*freshness(s,c)*(c.target?segAttract(s,c,cityId):1)*rvAttract(hqOf(c));
       entries.push({P,c,pi,A,reach});
       if (c.subBrands) for (const sb of c.subBrands){ const aw=sb.brand[cityId]||0; if (aw<0.01) continue;   // brands kept alive after a merger compete as themselves
         const bs=Math.max(0.001,aw)*clamp(1+(c.rep-50)/100,0.5,1.5); entries.push({P,c,pi,A:A*Math.pow(bs/b,E.b),reach,sub:true}); } }
@@ -2759,6 +2760,7 @@ function bookMonth(s,c,m){
   if (c.isPlayer && c.gov) bookGov(s,c,b);   // government contracts and the bid team
   if (c.isPlayer && c.recalls && c.recalls.qa) b.overhead+=qaCost(s,c);   // the quality program
   if (c.isPlayer && c.wx && c.wx.ins) b.overhead+=wxPremium(s,c);   // storm insurance
+  if (c.isPlayer && c.rvProg) b.overhead+=rvProgCost(s,c);   // answering reviews
   if (c.loyalty) bookLoyalty(s,c,b);   // rewards given away, running costs, membership fees
   // one-off revenue (catering etc.)
   if (b.extraRevenue){ b.revenue+=b.extraRevenue; b.revByProduct.other=(b.revByProduct.other||0)+b.extraRevenue; b.cogs+=b.extraCogs; }
@@ -2856,7 +2858,7 @@ function updatePeople(s,c,m){
     const value = clamp(0.55 + 1.2*(Math.pow(q,0.8)-r.pi), 0, 1);
     const satT = 100*(0.30*quality + 0.35*service + 0.20*value + 0.15*loc.morale/100) + fx.sat;
     loc.sat = clamp(loc.sat + (satT-loc.sat)*0.4, 0, 100);
-    r.satParts = {quality, service, value, morale:loc.morale/100};
+    r.satParts = {quality, service, value, morale:loc.morale/100}; if (loc.last && !loc.last.building) loc.last.satParts=r.satParts;   // reviews talk about these
     // ramp-up, wear, rent escalation
     if (loc.ramp<1) loc.ramp = Math.min(1, loc.ramp+(IND(s).rampStep||0.05));   // hotels take longer to fill
     loc.condition = Math.max(0.5, loc.condition-0.0015*(c.execs.coo?1-c.execs.coo.skill/200:1)*techFx(s,c).wear*dirBoost(dirForLoc(c,loc)).wear*(loc.hours?hoursFx(s,loc).wear:1));
@@ -5625,6 +5627,26 @@ const EVENTS = [
   ]},
  {id:'burglary_again', cat:'Problem', choice:false, followUp:true, weight:()=>0,
   apply:(s,ctx,d)=>{ payNow(player(s),E$(s,5000),'other','Second break-in'); return `Thieves hit ${player(s).name} again. This time they took more.`; }},
+ {id:'rv_viral', cat:'Problem', choice:true, kinds:['store'], cd:12, weight:s=>openLocs(player(s)).some(l=>l.rv && l.rv.n>=40 && l.rv.s<3.4) ? 0.35 : 0,
+  title:'A one-star review goes viral', text:(s,d)=>`"${d.quote}" A furious review of your ${CITY[d.city].name} ${IND(s).loc} has been shared thousands of times. People are piling on.`,
+  data:s=>{ const l=openLocs(player(s)).filter(x=>x.rv && x.rv.n>=40 && x.rv.s<3.4).sort((a,b)=>a.rv.s-b.rv.s)[0], dg=rvDiagnose(s,l)||{about:'service'}; return {loc:l.id, city:l.cityId, quote:pick(s,RV_TEXT[dg.about].bad)}; }, options:[
+   {label:'Apologize and make it right', desc:'A public apology, a refund and a visit from you. The story turns into one about how you fixed it.', cost:s=>E$(s,4000), resolve:(s,d)=>{ const l=findLoc(s,d.loc); if (l){ l.sat=clamp(l.sat+5,0,100); rvOf(l).s=Math.min(5,rvOf(l).s+0.1); } return 'The reviewer updates the post: "Credit where it\'s due."'; }},
+   {label:'Ignore it', desc:'It will blow over. Probably.', cost:()=>0, resolve:(s,d)=>{ const l=findLoc(s,d.loc); if (l) rvOf(l).s=Math.max(1,rvOf(l).s-0.15*rvProg(player(s)).shield); addMod(s,{kind:'attract', companyId:player(s).id, cityId:d.city, mult:0.95, months:2, label:'Viral bad review'}); return 'It takes a few weeks to fade.'; }},
+   {label:'Reply and set the record straight', desc:'Defend your crew in public. Fans may rally, or it may get worse.', cost:()=>0, resolve:(s,d)=>{ const l=findLoc(s,d.loc); if (chance(s,0.45)){ if (l) rvOf(l).s=Math.min(5,rvOf(l).s+0.05); return 'Regulars jump in to defend you. The thread turns.'; } if (l) rvOf(l).s=Math.max(1,rvOf(l).s-0.3); player(s).rep=clamp(player(s).rep-2,0,100); return 'Your reply gets screenshotted and mocked. It gets worse.'; }},
+  ]},
+ {id:'rv_attack', cat:'Problem', choice:true, cd:24, weight:s=>{ const p=player(s), n=isBrand(s)?1:openLocs(p).length; return n>=(isBrand(s)?1:3) && s.companies.some(c=>!c.isPlayer&&c.alive) ? 0.06 : 0; },
+  title:'Review bombing', text:(s,d)=>`Overnight, hundreds of one-star reviews of ${player(s).name} appeared from brand-new accounts. Your team suspects ${d.rival}.`,
+  data:s=>({rival:pick(s,s.companies.filter(c=>!c.isPlayer&&c.alive)).name}), options:[
+   {label:'Report it to the review sites', desc:'Cheap. They usually take fake reviews down, eventually.', cost:s=>E$(s,1000), resolve:s=>{ if (chance(s,0.7)) return 'The sites remove the fake reviews within a week.'; for (const l of (isBrand(s)?[hqOf(player(s))]:openLocs(player(s)))) if (l) rvOf(l).s=Math.max(1,rvOf(l).s-0.15); return 'Only some come down. Your ratings take a dent.'; }},
+   {label:'Hire a reputation firm', desc:'Lawyers and specialists clean it up properly and fast.', cost:s=>E$(s,12000), resolve:()=>'Every fake review is gone by the end of the week.'},
+   {label:'Ignore it', desc:'Real customers will outvote the fakes over time.', cost:()=>0, resolve:s=>{ for (const l of (isBrand(s)?[hqOf(player(s))]:openLocs(player(s)))) if (l) rvOf(l).s=Math.max(1,rvOf(l).s-0.25*rvProg(player(s)).shield); return 'The stars sag for a while.'; }},
+  ]},
+ {id:'rv_fake_offer', cat:'Opportunity', choice:true, cd:30, weight:s=>{ const a=rvAvg(s,player(s)); return a && a.n>=50 && a.s<4.3 && !(player(s).rvFake&&player(s).rvFake.until>s.t) ? 0.12 : 0; },
+  title:'Five stars, guaranteed', text:(s,d)=>`A "marketing agency" offers to post hundreds of glowing five-star reviews of ${player(s).name} over the next six months. "Everyone does it. Nobody checks."`,
+  data:s=>({}), options:[
+   {label:'Buy the reviews', desc:'Your ratings jump for six months. If the review sites catch it: ratings slashed, a fine and a scandal.', cost:s=>E$(s,6000), resolve:s=>{ player(s).rvFake={until:s.t+6, t:s.t}; return 'The five-star reviews start rolling in. Fingers crossed.'; }},
+   {label:'Decline', desc:'Earn them the honest way.', cost:()=>0, resolve:()=>'You show them the door.'},
+  ]},
  {id:'wx_warn', cat:'Problem', choice:true, weight:()=>0,
   title:'Storm warning',
   text:(s,d)=>`Forecasters expect a ${WX_SEV[d.sev].name} ${WX_KINDS[d.k].name.toLowerCase()} to reach ${CITY[d.city].name} next month. You have ${d.n} ${d.n===1?IND(s).loc:IND(s).locs} there.${WX_INS[wxOf(player(s)).ins].rate?` You carry ${WX_INS[wxOf(player(s)).ins].name.toLowerCase()}.`:' You have no storm insurance.'}`,
@@ -7946,6 +7968,73 @@ function wxStrike(s,ctx,ev){ const K=WX_KINDS[ev.k], city=CITY[ev.cityId], S0=WX
   return entry; }
 // the insurer forgives a claim after two quiet years
 function wxYear(s){ const p=player(s), W=p.wx; if (W && W.load>1 && s.t-W.loadT>=24){ W.load=Math.max(1,W.load/1.12); W.loadT=s.t; } }
+/* ------------------------------ CUSTOMER REVIEWS AND RATINGS -------- */
+// Every customer can leave a review. Stars build up slowly from how satisfied people are (quality, service, value,
+// the crew's mood) and old reviews fade. A good rating pulls customers from rivals; a bad one pushes them away.
+// Stores are rated one location at a time; brands get one rating for the product (an app-store rating for apps).
+const RV_RATE = {visits:0.004, members:0.03, goods:0.006, shelf:0.0008, users:0.002};
+const RV_PROGS = [
+  {name:'No replies',        cost:0,    lift:0,    shield:1,   desc:'Reviews pile up unanswered.'},
+  {name:'Owner replies',     cost:600,  lift:0.04, shield:0.8, desc:'Someone thanks the happy customers and apologizes to the angry ones every week.'},
+  {name:'Community manager', cost:4500, lift:0.08, shield:0.5, desc:'A full-time person answers every review within a day and fixes problems before they spread.'},
+];
+const RV_TEXT = {
+  quality:{ good:['The {unit} was excellent. Best in {city}.','Really high quality. You can tell they care.','Everything was fresh and well made.'],
+            bad:['Quality has gone downhill.','Honestly mediocre. Expected more.','It just wasn\'t very good this time.'] },
+  service:{ good:['In and out in minutes.','Never a long wait, even at the rush.','Fast, friendly, no fuss.'],
+            bad:['Waited forever. Way too busy.','The line was out the door and barely moving.','Understaffed. Took ages.'] },
+  value:  { good:['Great value for the price.','Fair prices for what you get.','Worth every penny.'],
+            bad:['Way overpriced.','Too expensive for what it is.','Prices keep going up. Not worth it anymore.'] },
+  morale: { good:['The staff are lovely.','Friendly crew who clearly like working here.','Staff remembered my name!'],
+            bad:['Staff seemed miserable.','Rude service. Nobody smiled.','The crew looked like they wanted to be anywhere else.'] },
+};
+const RV_BRAND_TEXT = {
+  goods:{ good:['Love them. Bought a second pair.','Exactly as pictured, and they last.','Quality is top notch.'], bad:['Fell apart after a month.','Not worth the money.','Sizing is all over the place.'] },
+  shelf:{ good:['My new favorite. Stocked up.','Tastes great, no weird aftertaste.','Hard to find, worth hunting for.'], bad:['Tastes off lately.','Too sweet and too pricey.','Can never find it in stores.'] },
+  users:{ good:['Use it every day. Five stars.','Smooth, fast and actually useful.','Best app in its category.'], bad:['Too many ads now.','Crashes constantly since the update.','Used to be great. Now it\'s bloated.'] },
+};
+function rvR(s){ const R=s.rvRng ||= {r:1+(hashSeed(String(s.seed||'rv')+':reviews')%2147483645)}; R.r=(R.r*16807)%2147483647; return R.r/2147483647; }   // reviews keep their own dice
+function rvOf(x){ return x.rv ||= {s:4.0, n:0, recent:[]}; }
+function rvProg(c){ return RV_PROGS[c.rvProg||0]; }
+function rvProgCost(s,c){ const P0=rvProg(c); return P0.cost ? Math.round(P0.cost*priceLevel(s)*(1+0.5*sizeTier(s))/100)*100 : 0; }
+function setRvProg(s,k){ k=+k; const p=player(s); if (!RV_PROGS[k]) return {ok:false, why:'Unknown program'}; p.rvProg=k;
+  return {ok:true, msg:`${RV_PROGS[k].name}${k?`: ${fmtMoney(rvProgCost(s,p))} a month`:''}.`}; }
+// what customers pick: a rating with few reviews barely matters
+function rvAttract(x){ const r=x && x.rv; if (!r || r.n<5) return 1; const w=Math.min(1,r.n/60); return clamp(1+0.08*(r.s-4.0)*w, 0.86, 1.08); }
+// the stars this month's customers would give
+function rvExperience(sat,parts,lift){ return clamp(1+4*Math.pow(clamp((sat-15)/80,0,1),0.9)+lift, 1, 5); }
+function rvSnippet(s,loc,avg){ const P=(loc.last&&loc.last.satParts)||null, stars=clamp(Math.round(avg+(rvR(s)-0.5)*2.6),1,5);   // one reviewer, near the average
+  if (isBrand(s)){ const T=RV_BRAND_TEXT[IND(s).model]||RV_BRAND_TEXT.goods; return {t:s.t, stars:stars, text:T[stars>=4?'good':'bad'][Math.floor(rvR(s)*3)], about:'product'}; }
+  if (!P) return null;
+  const keys=Object.keys(RV_TEXT), sorted=keys.slice().sort((a,b)=>P[a]-P[b]), k=stars>=4 ? sorted[sorted.length-1] : sorted[0], pol=stars>=4?'good':'bad';
+  const ind=IND(s), t=RV_TEXT[k][pol][Math.floor(rvR(s)*RV_TEXT[k][pol].length)].replace('{unit}',ind.unit).replace('{city}',CITY[loc.cityId].name);
+  return {t:s.t, stars:stars, text:t, about:k}; }
+function reviewsMonth(s,ctx){
+  const ind=IND(s), rate=RV_RATE[ind.model]||0.003, brand=isBrand(s);
+  for (const c of s.companies){ if (!c.alive) continue; const lift=c.isPlayer?rvProg(c).lift:0, fake=c.isPlayer&&c.rvFake&&c.rvFake.until>s.t ? 0.35 : 0;
+    const units = brand ? [hqOf(c)].filter(Boolean) : openLocs(c);
+    for (const l of units){ const L=l.last; if (!L || L.building) continue;
+      const served = L.served||0;
+      const nNew = Math.max(0, served*rate*(0.7+0.6*rvR(s)));
+      const exp = clamp(rvExperience(l.sat, L.satParts, lift)+fake+(rvR(s)-0.5)*0.3, 1, 5);
+      const R=rvOf(l), old=Math.min(R.n, 4000)*0.94;
+      R.s = (R.s*old + exp*nNew)/Math.max(1e-9, old+nNew); R.n = Math.round(R.n+nNew); R.last=exp;
+      if (c.isPlayer && nNew>=1){ const sn=rvSnippet(s,l,exp); if (sn){ R.recent.unshift(sn); R.recent=R.recent.slice(0,3); } } }
+    // fake reviews get found out
+    if (c.isPlayer && c.rvFake && c.rvFake.until>s.t && rvR(s)<0.07){ c.rvFake.until=s.t; for (const l of units) rvOf(l).s=Math.max(1,rvOf(l).s-0.6);
+      c.rep=clamp(c.rep-6,0,100); const fine=Math.round(25000*priceLevel(s)*(1+sizeTier(s))/1000)*1000; payNow(c,fine,'other','Fake review fine');
+      const text=`Review site flags ${c.name} for buying fake reviews: ratings slashed and a ${fmtMoney(fine)} fine.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:5}); } }
+  // the best-rated get featured
+  const p=player(s); if (p.alive && !s.pendingDecisions.length){ const top=(brand?[hqOf(p)]:openLocs(p)).filter(Boolean).find(l=>l.rv && l.rv.s>=4.6 && l.rv.n>=150 && (l.rv.featT||-99)<s.t-24);
+    if (top && rvR(s)<0.15){ top.rv.featT=s.t; addMod(s,{kind:'attract', companyId:p.id, cityId:brand?null:top.cityId, mult:1.08, months:3, label:'Featured as best-rated'}); p.rep=clamp(p.rep+1,0,100);
+      const text=brand?`${p.name} tops the best-rated list in its category with ${top.rv.s.toFixed(1)} stars.`:`Your ${CITY[top.cityId].name} ${ind.loc} is named one of the best-rated in town: ${top.rv.s.toFixed(1)} stars from ${fmtNum(top.rv.n)} reviews.`;
+      addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:3}); } } }
+// a company's average rating, weighted by reviews
+function rvAvg(s,c){ const us=(isBrand(s)?[hqOf(c)]:openLocs(c)).filter(l=>l && l.rv && l.rv.n>0); const n=sum(us.map(l=>l.rv.n));
+  return n ? {s:sum(us.map(l=>l.rv.s*l.rv.n))/n, n} : null; }
+// what's dragging a location's stars down
+function rvDiagnose(s,l){ const P=l.last&&l.last.satParts; if (!P) return null; const k=Object.keys(P).sort((a,b)=>P[a]-P[b])[0];
+  return {about:k, text:{quality:'Customers want better quality: a higher tier or menu research.', service:'Long waits: add staff, capacity or longer hours.', value:'Customers think it costs too much for what it is.', morale:'An unhappy crew shows: pay, a better manager or training.'}[k]}; }
 /* ------------------------------ BOARD OF DIRECTORS ------------------ */
 // Outside investors or a stock listing bring a board. It meets every quarter, asks for promises and remembers them.
 const BOARD_AGENDAS = {
@@ -8625,6 +8714,7 @@ function endMonth(s){
   if (p.alive) recallMonth(s,ctx);   // hidden defects may come out; new ones may turn up
   if (p.alive) showMonth(s,ctx);   // trade shows booked for this month happen
   weatherMonth(s,ctx);   // storms form, warned ones arrive, insurers pay out
+  reviewsMonth(s,ctx);   // this month's customers leave their reviews
   loyaltyMonth(s,ctx);   // programs fill up with members; rivals copy yours
   if (p.alive) subBrandMonth(s);   // merged brands fade into yours
   if (p.alive) esopMonth(s,ctx);   // option grants vest; leavers return unvested options; the rich may cash out
@@ -9354,6 +9444,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   DEFECTS, RECALL_SEV, QA_TIERS, RECALL_CHOICES, recallState, qaWhy, qaCost, setQA, defectOdds, newDefect, recallOf, recallChoose, comeClean, recallRisk, recallMonth,
   SUCC_PROGRAMS, SUCC_STEPS, succWhy, succSearchFee, succCandidates, succProgramWhy, nameSuccessor, setSuccProgram, succNextWhy, promoteSuccessor, dropSuccessor, completeSuccession, succMonth,
   POPUP_SPOTS, POPUP_KINDS, POPUP_EVENTS, popState, popupSpots, popupSlots, activePopups, popupSpot, popupQuote, popupWhy, openPopup, popupVerdict, popupKeepCost, popupKeepWhy, keepPopup, endPopupEarly, popupEventQuote, popupEventWhy, runPopupEvent,
+  RV_PROGS, RV_RATE, rvOf, rvProg, rvProgCost, setRvProg, rvAttract, rvAvg, rvDiagnose, reviewsMonth,
   WX_KINDS, CITY_HAZARD, WX_INS, WX_SEV, wxState, wxOf, cityRisk, wxPremium, wxPlanCost, setWxInsurance, buyWxPlan, wxOutlook, weatherMonth, wxStrike,
   HOURS, HOURS_IDS, HOURS_DRAW, hoursOn, hoursFixed, hoursWhy, hoursKey, hoursFx, setHours, hoursPreview, hoursAdvice,
   rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, MERGE_PREMIUMS, rivalWorth, playerWorth, rivalDebt, mergeWhy, mergeTerms, proposeMerger, completeMerger, resolveCulture, absorbRival, ESOP_MGR_PCT, ESOP_SWAP, esopState, esopVal, vestFrac, grantsFor, personEquity, esopBoost, swapPayWhy, swapPay, refreshWhy, refreshPct, refreshGrant, setMgrPlan, staffGrantWhy, staffGrant, esopMonth, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
@@ -10290,6 +10381,7 @@ function renderMkt(){
       </tbody></table></div>
   </div>
   <div class="sp"></div>${loyaltyCard()}
+  <div class="sp"></div>${reviewsCard()}
   <div class="sp"></div>${showCard()}
   <div class="sp"></div>${segmentCard()}
   <div class="sp"></div>${identityCard()}`;
@@ -10666,7 +10758,7 @@ function locDetail(l,m){
         <div class="kv" style="margin-top:10px">
           <div class="k">Demand / capacity</div><div class="v">${r?fmtNum(r.demand)+' / '+fmtNum(r.capacity):'—'}</div>
           <div class="k">Manager</div><div class="v">${l.manager?esc(l.manager.name):(p.founderLoc===l.id?'you':l.popup?'<span class="dim">seasonal lead</span>':'<span class="bad">none</span>')} <a href="#" data-screen="people">People ▸</a></div>
-          <div class="k">Morale · skill</div><div class="v">${Math.round(l.morale)} · ${Math.round((l.skill??0.5)*100)}</div>${BE.hoursOn(S)?hoursRow(l):''}</div></div>
+          <div class="k">Morale · skill</div><div class="v">${Math.round(l.morale)} · ${Math.round((l.skill??0.5)*100)}</div>${BE.hoursOn(S)?hoursRow(l):''}<div class="k">Reviews</div><div class="v">${rvCell(l)}</div></div></div>
       <div><h4 style="margin:0 0 6px">Last month</h4>${L.revenue!=null?`<table><tbody>
         <tr><td>Revenue</td>${moneyCell(L.revenue)}</tr><tr><td>Cost of goods</td>${moneyCell(-L.cogs)}</tr>
         <tr><td>Staff, benefits, manager</td>${moneyCell(-(L.wages+L.hiring+(L.benefits||0)+(L.mgr||0)))}</tr><tr><td>Rent</td>${moneyCell(-L.rent)}</tr>
@@ -11157,6 +11249,31 @@ function wxAction(d){ let r;
   if (d.wx==='ins') r=BE.setWxInsurance(S,+d.v);
   else if (d.wx==='plan') r=BE.buyWxPlan(S);
   if (r) afterAction(r.ok?r.msg:r.why); }
+/* ------------------------------ CUSTOMER REVIEWS -------------------- */
+function starBar(v){ const full=Math.floor(v+0.25), half=v-full>=0.25&&v-full<0.75?1:0; return `<span class="stars" aria-label="${v.toFixed(1)} stars">${'★'.repeat(Math.min(5,full))}${half?'⯪':''}<span class="dim">${'★'.repeat(Math.max(0,5-full-half))}</span></span>`; }
+function rvCell(x){ const r=x&&x.rv; if (!r || r.n<1) return '<span class="dim">no reviews yet</span>'; return `${starBar(r.s)} <b class="mono">${r.s.toFixed(1)}</b> <span class="dim">(${fmtNum(r.n)})</span>`; }
+function rvPull(x){ const m=BE.rvAttract(x); return Math.abs(m-1)<0.005?'<span class="dim">—</span>':`<span class="${m>1?'pos':'neg'}">${m>1?'+':''}${Math.round((m-1)*100)}%</span>`; }
+function reviewsCard(){
+  const p=P(), ind=IND(), brand=BE.isBrand(S), avg=BE.rvAvg(S,p), prog=p.rvProg||0;
+  const units=(brand?[BE.hqOf(p)]:BE.openLocs(p)).filter(Boolean);
+  const rivals=S.companies.filter(c=>!c.isPlayer&&c.alive).map(c=>({c,a:BE.rvAvg(S,c)})).filter(x=>x.a).sort((a,b)=>b.a.s-a.a.s);
+  const seg=BE.RV_PROGS.map((R,k)=>`<button class="${prog===k?'on':''}" data-rvp="${k}" data-tip="${esc(R.desc+(k?' Lifts the stars people give by about '+R.lift.toFixed(2)+' and softens review attacks.':''))}">${esc(R.name)}</button>`).join('');
+  const cost=prog?BE.rvProgCost(S,p):0;
+  const recent=units.flatMap(l=>((l.rv||{}).recent||[]).map(x=>Object.assign({where:brand?'':BE.CITY[l.cityId].name},x))).sort((a,b)=>b.t-a.t).slice(0,4);
+  const rows=brand?'':units.slice().sort((a,b)=>((a.rv||{}).s||9)-((b.rv||{}).s||9)).map(l=>{ const dg=BE.rvDiagnose(S,l);
+    return `<tr><td><b>${esc(BE.CITY[l.cityId].name)}</b> <span class="dim">${esc(ind.sites[l.site]?ind.sites[l.site].name:'')}</span></td><td>${rvCell(l)}</td><td class="n">${rvPull(l)}</td>
+      <td class="dim" style="font-size:12.5px">${l.rv&&l.rv.n>=5&&l.rv.s<4.2&&dg?esc(dg.text):''}</td></tr>`; }).join('');
+  const fake=p.rvFake&&p.rvFake.until>S.t;
+  return `<div class="card" data-collapse="reviews"><h3>Customer reviews<span class="r">${avg?`${starBar(avg.s)} ${avg.s.toFixed(1)} · ${fmtNum(avg.n)} reviews`:'no reviews yet'}</span></h3>
+    <p class="hint" style="margin-top:0">${brand?(ind.model==='users'?'People rate the app in the app stores.':'Shoppers rate the product online.'):`Customers rate each ${esc(ind.loc)}.`} ${brand?'Stars follow how happy buyers are with the product and its price.':'Stars follow how satisfied people are: quality, waits, value and how friendly the crew is.'} Old reviews fade, so a rating moves slowly both ways. Once there are enough reviews, a high rating pulls customers from rivals (up to +8%) and a low one pushes them away (down to −14%).</p>
+    ${fake?'<div class="note warn" style="margin-bottom:10px">You are buying fake reviews. Each month there is a chance the review sites catch it.</div>':''}
+    <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span class="hint" style="margin:0">Answering reviews:</span><div class="seg">${seg}</div>${cost?`<span class="dim">${fmtMoney(cost)} a month</span>`:''}</div>
+    ${brand?`<div class="kv"><div class="k">Rating</div><div class="v">${rvCell(units[0])}</div><div class="k">Effect on sales</div><div class="v">${units[0]?rvPull(units[0]):'—'}</div></div>`
+      :rows?`<div class="tbl-scroll"><table class="compact"><thead><tr><th>${esc(ind.loc[0].toUpperCase()+ind.loc.slice(1))}</th><th>Rating</th><th class="n">${T('Pull','How much the rating adds to or takes from the customers this location attracts.')}</th><th>What reviewers complain about</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="dim">No open locations yet.</p>'}
+    ${recent.length?`<div class="sp"></div><div class="rvlist">${recent.map(r=>`<div class="rv"><span>${starBar(r.stars)}</span> <span>“${esc(r.text)}”</span> <span class="dim">${r.where?esc(r.where)+' · ':''}${dateLabel(S,r.t)}</span></div>`).join('')}</div>`:''}
+    ${rivals.length?`<div class="sp"></div><div class="hint" style="margin:0">Rivals: ${rivals.map(x=>`${esc(x.c.name)} ${x.a.s.toFixed(1)}★`).join(' · ')}</div>`:''}
+  </div>`;
+}
 /* ------------------------------ GOVERNMENT CONTRACTS --------------- */
 function govCard(){
   const p=P(), why=BE.govWhy(S);
@@ -12819,7 +12936,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-wx],[data-hrsall]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-wx],[data-rvp],[data-hrsall]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -12836,6 +12953,7 @@ document.addEventListener('click', e=>{
   if (d.rc){ recallAction(d); return; }
   if (d.ts){ tsAction(d); return; }
   if (d.wx){ wxAction(d); return; }
+  if (d.rvp!=null){ const r=BE.setRvProg(S,d.rvp); afterAction(r.msg||r.why); return; }
   if (d.hrsall){ const r=BE.setHours(S,'all',d.hrsall); afterAction(r.ok?r.msg:r.why); return; }
   if (d.pop){ popAction(d); return; }
   if (d.popf && t.tagName!=='SELECT'){ popForm[d.popf]=+d.v; renderScreen(); return; }

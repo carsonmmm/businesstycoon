@@ -570,6 +570,18 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   const h=BE.runBotGame('balanced','succ-r',24).s, hp=BE.player(h); h.pendingDecisions=[]; BE.ceoOf(h).age=60;
   ok(BE.handOver(h,'heir0').ok && h.trans.ready<30 && BE.ceoFx(h,hp).sales<BE.CEO_TRAITS[h.ceo.trait].sales*(1+(h.ceo.skill-60)/400), 'a rushed handover hurts sales for a while');
 }
+// 7z. Product recalls: a defect forces a choice; a full recall costs now, a cover-up that leaks costs more
+{ const mk=(seed)=>{ const g=BE.runBotGame('balanced',seed,30,{industry:'food'}), s=g.s, p=BE.player(s); s.pendingDecisions=[]; p.cash+=1e6; p.books.cashStart+=1e6; p.paidIn+=1e6; return [s,p]; };
+  { const [s,p]=mk('rc-a'); const k=BE.newDefect(s,p,{headlines:[]},'serious'); const i=s.pendingDecisions.findIndex(d=>d.id==='recall_found');
+    ok(k && i>=0, 'a defect asks for a decision'); const rep0=p.rep, cash0=p.cash; BE.resolveDecision(s,i,0);
+    ok(!BE.recallOf(p,k.id) && p.cash<=cash0-k.cost+1 && p.rep<rep0, 'a full recall pays now and ends it'); BE.endMonth(s); ok(s.debugLog.length===0, 'books reconcile after a recall'); }
+  { const [s,p]=mk('rc-b'); const k=BE.newDefect(s,p,{headlines:[]},'dangerous'); BE.resolveDecision(s,s.pendingDecisions.findIndex(d=>d.id==='recall_found'),2);
+    ok(BE.recallOf(p,k.id) && k.status==='wait', 'waiting keeps it open'); const r0=BE.recallRisk(s,k); k.months=3; ok(BE.recallRisk(s,k)>r0, 'the risk rises each month');
+    k.heat=50; const rep0=p.rep; s.pendingDecisions=[]; BE.endMonth(s);
+    ok(!BE.recallOf(p,k.id) && p.recalls.found===1 && p.rep<rep0-5, 'it comes out: forced recall, fine and a reputation hit'); ok(s.debugLog.length===0, 'books reconcile after a cover-up'); }
+  { const [s,p]=mk('rc-c'); const k=BE.newDefect(s,p,{headlines:[]},'minor'); BE.resolveDecision(s,s.pendingDecisions.findIndex(d=>d.id==='recall_found'),1);
+    const r=BE.comeClean(s,k.id); ok(r.ok && !BE.recallOf(p,k.id), 'come clean on a quiet fix'); s.sizeMax=Math.max(1,s.sizeMax||0); const o0=BE.defectOdds(s,p); ok(BE.setQA(s,1).ok && BE.defectOdds(s,p)<o0*0.7, 'a quality program cuts the odds'); }
+}
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

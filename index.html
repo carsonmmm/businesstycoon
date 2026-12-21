@@ -2589,6 +2589,7 @@ function bookMonth(s,c,m){
   if (c.isPlayer && c.labor) b.overhead+=laborFees(s,c);   // labor-management committees
   if (c.isPlayer && c.legal) b.overhead+=legalMonthly(s,c);   // lawyers, case fees and liability insurance
   if (c.isPlayer && c.gov) bookGov(s,c,b);   // government contracts and the bid team
+  if (c.isPlayer && c.recalls && c.recalls.qa) b.overhead+=qaCost(s,c);   // the quality program
   if (c.loyalty) bookLoyalty(s,c,b);   // rewards given away, running costs, membership fees
   // one-off revenue (catering etc.)
   if (b.extraRevenue){ b.revenue+=b.extraRevenue; b.revByProduct.other=(b.revByProduct.other||0)+b.extraRevenue; b.cogs+=b.extraCogs; }
@@ -4665,6 +4666,14 @@ const EVENTS = [
    {label:'Blend the two', desc:'An integration program: costs money, small hit to everyone, culture improves a little.', cost:()=>0, resolve:s=>resolveCulture(s,'blend')},
   ]},
  // ---- government contracts ----
+ {id:'recall_found', cat:'Problem', choice:true, weight:()=>0,
+  title:'A product safety problem',
+  text:(s,d)=>`${d.title}. ${d.early?'Your quality team caught it before many customers were affected.':'Customers have started to complain.'} Severity: ${RECALL_SEV[d.sev].name.toLowerCase()}. A full recall would cost about ${fmtMoney(d.cost)}.`,
+  data:()=>({}), options:[
+   {label:'Full recall', desc:(s,d)=>RECALL_CHOICES.full.desc, cost:(s,d)=>d.cost, resolve:(s,d)=>recallChoose(s,d.id,'full')},
+   {label:'Quiet fix', desc:(s,d)=>RECALL_CHOICES.quiet.desc+` Roughly a ${Math.round(recallRisk(s,{sev:d.sev,status:'quiet',heat:d.early?0.6:1,months:0})*100)}% chance a month that it comes out.`, cost:(s,d)=>Math.round(d.cost*0.4/1000)*1000, resolve:(s,d)=>recallChoose(s,d.id,'quiet')},
+   {label:'Wait and see', desc:(s,d)=>RECALL_CHOICES.wait.desc+` Roughly a ${Math.round(recallRisk(s,{sev:d.sev,status:'wait',heat:d.early?0.6:1,months:0})*100)}% chance a month, and rising.`, cost:()=>0, resolve:(s,d)=>recallChoose(s,d.id,'wait')},
+  ]},
  {id:'succ_poach', cat:'People', choice:true, weight:()=>0,
   title:'A rival wants your successor',
   text:(s,d)=>`${d.rival} has offered ${d.name}, your successor in training, the top job there. ${d.name} is tempted.`,
@@ -5411,7 +5420,7 @@ const EVENTS = [
    {label:'Fix everything now', desc:'Contractors and a re-inspection.', cost:s=>E$(s,5000), resolve:(s,d)=>{ const l=findLoc(s,d.loc); if (l) l.condition=clamp(l.condition+0.1,0,1); return 'You pass the re-inspection a week later.'; }},
    {label:'Appeal the score', desc:'Cheaper, slower, and the sign stays up.', cost:s=>Math.round(800*priceLevel(s)), resolve:(s,d)=>{ addMod(s,{kind:'attract',locId:d.loc,mult:0.85,months:2,label:'Bad inspection score'}); repA(s,-2); return 'Customers notice the grade on the door.'; }},
   ]},
- {id:'quality_recall', cat:'Problem', choice:true, weight:s=>player(s).quality===0?0.4:0.08,
+ {id:'quality_recall', cat:'Problem', choice:true, weight:()=>0,   // replaced by the product recall system (recall_found); kept for old saves
   title:'Product recall', text:s=>`A batch from a cheap supplier failed safety tests. ${player(s).name} has to decide how to handle it.`,
   data:s=>({}), options:[
    {label:'Full voluntary recall', desc:'Costly but honest.', cost:s=>E$(s,9000), resolve:s=>{ repA(s,-1); return 'The recall is handled cleanly. Most customers appreciate it.'; }},
@@ -7399,6 +7408,95 @@ function resolvePoach(s,d,keep){ const S0=s.succ, p=player(s); if (!S0 || S0.nam
   if (keep){ S0.ready=clamp(S0.ready+2,0,100); succLog(s,`Turned down ${d.rival}: retention bonus ${fmtMoney(d.bonus)}.`); return `${S0.name} stays, with a ${fmtMoney(d.bonus)} retention bonus.`; }
   s.succ=null; if (S0.kind==='exec' && p.execs[S0.role]) fireExec(s,p,S0.role,true);
   addNews(s,`${S0.name}, ${p.name}'s heir apparent, leaves to run ${d.rival}.`,'player',true); return `${S0.name} leaves for ${d.rival}. You will need a new successor.`; }
+/* ------------------------------ PRODUCT RECALLS ---------------------- */
+// Sooner or later something you sell turns out to be faulty. Recall it at once and pay for it, fix it quietly and
+// hope nobody notices, or wait and see. Regulators, reporters and lawyers are watching: a defect found by someone
+// else costs far more than one you own up to. A quality program makes defects rarer and catches them earlier.
+const DEFECTS = {
+  coffee:  ['A contaminated milk delivery','Cracked travel mugs that scald','Pastries with an undeclared allergen'],
+  food:    ["Salmonella in a supplier's chicken",'A sauce with undeclared peanuts','Metal shards in a spice blend'],
+  gym:     ['Treadmill belts that snap','Cable machine pulleys that fail','Contaminated protein shakes at the juice bar'],
+  cars:    ['Brake lines on certified pre-owned cars','Faulty tow hitches your service team fitted','Battery fires in used electric cars you sold'],
+  grocery: ['Listeria in store-brand salads','Bakery goods with undeclared allergens','Glass fragments in store-brand jars'],
+  hotels:  ['Faulty smoke detectors in your rooms','Contaminated pool chemicals','In-room heaters that overheat'],
+  sneakers:['Soles that peel off a running model','A toxic dye in one colorway','Kids\' shoes with lead in the eyelets'],
+  clothing:["Flammable fabric in kids' pajamas",'A toxic dye in one denim batch','Buttons that choke toddlers on kidswear'],
+  apps:    ['A bug that exposes user data','Payments that charge users twice','An update that crashes older phones'],
+  drinks:  ['A contaminated bottling run','Labels that understate the caffeine','Cans that burst in the heat'],
+};
+const RECALL_SEV = {
+  minor:    {name:'Minor',     share:[0.03,0.08], rep:1, mod:0.97, find:0.04, fine:0.3, sue:0.05},
+  serious:  {name:'Serious',   share:[0.06,0.15], rep:2, mod:0.95, find:0.08, fine:0.6, sue:0.25},
+  dangerous:{name:'Dangerous', share:[0.10,0.28], rep:4, mod:0.92, find:0.15, fine:1.0, sue:0.6},
+};
+const QA_TIERS = [
+  {name:'No quality program', cost:0,     odds:1,    early:0.1,  lvl:0, desc:'Your managers keep an eye out. Defects tend to be found by customers.'},
+  {name:'Quality inspections',cost:3000,  odds:0.6,  early:0.45, lvl:1, desc:'Spot checks on suppliers and stock. Fewer defects, and you catch many before customers do.'},
+  {name:'Quality lab',        cost:12000, odds:0.3,  early:0.8,  lvl:2, desc:'Your own testing lab and a head of product safety. Defects are rare and usually caught in-house, while the batch is small.'},
+];
+const RECALL_CHOICES = {
+  full: {name:'Full recall',     costK:1,    desc:'Announce it, pull everything and refund customers. Expensive now, but regulators and reporters move on quickly.'},
+  quiet:{name:'Quiet fix',       costK:0.4,  desc:'Stop selling the batch and fix it without an announcement. Cheaper, unless someone finds out.'},
+  wait: {name:'Wait and see',    costK:0,    desc:'Do nothing yet. Free, but every month raises the odds that a reporter, a regulator or an injured customer finds it first.'},
+};
+function recallState(c){ return c.recalls ||= {qa:0, active:[], log:[], nid:1, total:0, cost:0, found:0}; }
+function qaWhy(s,k){ const T0=QA_TIERS[k]; if (!T0) return 'Unknown'; if (stageReached(s)<T0.lvl) return `Opens once you are a ${SIZE_STAGES[T0.lvl].name.toLowerCase()}`; return null; }
+function qaCost(s,c){ const R=c.recalls; if (!R || !R.qa) return 0; return QA_TIERS[R.qa].cost*priceLevel(s)*Math.max(1,Math.sqrt(Math.max(1,c.locations.length)/3)); }
+function setQA(s,k){ k=+k; const why=qaWhy(s,k); if (why) return {ok:false, why}; const R=recallState(player(s)); R.qa=k;
+  return {ok:true, msg:`${QA_TIERS[k].name}${k?`: ${fmtMoney(qaCost(s,player(s)))} a month`:''}.`}; }
+function defectOdds(s,c){ const R=recallState(c), sp=c.supply;
+  let o=0.011*(c.quality===0?1.8:c.quality>=2?0.8:1)*(sp&&sp.vendor==='budget'?1.4:1)*(1+0.15*stageReached(s))*QA_TIERS[R.qa].odds;
+  return o; }
+function recallBase(s,c){ return Math.max(15000*priceLevel(s), ttmRev(s,c)/12); }
+function newDefect(s,c,ctx,forceSev){ const R=recallState(c), names=DEFECTS[s.industry]||DEFECTS.coffee;
+  const used=new Set(R.active.map(x=>x.title)); const free=names.filter(n=>!used.has(n)); if (!free.length) return null;
+  const title=pick(s,free), early=chance(s,QA_TIERS[R.qa].early);
+  let sev=forceSev || (rnd(s)<0.5?'minor':rnd(s)<0.7?'serious':'dangerous');
+  if (early && !forceSev && sev!=='minor' && chance(s,0.4)) sev = sev==='dangerous'?'serious':'minor';   // caught before it spreads
+  const SV=RECALL_SEV[sev], share=SV.share[0]+rnd(s)*(SV.share[1]-SV.share[0]);
+  const cost=Math.round(recallBase(s,c)*share*(early?0.5:1)*1.3/1000)*1000;
+  const k={id:'rc'+(R.nid++), title, sev, early, cost, t:s.t, status:'new', months:0, heat:early?0.6:1};
+  R.active.push(k); R.total++;
+  s.pendingDecisions.push({id:'recall_found', t:s.t, data:{id:k.id, title, sev, early, cost}});
+  return k; }
+function recallLog(R,t,text){ R.log.unshift({t,text}); R.log=R.log.slice(0,12); }
+function recallOf(c,id){ return c.recalls ? c.recalls.active.find(x=>x.id===id) : null; }
+function recallChoose(s,id,how){ const c=player(s), R=recallState(c), k=recallOf(c,id); if (!k) return 'That problem is already handled.';
+  const SV=RECALL_SEV[k.sev];
+  if (how==='full'){ endRecall(s,c,k,'recalled');
+    c.rep=clamp(c.rep-SV.rep,0,100); addMod(s,{kind:'attract', companyId:c.id, mult:SV.mod, months:2, label:'Recall'});
+    if (k.sev==='dangerous' && chance(s,0.2)) newCase(s,c,'product');
+    const text=`${c.name} recalls ${k.title.charAt(0).toLowerCase()+k.title.slice(1)} and offers full refunds.`; addNews(s,text,'player',k.sev!=='minor');
+    return `The recall is announced. It costs ${fmtMoney(k.cost)}; regulators and reporters give you credit for moving fast.`; }
+  k.status=how; k.pay=how==='quiet'?Math.round(k.cost*0.4/1000)*1000:0; R.cost+=k.pay;
+  recallLog(R,s.t,`${k.title}: ${how==='quiet'?'fixed quietly':'waiting to see'}.`);
+  return how==='quiet' ? 'The batch is pulled and fixed without a word. Now you hope nobody asks.' : 'You hold off. Keep an eye on the Operations screen.'; }
+function endRecall(s,c,k,how){ const R=recallState(c); R.active=R.active.filter(x=>x!==k); R.cost+=how==='recalled'||how==='came clean'?k.cost:0;
+  recallLog(R,s.t,`${k.title}: ${how}.`); }
+function comeClean(s,id){ const c=player(s), k=recallOf(c,id); if (!k || k.status==='new') return {ok:false, why:'Nothing to come clean about'};
+  const cost=Math.round(k.cost*1.1/1000)*1000, SV=RECALL_SEV[k.sev]; if (c.cash<cost) return {ok:false, why:'Not enough cash for the recall'};
+  payNow(c,cost,'other','Product recall'); k.cost=cost; endRecall(s,c,k,'came clean');
+  c.rep=clamp(c.rep-SV.rep*1.6,0,100); addMod(s,{kind:'attract', companyId:c.id, mult:SV.mod, months:3, label:'Late recall'});
+  addNews(s,`${c.name} belatedly recalls ${k.title.charAt(0).toLowerCase()+k.title.slice(1)}.`,'player',true);
+  return {ok:true, msg:`You announce the recall yourself: ${fmtMoney(cost)}. Late, but far better than being caught.`}; }
+function discovered(s,c,k,ctx){ const SV=RECALL_SEV[k.sev], pl=priceLevel(s), R=recallState(c), wait=k.status==='wait';
+  const who=pick(s, k.sev==='dangerous'?['an injured customer\'s lawyer','federal safety regulators','a local TV station']:['a reporter','state regulators','an angry customer\'s viral post']);
+  const forced=Math.round(k.cost*1.3/1000)*1000, fine=Math.round(k.cost*SV.fine*(wait?1.3:1)*(0.7+rnd(s)*0.6)/1000)*1000;
+  payNow(c,forced,'other','Forced product recall'); if (fine) payNow(c,fine,'other','Regulator fine');
+  k.cost=forced+fine; endRecall(s,c,k,`found by ${who}`); R.found++;
+  const hit=SV.rep*(wait?3:2.2); c.rep=clamp(c.rep-hit,0,100);
+  addMod(s,{kind:'attract', companyId:c.id, mult:Math.pow(SV.mod,wait?2.2:1.8), months:4, label:'Recall cover-up'});
+  if (chance(s,Math.min(0.95,SV.sue*2+(wait?0.2:0)))) newCase(s,c,stageReached(s)>=3&&k.sev!=='minor'?'consumer':'product',ctx);
+  if (c.gov && c.gov.active.length) c.gov.record=clamp(c.gov.record-10,0,100);   // agencies read the papers too
+  const text=`${who.charAt(0).toUpperCase()+who.slice(1)} reveals that ${c.name} ${wait?'sat on':'quietly covered up'} ${k.title.charAt(0).toLowerCase()+k.title.slice(1)}. A forced recall${fine?` and a ${fmtMoney(fine)} fine`:''} follow.`;
+  addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:6}); }
+function recallRisk(s,k){ const SV=RECALL_SEV[k.sev]; return clamp(SV.find*(k.status==='wait'?1.6:1)*k.heat*(1+k.months*0.15)*(1+0.1*stageReached(s)),0,0.9); }
+function recallMonth(s,ctx){ const c=player(s); if (!c.alive) return; const R=c.recalls;
+  if (R) for (const k of R.active.slice()){ if (k.status==='new') continue; k.months++;
+    if (chance(s,recallRisk(s,k))){ discovered(s,c,k,ctx); continue; }
+    if (k.status==='wait' && k.sev==='dangerous' && chance(s,0.12)){ k.heat+=0.3; newCase(s,c,!isBrand(s)?'injury':'product',ctx); recallLog(R,s.t,`${k.title}: a customer is hurt and sues.`); }
+    if (k.months>=6){ endRecall(s,c,k,'blew over'); } }
+  if (s.t>=6 && !s.pendingDecisions.some(d=>d.id==='recall_found') && chance(s,defectOdds(s,c))) newDefect(s,c,ctx); }
 /* ------------------------------ BOARD OF DIRECTORS ------------------ */
 // Outside investors or a stock listing bring a board. It meets every quarter, asks for promises and remembers them.
 const BOARD_AGENDAS = {
@@ -8074,6 +8172,7 @@ function endMonth(s){
   if (p.alive) govMonth(s,ctx);   // tenders are decided, contracts run, audits and renewals
   if (p.alive) popupMonth(s,ctx);   // pop-ups count their months and close when the season ends
   if (p.alive) succMonth(s,ctx);   // the successor trains; the new CEO's first two years are judged
+  if (p.alive) recallMonth(s,ctx);   // hidden defects may come out; new ones may turn up
   loyaltyMonth(s,ctx);   // programs fill up with members; rivals copy yours
   if (p.alive) subBrandMonth(s);   // merged brands fade into yours
   if (p.alive) esopMonth(s,ctx);   // option grants vest; leavers return unvested options; the rich may cash out
@@ -8790,6 +8889,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
+  DEFECTS, RECALL_SEV, QA_TIERS, RECALL_CHOICES, recallState, qaWhy, qaCost, setQA, defectOdds, newDefect, recallOf, recallChoose, comeClean, recallRisk, recallMonth,
   SUCC_PROGRAMS, SUCC_STEPS, succWhy, succSearchFee, succCandidates, succProgramWhy, nameSuccessor, setSuccProgram, succNextWhy, promoteSuccessor, dropSuccessor, completeSuccession, succMonth,
   POPUP_SPOTS, POPUP_KINDS, POPUP_EVENTS, popState, popupSpots, popupSlots, activePopups, popupSpot, popupQuote, popupWhy, openPopup, popupVerdict, popupKeepCost, popupKeepWhy, keepPopup, endPopupEarly, popupEventQuote, popupEventWhy, runPopupEvent,
   rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, MERGE_PREMIUMS, rivalWorth, playerWorth, rivalDebt, mergeWhy, mergeTerms, proposeMerger, completeMerger, resolveCulture, absorbRival, ESOP_MGR_PCT, ESOP_SWAP, esopState, esopVal, vestFrac, grantsFor, personEquity, esopBoost, swapPayWhy, swapPay, refreshWhy, refreshPct, refreshGrant, setMgrPlan, staffGrantWhy, staffGrant, esopMonth, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
@@ -9484,7 +9584,8 @@ function renderOps(){
     <div class="card"><h3>Location health</h3><div id="loc-health"></div></div>
   </div>
   <div class="sp"></div>${delegNote('cfo','suppliers','supplier contracts')}${supplyCard()}
-  <div class="sp"></div>${govCard()}`;
+  <div class="sp"></div>${govCard()}
+  <div class="sp"></div>${recallCard()}`;
 }
 /* ---- industry signature panels ---- */
 function renderSignature(){
@@ -10480,6 +10581,28 @@ function popAction(d){
   if (d.pop==='event') return r(BE.runPopupEvent(S,popForm.city,popForm.kind,popForm.months||2,1));
   if (d.pop==='keep') return r(BE.keepPopup(S,d.id));
   if (d.pop==='end') return askConfirm('Close the pop-up?','It closes now and you get the verdict on the city. Nothing more to pay.',()=>r(BE.endPopupEarly(S,d.id)),'Close it');
+}
+/* ------------------------------ PRODUCT SAFETY ---------------------- */
+function recallCard(){
+  const p=P(), R=p.recalls||{qa:0,active:[],log:[],total:0,found:0,cost:0}, pl=BE.priceLevel(S), Q=BE.QA_TIERS[R.qa];
+  const tiers=BE.QA_TIERS.map((X,k)=>{ const w=BE.qaWhy(S,k); return `<button class="${R.qa===k?'on':''}" data-rc="qa" data-v="${k}" ${w?'disabled':''} data-tip="${esc(X.desc+(w?' '+w+'.':''))}">${esc(X.name)}</button>`; }).join('');
+  const sevPill=k=>`<span class="pill ${k==='dangerous'?'bad':k==='serious'?'warn':''}">${BE.RECALL_SEV[k].name}</span>`;
+  const act=R.active.filter(k=>k.status!=='new').map(k=>{ const risk=Math.round(BE.recallRisk(S,k)*100);
+    return `<tr><td><b>${esc(k.title)}</b><div class="hint">${k.status==='quiet'?'Fixed quietly':'Waiting to see'} ${k.months?k.months+' month'+(k.months===1?'':'s')+' ago':'this month'} · blows over in ${6-k.months} month${6-k.months===1?'':'s'} if nobody finds out</div></td><td>${sevPill(k.sev)}</td>
+      <td class="n"><span class="${risk>=15?'bad':risk>=8?'warn':''}">${risk}%</span><div class="hint">a month</div></td>
+      <td class="n"><button class="btn sm" data-rc="clean" data-id="${k.id}" data-tip="Announce a full recall yourself now: ${esc(fmtMoney(Math.round(k.cost*1.1/1000)*1000))}. Costs a bit of reputation, far less than being caught.">Come clean · ${fmtMoney(Math.round(k.cost*1.1/1000)*1000)}</button></td></tr>`; }).join('');
+  const odds=BE.defectOdds(S,p);
+  return `<div class="card"><h3>Product safety and recalls<span class="r">${R.total?`${R.total} problem${R.total===1?'':'s'} so far${R.found?` · ${R.found} exposed`:''}`:'no problems so far'}</span></h3>
+    <div class="row between" style="align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px"><span>${T('Quality program','Makes defects rarer and catches more of them in-house, while the batch is still small and cheaper to recall.')}</span><div class="seg">${tiers}</div></div>
+    <p class="hint" style="margin-top:0">${esc(Q.desc)}${R.qa?` ${fmtMoney(BE.qaCost(S,p))} a month.`:''} Chance of a defect: about ${(odds*1200).toFixed(0)}% a year${p.quality===0?' (cheap ingredients raise it)':''}.</p>
+    ${act?`<h4 style="margin:10px 0 6px">Hidden problems</h4><div class="tbl-scroll"><table class="compact"><thead><tr><th>Problem</th><th>Severity</th><th class="n">${T('Risk','Chance a month that a reporter, a regulator or a customer finds out. It rises each month. Found out, you pay for a forced recall, a fine, a lawsuit and a bigger hit to your name.')}</th><th></th></tr></thead><tbody>${act}</tbody></table></div>`:''}
+    <p class="hint" style="margin-bottom:0">When a defect turns up you decide: a full recall, a quiet fix, or wait and see. Owning up early costs money; being caught costs far more.${R.cost?` Recalls have cost ${fmtMoney(R.cost)} so far.`:''}</p>
+    ${R.log.length?`<h4 style="margin:12px 0 6px">Recent</h4><ul class="dlglog">${R.log.slice(0,5).map(x=>`<li><span class="hint">${esc(dateLabel(S,x.t))}</span> · ${esc(x.text)}</li>`).join('')}</ul>`:''}</div>`;
+}
+function recallAction(d){
+  const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+  if (d.rc==='qa') return r(BE.setQA(S,+d.v));
+  if (d.rc==='clean') return askConfirm('Announce a recall?','You pay for a full recall now and take a smaller hit to your reputation than if someone else finds it.',()=>r(BE.comeClean(S,d.id)),'Announce it');
 }
 /* ------------------------------ GOVERNMENT CONTRACTS --------------- */
 function govCard(){
@@ -12131,7 +12254,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -12145,6 +12268,7 @@ document.addEventListener('click', e=>{
   if (d.legal){ legalAction(d); return; }
   if (d.gov){ govAction(d); return; }
   if (d.succ){ succAction(d); return; }
+  if (d.rc){ recallAction(d); return; }
   if (d.pop){ popAction(d); return; }
   if (d.popf && t.tagName!=='SELECT'){ popForm[d.popf]=+d.v; renderScreen(); return; }
   if (d.loy){ loyaltyAction(d); return; }

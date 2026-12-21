@@ -185,6 +185,22 @@ input[type=range]{accent-color:var(--accent);width:100%}
 .alert{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:6px;background:var(--panel2);border-left:3px solid var(--warn);font-size:13px}
 .alert.bad{border-color:var(--bad)} .alert.good{border-color:var(--good)} .alert.info{border-color:var(--info)}
 .alert .go{margin-left:auto}
+/* collapsible cards and compact lists */
+.cbtn{all:unset;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin:-2px 2px -2px -6px;border-radius:4px;color:var(--dim);font-size:12px;flex-shrink:0;transition:transform .12s}
+.cbtn:hover{background:var(--panel2);color:var(--text)}
+.card.collapsed > h3 .cbtn{transform:rotate(-90deg)}
+.card.collapsed > :not(h3){display:none !important}
+.card.collapsed > h3{margin-bottom:0}
+.card.collapsed{align-self:start}
+.pagehead .viewtools{display:flex;gap:6px;margin-left:auto}
+.pagehead .r ~ .viewtools{margin-left:0}
+table.compact td,table.compact th{padding-top:5px;padding-bottom:5px}
+table.compact td{white-space:nowrap}
+.rn{font:12.5px var(--mono);display:inline-block;min-width:26px;text-align:right}
+.rn.hi{color:var(--good)} .rn.lo{color:var(--bad)}
+.listtools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+.listtools .lab{font-size:12px;color:var(--muted)}
+.ellip{max-width:220px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:bottom}
 .news{display:flex;flex-direction:column}
 .news .it{padding:8px 0;border-bottom:1px solid var(--line);display:flex;gap:10px}
 .news .it:last-child{border:0}
@@ -7445,7 +7461,8 @@ function endMonth(s){
   firmMonth(s,ctx);   // your investment firm, after prices move
   lifeMonth(s,ctx);   // the founder's own life, once you start managing it
   rec.valuation = p.valuation;
-  rec.netWorth = netWorth(s); rec.price = p.pub ? p.pub.price : null; rec.index = s.market.index; rec.mcap = p.pub ? marketCap(p) : null;
+  rec.netWorth = netWorth(s); { const Y=s.history.years[s.startYear+Math.floor((s.t-1)/12)]; if (Y){ Y.valuation=rec.valuation; Y.netWorth=rec.netWorth; } }
+  rec.price = p.pub ? p.pub.price : null; rec.index = s.market.index; rec.mcap = p.pub ? marketCap(p) : null;
   refreshPool(s);
   if (p.alive){ signFranchises(s,p,ctx); refreshTargets(s); }
   // 10. news, milestones, crisis
@@ -8495,10 +8512,25 @@ let fitQueued=false;
 function queueFit(){ if (fitQueued) return; fitQueued=true; requestAnimationFrame(()=>{ fitQueued=false; for (const r of [$('#main'),$('#modalbox')]) if (r){ fitTables(r); fitCharts(r); } }); }
 window.addEventListener('resize',()=>{ document.querySelectorAll('.chartfit').forEach(e=>delete e.dataset.fw); queueFit(); });
 document.addEventListener('DOMContentLoaded',()=>{ const mo=new MutationObserver(queueFit); for (const r of [$('#main'),$('#modalbox')]) if (r) mo.observe(r,{childList:true,subtree:true}); });
+// UI preferences that are not part of a save: collapsed cards, compact lists, sort orders
+const UIP=(()=>{ try{ return JSON.parse(localStorage.getItem('businessEmpire.ui')||'{}')||{}; }catch(e){ return {}; } })();
+function uiSave(){ try{ localStorage.setItem('businessEmpire.ui',JSON.stringify(UIP)); }catch(e){} }
+function cardKey(h3){ let t=''; for (const n of h3.childNodes){ if (n.nodeType===3) t+=n.textContent; else if (!(n.classList&&(n.classList.contains('r')||n.classList.contains('cbtn')))) t+=n.textContent; }
+  return screen+'|'+t.replace(/[\d$.,%·:()\/+-]+/g,' ').replace(/\s+/g,' ').trim().slice(0,40); }
+function decorateCards(root){
+  const col=new Set(UIP.collapsed||[]); let n=0;
+  for (const h3 of root.querySelectorAll('.card > h3')){ const card=h3.parentElement; if (card.children.length<2) continue;
+    const k=cardKey(h3); if (!k.split('|')[1]) continue; n++;
+    const b=document.createElement('button'); b.className='cbtn'; b.dataset.collapse=k; b.setAttribute('aria-label','Collapse or expand'); b.dataset.tip='Collapse or expand this section. Remembered between visits.'; b.textContent='▾'; h3.prepend(b);
+    if (col.has(k)) card.classList.add('collapsed'); }
+  const ph=root.querySelector('.pagehead'); if (ph && n>=3 && !ph.querySelector('.viewtools'))
+    ph.insertAdjacentHTML('beforeend',`<div class="viewtools"><button class="btn sm ghost" data-collapseall="1" data-tip="Fold every section on this screen down to its title.">Collapse all</button><button class="btn sm ghost" data-collapseall="0">Expand all</button></div>`);
+}
+function toggleCollapse(k,on){ const col=new Set(UIP.collapsed||[]); if (on==null) on=!col.has(k); if (on) col.add(k); else col.delete(k); UIP.collapsed=[...col]; }
 function renderScreen(){
   const main=$('#main'); const y=main.scrollTop;
   const f = {hq:renderHQ, ops:renderOps, locs:renderLocs, rnd:renderRnd, mkt:renderMkt, people:renderPeople, fin:renderFin, comp:renderComp, news:renderNews, markets:renderMarkets, firm:renderFirm, life:renderLife, history:renderHistory, holdings:renderHoldings}[screen];
-  main.innerHTML = W(withScreenAlerts(f())); fitTables(main); fitCharts(main); main.scrollTop=y;
+  main.innerHTML = W(withScreenAlerts(f())); decorateCards(main); fitTables(main); fitCharts(main); main.scrollTop=y;
   if (screen==='ops') updateOps();
   if (screen==='mkt') updateMkt();
 }
@@ -8514,6 +8546,7 @@ function withScreenAlerts(html){
 function go(id){ screen=id; $('#main').scrollTop=0; renderNav(); renderScreen(); }
 
 /* ------------------------------ ALERTS ------------------------------ */
+let todoAll=false, histMore=0;
 function alerts(){
   const out=[], p=P(), ind=IND(), r=lastRec();
   if (S.gameOver && S.gameOver.reason!=='bankrupt') return [{cls:S.gameOver.reason==='ousted'?'bad':'good', text:{sold:'You sold the company.',retired:'You retired.',complete:'The challenge is over: '+(S.score?S.score.total+' points, grade '+S.score.grade+'.':''),ousted:'The board voted you out.'}[S.gameOver.reason]+' Look around, then start again from the main menu.', act:'menu', btn:'Main menu'}];
@@ -8527,8 +8560,8 @@ function alerts(){
   if (S.crisis) out.push({cls:'bad', go:'fin', text:`Cash crisis: ${S.crisis.monthsLeft} month${S.crisis.monthsLeft===1?'':'s'} to get back above $0 or the company goes bankrupt. Cut costs, raise prices, or raise money.`, act:'crisis', btn:'Options'});
   if (p.cash<0 && !S.crisis) out.push({cls:'bad', go:'fin', text:`Cash is negative (${fmtMoney(p.cash)}). End the month like this and a cash crisis starts. Draw on credit, borrow, or cut spending.`});
   for (const l of p.locations){
-    if (l.manager && l.manager.morale<40) out.push({cls:'warn', go:'people', text:`${l.manager.name}, your ${BE.CITY[l.cityId].name} manager, is unhappy (morale ${Math.round(l.manager.morale)}) and may quit. ${BE.isDelegated(p,'hr','mgrpay')?'Your Head of HR reviews manager pay at the end of the month.':'Pay vs. market and raises matter: give a raise on the People screen, or let your Head of HR handle manager raises.'}`});
-    if (!l.manager && l.status==='open' && p.founderLoc!==l.id) out.push({cls:'bad', go:'people', text:`No manager at ${locName(l)}. Shift leads are covering at a 30 rating. Hire one from the People screen.`});
+    if (l.manager && l.manager.morale<40) out.push({cls:'warn', go:'people', grp:'mgrsad', item:`${l.manager.name} (${BE.CITY[l.cityId].name}, ${Math.round(l.manager.morale)})`, text:`${l.manager.name}, your ${BE.CITY[l.cityId].name} manager, is unhappy (morale ${Math.round(l.manager.morale)}) and may quit. ${BE.isDelegated(p,'hr','mgrpay')?'Your Head of HR reviews manager pay at the end of the month.':'Pay vs. market and raises matter: give a raise on the People screen, or let your Head of HR handle manager raises.'}`});
+    if (!l.manager && l.status==='open' && p.founderLoc!==l.id) out.push({cls:'bad', go:'people', grp:'nomgr', item:locName(l), text:`No manager at ${locName(l)}. Shift leads are covering at a 30 rating. Hire one from the People screen.`});
   }
   for (const r of BE.EXEC_IDS){ const x=p.execs[r]; if (x && x.morale<38) out.push({cls:'warn', go:'people', text:`Your ${BE.EXEC_ROLES[r].name}, ${x.name}, is unhappy (morale ${Math.round(x.morale)}).`}); }
   const building = p.locations.filter(l=>l.status==='building');
@@ -8544,11 +8577,11 @@ function alerts(){
     const L=l.last; if (!L || L.building) continue;
     if (L.util>1.02){ const city=BE.CITY[l.cityId].name, staffBound=L.staffCap<L.equipCap*0.97, coo=BE.isDelegated(p,'coo','staffing');
       /* short-staffed is fixable on the Ops screen: a warning, and urgent only when a lot of demand is lost. A full building is a good problem: info only. */
-      if (staffBound) out.push({cls: coo ? 'info' : L.util>1.12 ? 'bad' : 'warn', go:'ops', text:`Short-staffed in ${city}: about ${fmtNum(L.lost)} ${ind.units} were turned away last month because there were not enough staff on shift (demand was ${fmtPct(L.util-1,0)} above what the team could serve). ${coo?'Your COO sets staffing at the end of each month.':'Add staff in the Staffing section of Operations.'}`});
-      else out.push({cls:'info', go:'locs', text:`${city} is full: demand was ${fmtPct(L.util-1,0)} above what the café can hold (about ${fmtNum(L.lost)} ${ind.units} turned away). Higher prices earn more from the same space, or expand the café on the Locations screen.`}); }
-    else if (L.util<0.6 && l.staff.fte>ind.staff.minCrew) out.push({cls:'warn', go:'ops', text:`Overstaffed in ${BE.CITY[l.cityId].name}: baristas were busy only ${fmtPct(L.util,0)} of the time.`});
-    if (l.morale<45) out.push({cls:'warn', go:'ops', text:`Staff morale is low (${Math.round(l.morale)}). Expect quits, slower service and unhappy customers. Pay vs. market and overwork drive it.`});
-    if (l.sat<55) out.push({cls:'warn', go:'ops', text:`Customer satisfaction is slipping (${Math.round(l.sat)}). It feeds word of mouth and your reputation.`});
+      if (staffBound) out.push({cls: coo ? 'info' : L.util>1.12 ? 'bad' : 'warn', go:'ops', grp:'short', lost:L.lost, coo, item:`${locName(l)} (${Math.round((L.util-1)*100)}% over)`, text:`Short-staffed at ${locName(l)}: about ${fmtNum(L.lost)} ${ind.units} were turned away last month because there were not enough staff on shift (demand was ${fmtPct(L.util-1,0)} above what the team could serve). ${coo?'Your COO sets staffing at the end of each month.':'Add staff in the Staffing section of Operations.'}`});
+      else out.push({cls:'info', go:'locs', grp:'full', lost:L.lost, item:`${locName(l)} (${Math.round((L.util-1)*100)}% over)`, text:`${locName(l)} is full: demand was ${fmtPct(L.util-1,0)} above what the café can hold (about ${fmtNum(L.lost)} ${ind.units} turned away). Higher prices earn more from the same space, or expand the café on the Locations screen.`}); }
+    else if (L.util<0.6 && l.staff.fte>ind.staff.minCrew) out.push({cls:'warn', go:'ops', grp:'over', item:`${locName(l)} (${fmtPct(L.util,0)})`, text:`Overstaffed at ${locName(l)}: baristas were busy only ${fmtPct(L.util,0)} of the time.`});
+    if (l.morale<45) out.push({cls:'warn', go:'ops', grp:'morale', item:`${locName(l)} (${Math.round(l.morale)})`, text:`Staff morale is low at ${locName(l)} (${Math.round(l.morale)}). Expect quits, slower service and unhappy customers. Pay vs. market and overwork drive it.`});
+    if (l.sat<55) out.push({cls:'warn', go:'ops', grp:'sat', item:`${locName(l)} (${Math.round(l.sat)})`, text:`Customer satisfaction is slipping at ${locName(l)} (${Math.round(l.sat)}). It feeds word of mouth and your reputation.`});
   }
   if (r && r.netCF<0 && p.cash>0){ const runway=p.cash/-r.netCF; if (runway<6) out.push({cls:'warn', go:'fin', text:`Cash runway is about ${runway.toFixed(1)} months at last month's burn.`}); }
   const home=p.home, br=p.brand[home];
@@ -8556,7 +8589,24 @@ function alerts(){
   const recentRival = S.news.filter(n=>n.kind==='rival' && n.t===S.t-1).slice(0,2);
   for (const n of recentRival) out.push({cls:'info', go:'comp', text:n.text});
   if (!out.length) out.push({cls:'good', text:'All quiet. Tweak prices or marketing, then end the month.'});
-  return out;
+  return groupAlerts(out);
+}
+// Many locations with the same problem become one line that names them all.
+const ALERT_GROUPS={
+  nomgr:L=>`No manager at ${L.length} locations: ${listItems(L)}. Shift leads are covering at a 30 rating. Hire managers on the People screen.`,
+  mgrsad:L=>`${L.length} managers are unhappy and may quit: ${listItems(L)}. Raise their pay on the People screen.`,
+  short:L=>`Short-staffed at ${L.length} locations, with more demand than the team could serve: ${listItems(L)}. About ${fmtNum(sum(L.map(a=>a.lost||0)))} ${IND().units} were turned away. ${L.every(a=>a.coo)?'Your COO sets staffing at the end of the month.':'Add staff in Operations, or use Staff all to demand.'}`,
+  full:L=>`${L.length} locations are full: ${listItems(L)}. About ${fmtNum(sum(L.map(a=>a.lost||0)))} ${IND().units} were turned away. Higher prices earn more from the same space, or expand them on the Locations screen.`,
+  over:L=>`Overstaffed at ${L.length} locations (share of time staff were busy): ${listItems(L)}.`,
+  morale:L=>`Staff morale is low at ${L.length} locations: ${listItems(L)}. Expect quits and slower service. Pay vs. market and overwork drive it.`,
+  sat:L=>`Customer satisfaction is slipping at ${L.length} locations: ${listItems(L)}. It feeds word of mouth and your reputation.`,
+};
+function listItems(L){ const it=L.map(a=>a.item); return it.length<=6 ? it.join(', ') : it.slice(0,6).join(', ')+` and ${it.length-6} more`; }
+function groupAlerts(out){
+  const G={}, res=[];
+  for (const a of out){ if (!a.grp || !ALERT_GROUPS[a.grp]){ res.push(a); continue; } if (!G[a.grp]){ G[a.grp]=[]; res.push({ph:a.grp}); } G[a.grp].push(a); }
+  return res.map(x=>{ if (!x.ph) return x; const L=G[x.ph]; if (L.length===1) return L[0];
+    const cls=['bad','warn','info','good'].find(c=>L.some(a=>a.cls===c)); return {cls, go:L[0].go, text:ALERT_GROUPS[x.ph](L)}; });
 }
 
 /* ------------------------------ HQ ---------------------------------- */
@@ -8656,7 +8706,7 @@ function execReviewCard(){
 function renderHQ(){
   const p=P(), h=hist().slice(-24), r=lastRec(), ms=BE.nextMilestone(S);
   const labels=chartLabels(h);
-  const al = alerts();
+  const rank={bad:0,warn:1,good:2,info:3}, al = alerts().map((a,i)=>[a,i]).sort((x,y)=>(rank[x[0].cls]??4)-(rank[y[0].cls]??4)||x[1]-y[1]).map(x=>x[0]);
   const MS = BE.milestonesFor(S), done = MS.filter(m=>S.milestones[m.id]!=null).length;
   const spend = r ? [
     {name:'Cost of goods',value:r.cogs,color:PALETTE[0]},{name:'Payroll',value:r.payroll,color:PALETTE[1]},
@@ -8669,11 +8719,12 @@ function renderHQ(){
   <div class="pagehead"><div><h2>Headquarters</h2><p>${esc(BE.CITY[p.home].name)} · Month ${S.t+1} · ${S.sandbox?'<span data-tip="'+esc(sandboxSummary(S.sandbox))+'">Sandbox</span>':esc(BE.DIFFICULTY[S.difficulty].name)}</p></div></div>
   ${renderKPIs()}
   <div class="grid g21">
-    <div class="card"><h3>Revenue, profit and cash<span class="r">last ${h.length||0} months</span></h3>
+    <div class="card" style="align-self:start"><h3>Revenue, profit and cash<span class="r">last ${h.length||0} months</span></h3>
       ${lineChart({series:[{name:'Revenue',color:'#4aa3ff',vals:h.map(x=>x.rev)},{name:'Net income',color:'#2fbf71',vals:h.map(x=>x.ni)},{name:'Cash',color:'#f0b429',vals:h.map(x=>x.cash),dash:true}],labels,h:220})}
       <div class="legend" style="margin-top:6px"><span><i style="background:#4aa3ff"></i>Revenue</span><span><i style="background:#2fbf71"></i>Net income</span><span><i style="background:#f0b429"></i>Cash (dashed)</span></div>
     </div>
-    <div class="card"><h3>To do</h3><div class="alerts">${al.map(a=>`<div class="alert ${a.cls}"><div>${esc(a.text)}</div>${a.go?`<button class="btn sm go" data-screen="${a.go}">Open</button>`:''}${a.act?`<button class="btn sm go primary" data-act="${a.act}">${a.btn}</button>`:''}</div>`).join('')}</div></div>
+    <div class="card" style="align-self:start"><h3>To do<span class="r">${al.length} item${al.length===1?'':'s'}</span></h3><div class="alerts">${(todoAll?al:al.slice(0,8)).map(a=>`<div class="alert ${a.cls}"><div>${esc(a.text)}</div>${a.go?`<button class="btn sm go" data-screen="${a.go}">Open</button>`:''}${a.act?`<button class="btn sm go primary" data-act="${a.act}">${a.btn}</button>`:''}</div>`).join('')}</div>
+      ${al.length>8?`<button class="btn sm ghost" style="margin-top:8px" data-todoall="1">${todoAll?'Show fewer':`Show all ${al.length}`}</button>`:''}</div>
   </div>
   <div class="sp"></div>
   <div class="grid g21">${adviceCard()}${seasonCard()}</div>
@@ -8834,8 +8885,8 @@ function sigSneakers(){
     const arr=(p.orders||[]).filter(o=>o.pid===pr.id).map(o=>`${fmtNum(o.qty)} in ${BE.MONTHS[o.arrive%12]}`).join(', ');
     return `<tr><td>${esc(pr.name)}</td><td class="n ${st.u<fc*0.5?'bad':''}">${fmtNum(st.u)}</td><td class="n" data-tip="${esc(arr||'Nothing on order')}">${fmtNum(on)}</td><td class="n">${fmtNum(fc)}</td>
       <td class="n ${cover!=null&&cover<lead?'warn':''}">${cover==null?'—':cover.toFixed(1)+' mo'}</td>
-      <td class="n"><label class="row" style="gap:4px;justify-content:flex-end"><input type="checkbox" data-autoorder="${pr.id}" ${auto?'checked':''}> auto</label></td>
-      <td class="n"><div class="row" style="justify-content:flex-end;gap:4px"><input type="number" step="50" min="${ind.moq}" value="${q}" data-orderqty="${pr.id}" style="width:80px"><button class="btn sm" data-order="${pr.id}" data-tip="${fmtNum(q)} ${ind.units} at $${unit.toFixed(2)} = ${fmtMoney(q*unit)}. Arrives ${dateLabel(S,S.t+lead)}. 6% off from 5,000 ${ind.units}, 10% off from 20,000.">Order</button></div></td>
+      <td class="n"><label class="row" style="gap:4px;justify-content:flex-end;flex-wrap:nowrap"><input type="checkbox" data-autoorder="${pr.id}" ${auto?'checked':''}> auto</label></td>
+      <td class="n"><div class="row" style="justify-content:flex-end;gap:4px;flex-wrap:nowrap"><input type="number" step="50" min="${ind.moq}" value="${q}" data-orderqty="${pr.id}" style="width:80px"><button class="btn sm" data-order="${pr.id}" data-tip="${fmtNum(q)} ${ind.units} at $${unit.toFixed(2)} = ${fmtMoney(q*unit)}. Arrives ${dateLabel(S,S.t+lead)}. 6% off from 5,000 ${ind.units}, 10% off from 20,000.">Order</button></div></td>
       <td class="n"><input type="number" step="50" min="0" value="${(p.clearance||{})[pr.id]||0}" data-clear="${pr.id}" style="width:70px" data-tip="Pairs to sell off to outlets at half price this month. Frees cash and warehouse space."></td></tr>`; }).join('');
   const drops=(p.drops||[]).slice(-4).reverse();
   const busy=(p.drops||[]).some(d=>d.status==='ordered');
@@ -9022,7 +9073,7 @@ function renderMkt(){
   </div>
   <div class="sp"></div>
   <div class="grid g2">
-    <div class="card"><h3>Awareness and reputation</h3>${lineChart({series:[{name:'Awareness',color:'var(--accent)',vals:h.map(x=>x.aw*100),area:true},{name:'Reputation',color:'#a371f7',vals:h.map(x=>x.rep)}],labels:chartLabels(h),fmt:v=>Math.round(v)+'',h:200})}
+    <div class="card" style="align-self:start"><h3>Awareness and reputation</h3>${lineChart({series:[{name:'Awareness',color:'var(--accent)',vals:h.map(x=>x.aw*100),area:true},{name:'Reputation',color:'#a371f7',vals:h.map(x=>x.rep)}],labels:chartLabels(h),fmt:v=>Math.round(v)+'',h:200})}
       <div class="legend" style="margin-top:6px"><span><i style="background:var(--accent)"></i>Awareness %</span><span><i style="background:#a371f7"></i>Reputation</span></div></div>
     ${Object.keys(p.brand).length>1?`<div class="card"><h3>Brand by city<span class="r">budget is split by number of locations</span></h3>
       <table><thead><tr><th>City</th><th class="n">Locations</th><th class="n">Budget share</th><th class="n">Awareness</th><th class="n">Last month</th></tr></thead><tbody>
@@ -9712,7 +9763,32 @@ function renderPeople(){
       <td class="n" data-tip="Morale. Below ~30 they may resign. Pay vs. market, culture and raises move it.\nStock options: ${fmtPct((x.optGranted||0),2)} of the company, ${Math.round(vest*100)}% vested (4-year vest; unvested options return if they leave within a year).">${moralePill(x.morale)}</td>
       <td class="n" style="white-space:nowrap"><button class="btn sm" data-pp="raise" data-id="${x.id}" data-pct="0.05">+5%</button> <button class="btn sm" data-pp="raise" data-id="${x.id}" data-pct="0.1">+10%</button> <button class="btn sm danger" data-pp="fireexec" data-role="${role}" data-tip="Three months' salary as severance.">Fire</button></td></tr>`; }).join('');
   // location managers
-  const mgrRows = locs.map(l=>{ const m=l.manager, fx=BE.mgrFx(S,p,l), base=noMgrFx(p,l);
+  // view, sort and filter for the managers list (remembered between visits)
+  const mView = UIP.mgrView || (locs.length>6?'compact':'full'), mSort=UIP.mgrSort||'loc', mShow=UIP.mgrShow||'all';
+  const avgR = m=>BE.RATING_KEYS.reduce((t,k)=>t+m.r[k],0)/BE.RATING_KEYS.length;
+  const needs = l=>{ const m=l.manager; return (!m && l.status==='open' && p.founderLoc!==l.id) || (m && (m.morale<50 || avgR(m)<50)) || l.morale<45; };
+  const attnN = locs.filter(needs).length;
+  let mLocs = mShow==='attn' ? locs.filter(needs) : locs.slice();
+  if (mSort==='weak') mLocs.sort((a,b)=>(a.manager?avgR(a.manager):0)-(b.manager?avgR(b.manager):0));
+  else if (mSort==='morale') mLocs.sort((a,b)=>(a.manager?a.manager.morale:-1)-(b.manager?b.manager.morale:-1));
+  else if (mSort==='name') mLocs.sort((a,b)=>locName(a).localeCompare(locName(b)));
+  const seg=(k,cur,opts)=>`<div class="seg">${opts.map(([v,l])=>`<button class="${cur===v?'on':''}" data-mgrv="${k}:${v}">${l}</button>`).join('')}</div>`;
+  const mgrTools = locs.length>1 ? `<div class="listtools"><span class="lab">View</span>${seg('mgrView',mView,[['compact','Compact'],['full','Detailed']])}
+      <span class="lab" style="margin-left:8px">Sort</span>${seg('mgrSort',mSort,[['loc','Opening order'],['name','A–Z'],['weak','Weakest manager'],['morale','Unhappiest']])}
+      <span class="lab" style="margin-left:8px">Show</span>${seg('mgrShow',mShow,[['all',`All ${locs.length}`],['attn',`Needs attention ${attnN}`]])}</div>` : '';
+  const plain = s=>String(s).replace(/<[^>]*>/g,'');
+  const rn = v=>`<span class="rn ${v>=75?'hi':v<45?'lo':''}">${Math.round(v)}</span>`;
+  const mgrRowC = l=>{ const m=l.manager, mkt=m?BE.mgrMarketSalary(S,BE.avgR(m),l.cityId):0;
+    const tip = m ? `${plain(fxSummary(BE.mgrFx(S,p,l),noMgrFx(p,l)))} vs. no manager` : '';
+    return `<tr><td><span class="ellip" title="${esc(locName(l))}">${esc(locName(l))}</span>${l.union?' <span class="pill warn">union</span>':''}${l.strike?' <span class="pill bad">strike</span>':''}</td>
+      <td>${m?`<b data-tip="${esc(tip)}">${esc(m.name)}</b>, ${m.age} ${traitPill(m.trait)}`:(p.founderLoc===l.id?'<span class="warn">You run it</span>':'<span class="bad">No manager</span>')}</td>
+      ${BE.RATING_KEYS.map(k=>`<td class="n">${m?rn(m.r[k]):`<span class="dim mono">${p.founderLoc===l.id?45:30}</span>`}</td>`).join('')}
+      <td class="n">${moralePill(l.morale)}</td>
+      <td class="n">${m?`<span data-tip="Market rate: ${fmtFull(mkt)}/mo">${fmtMoney(m.salary)} <span class="dim">${Math.round(m.salary/mkt*100)}%</span></span>`:'—'}</td>
+      <td class="n">${m?moralePill(m.morale):'—'}</td>
+      <td class="n">${m?`<button class="btn sm" data-pp="raise" data-id="${m.id}" data-pct="0.05">+5%</button> <button class="btn sm danger" data-pp="firemgr" data-loc="${l.id}" data-tip="Two months' salary as severance.">Fire</button>`:''}</td></tr>`; };
+  const mgrTableC = `<div class="tbl-scroll"><table class="compact"><thead><tr><th>Location</th><th>Manager</th><th class="n">${T('Ops','Operations: throughput and speed of service.')}</th><th class="n">${T('Ppl','People: frontline morale, turnover and culture.')}</th><th class="n">${T('Sales','Upselling and local hustle: more customers choose you.')}</th><th class="n">${T('Cost','Cost control: waste, overtime, supplies.')}</th><th class="n">${T('Staff','Frontline staff morale at this location.')}</th><th class="n">Salary</th><th class="n">${T('Mgr','The manager\'s own morale. Under 40 and they may quit.')}</th><th></th></tr></thead><tbody>${mLocs.map(mgrRowC).join('')||'<tr><td colspan="10" class="muted">Nothing needs attention.</td></tr>'}</tbody></table></div>`;
+  const mgrRows = mLocs.map(l=>{ const m=l.manager, fx=BE.mgrFx(S,p,l), base=noMgrFx(p,l);
     const who = m? `<b>${esc(m.name)}</b>, ${m.age} ${traitPill(m.trait)}` : (p.founderLoc===l.id?'<span class="warn">No manager · you run it yourself</span>':'<span class="bad">No manager · shift leads cover</span>');
     const ratings = BE.RATING_KEYS.map(k=>`<td>${m?rbar(m.r[k],null,true):`<span class="dim mono">${p.founderLoc===l.id?45:30}</span>`}</td>`).join('');
     const mkt = m? BE.mgrMarketSalary(S,BE.avgR(m),l.cityId):0;
@@ -9722,17 +9798,20 @@ function renderPeople(){
       <td class="n">${m?`<span data-tip="Ambition ${m.ambition}. Ambitious managers expect a raise every year or so.">${moralePill(m.morale)}</span>`:'—'}</td>
       <td class="n" style="white-space:nowrap">${m?`<button class="btn sm" data-pp="raise" data-id="${m.id}" data-pct="0.05">+5%</button> <button class="btn sm danger" data-pp="firemgr" data-loc="${l.id}" data-tip="Two months' salary as severance.">Fire</button>`:''}</td></tr>`; }).join('');
   // hiring pool
-  const oneCity = locs.every(l=>l.cityId===locs[0].cityId), locOpts = locs.map(l=>`<option value="${l.id}">${esc(oneCity?IND().sites[l.site].name:locName(l))}${l.manager?' (replaces '+esc(l.manager.name.split(' ')[0])+')':''}</option>`).join('');
+  const tgt = locs.find(l=>!l.manager && l.status==='open' && p.founderLoc!==l.id) || locs.find(l=>!l.manager) || locs.slice().sort((a,b)=>avgR(a.manager)-avgR(b.manager))[0];
+  const oneCity = locs.every(l=>l.cityId===locs[0].cityId), locOpts = locs.map(l=>`<option value="${l.id}"${tgt&&l.id===tgt.id?' selected':''}>${esc(oneCity?IND().sites[l.site].name:locName(l))}${l.manager?' (replaces '+esc(l.manager.name.split(' ')[0])+')':''}</option>`).join('');
   const mgrs = S.pool.filter(x=>x.kind==='manager'), execs=S.pool.filter(x=>x.kind==='exec');
-  const tgt = locs.find(l=>!l.manager) || locs[0];
+  const pView = UIP.poolView || (S.pool.filter(x=>x.kind==='manager').length>4?'compact':'full');
   const candRow = c=>{ const known=c.known, exp=c.expires-S.t;
     const fxNew = tgt && known ? BE.mgrFx(S,p,Object.assign({},tgt,{manager:Object.assign({},c,{morale:66})})) : null;
     return `<tr><td><b>${esc(c.name)}</b>, ${c.age} ${traitPill(c.trait)}${c.tag==='internal'?' <span class="pill good" data-tip="Promoted from your own baristas: knows the business, asks 15% less.">internal</span>':''}${c.tag==='search'?' <span class="pill">recruiter</span>':''}
-        <div class="hint">${known? (fxNew?fxSummary(fxNew,BE.mgrFx(S,p,tgt))+' at '+esc(BE.CITY[tgt.cityId].name):'') : 'Ratings are a guess until you interview.'}</div></td>
+        ${pView==='compact'?'':`<div class="hint">${known? (fxNew?fxSummary(fxNew,BE.mgrFx(S,p,tgt))+' at '+esc(BE.CITY[tgt.cityId].name):'') : 'Ratings are a guess until you interview.'}</div>`}</td>
       ${BE.RATING_KEYS.map(k=>`<td>${rbar(c.r[k],c.est[k],known)}</td>`).join('')}
       <td class="n">${fmtMoney(c.salary)}/mo</td><td class="n dim">${exp<=1?'<span class="warn">this month</span>':exp+' mo'}</td>
-      <td class="n" style="min-width:210px">${locs.length>1?`<select data-hireloc="${c.id}" style="display:block;margin:0 0 6px auto;max-width:none" aria-label="Location to manage">${locOpts}</select>`:''}
-        ${known?'':`<button class="btn sm" data-pp="interview" data-id="${c.id}">Interview · ${fmtMoney(BE.candidateCost(S,c))}</button> `}<button class="btn sm primary" data-pp="hire" data-id="${c.id}" data-tip="Signing and onboarding: ${fmtMoney(c.salary*0.25)} now.">Hire</button></td></tr>`; };
+      <td class="${pView==='compact'?'':'n'}" style="min-width:210px${pView==='compact'?';white-space:nowrap':''}">${locs.length>1?`<select data-hireloc="${c.id}" style="${pView==='compact'?'display:inline-block;width:auto;max-width:230px;margin:0 6px 0 0':'display:block;margin:0 0 6px auto;max-width:none'}" aria-label="Location to manage">${locOpts}</select>`:''}
+        ${pView==='compact'
+          ? `<button class="btn sm primary" data-pp="hire" data-id="${c.id}" data-tip="Signing and onboarding: ${fmtMoney(c.salary*0.25)} now.">Hire</button>${known?'':` <button class="btn sm" data-pp="interview" data-id="${c.id}">Interview · ${fmtMoney(BE.candidateCost(S,c))}</button>`}`
+          : `${known?'':`<button class="btn sm" data-pp="interview" data-id="${c.id}">Interview · ${fmtMoney(BE.candidateCost(S,c))}</button> `}<button class="btn sm primary" data-pp="hire" data-id="${c.id}" data-tip="Signing and onboarding: ${fmtMoney(c.salary*0.25)} now.">Hire</button>`}</td></tr>`; };
   const execRow = x=>{ const R=BE.EXEC_ROLES[x.role], exp=x.expires-S.t, known=x.known;
     return `<tr><td><b>${esc(x.name)}</b>, ${x.age} ${traitPill(x.trait)}${x.tag==='search'?' <span class="pill">search firm</span>':''}</td><td><b>${R.name}</b></td>
       <td>${known?rbar(x.skill,null,true):rbar(0,x.est.skill,false)}</td><td class="n">${fmtMoney(x.salary)}/mo</td>
@@ -9773,7 +9852,7 @@ function renderPeople(){
   ${orgChartCard()}
   <div class="sp"></div>
   <div class="card"><h3>Location managers<span class="r">ratings: operations · people · sales · cost control</span></h3>
-    <div class="tbl-scroll"><table><thead><tr><th>Location</th><th>Manager</th><th>${T('Ops','Operations: throughput and speed of service.')}</th><th>${T('People','Frontline morale, turnover and culture.')}</th><th>${T('Sales','Upselling and local hustle: more customers choose you.')}</th><th>${T('Cost','Cost control: waste, overtime, supplies.')}</th><th class="n">Salary</th><th class="n">Morale</th><th></th></tr></thead><tbody>${mgrRows}</tbody></table></div>
+    ${mgrTools}${mView==='compact'?mgrTableC:`<div class="tbl-scroll"><table><thead><tr><th>Location</th><th>Manager</th><th>${T('Ops','Operations: throughput and speed of service.')}</th><th>${T('People','Frontline morale, turnover and culture.')}</th><th>${T('Sales','Upselling and local hustle: more customers choose you.')}</th><th>${T('Cost','Cost control: waste, overtime, supplies.')}</th><th class="n">Salary</th><th class="n">Morale</th><th></th></tr></thead><tbody>${mgrRows||'<tr><td colspan="9" class="muted">Nothing needs attention.</td></tr>'}</tbody></table></div>`}
     <p class="hint" style="margin-bottom:0">Without a manager, you run your first ${esc(ind.loc)} yourself at a 45 rating in everything. Any others fall to shift leads (30). A good manager pays for themselves as you grow.</p></div>
   <div class="sp"></div>
   <div class="card"><h3>Executive team</h3>
@@ -9784,7 +9863,7 @@ function renderPeople(){
   ${delegationCard()}<div class="sp"></div>${execReviewCard()}<div class="sp"></div>${laborCard()}<div class="sp"></div>${boardCard()}
   <div class="sp"></div>
   <div class="card"><h3>Hiring pool<span class="r"><button class="btn sm" data-pp="recruit" data-tip="Three strong manager candidates with narrow, reliable rating estimates.">Recruiting firm · ${fmtMoney(6000*pl)}</button></span></h3>
-    ${mgrs.length?`<h4 style="margin:2px 0 6px">Manager candidates</h4><div class="tbl-scroll"><table><thead><tr><th>Candidate</th><th>Ops</th><th>People</th><th>Sales</th><th>Cost</th><th class="n">Asks</th><th class="n">Available</th><th></th></tr></thead><tbody>${mgrs.map(candRow).join('')}</tbody></table></div>`:'<p class="muted">No manager candidates right now. New people apply every month; better culture attracts better ones.</p>'}
+    ${mgrs.length?`<div class="row between" style="margin:2px 0 6px"><h4 style="margin:0">Manager candidates</h4>${mgrs.length>1?`<div class="seg">${[['compact','Compact'],['full','Detailed']].map(([v,l])=>`<button class="${pView===v?'on':''}" data-mgrv="poolView:${v}">${l}</button>`).join('')}</div>`:''}</div><div class="tbl-scroll"><table class="${pView==='compact'?'compact':''}"><thead><tr><th>Candidate</th><th>Ops</th><th>People</th><th>Sales</th><th>Cost</th><th class="n">Asks</th><th class="n">Available</th><th></th></tr></thead><tbody>${mgrs.map(candRow).join('')}</tbody></table></div>`:'<p class="muted">No manager candidates right now. New people apply every month; better culture attracts better ones.</p>'}
     ${execs.length?`<h4 style="margin:14px 0 6px">Executive candidates</h4><table><thead><tr><th>Candidate</th><th>Role</th><th>Skill</th><th class="n">Asks</th><th class="n">Options</th><th class="n">Available</th><th></th></tr></thead><tbody>${execs.map(execRow).join('')}</tbody></table>`:''}
     <p class="hint" style="margin-bottom:0">Candidates take other jobs if you wait too long. Interviewing narrows a guess to the real ratings.</p></div>`;
 }
@@ -10010,13 +10089,14 @@ function renderHistory(){
   if (histTab==='timeline'){
     const h=hist(), ys=Object.values(S.history.years||{}), p=P();
     const step=Math.max(1,Math.ceil(h.length/120)), hh=h.filter((x,i)=>i%step===0||i===h.length-1);
-    const yrows=ys.map(y=>{ const last=h.filter(x=>S.startYear+Math.floor(x.t/12)===y.year).slice(-1)[0]||{}; return `<tr><td>${y.year}</td><td class="n">${fmtMoney(y.rev)}</td><td class="n ${signCls(y.ni)}">${fmtMoney(y.ni)}</td><td class="n">${fmtMoney(last.valuation||0)}</td><td class="n">${fmtMoney(last.netWorth||0)}</td><td class="n">${last.locs??'—'}</td></tr>`; }).join('');
-    const mom=(S.moments||[]).slice().reverse().slice(0,60);
-    body=`<div class="grid g12"><div class="card"><h3>Valuation and net worth<span class="r">whole run</span></h3>
+    const yrows=ys.map(y=>{ const last=h.filter(x=>S.startYear+Math.floor(x.t/12)===y.year).slice(-1)[0]||{}, val=y.valuation??last.valuation, nw=y.netWorth??last.netWorth;
+      return `<tr><td>${y.year}</td><td class="n">${fmtMoney(y.rev)}</td><td class="n ${signCls(y.ni)}">${fmtMoney(y.ni)}</td><td class="n">${val!=null?fmtMoney(val):'<span class="dim" data-tip="Not recorded in saves from before this update.">—</span>'}</td><td class="n">${nw!=null?fmtMoney(nw):'<span class="dim">—</span>'}</td><td class="n">${y.locs??last.locs??'—'}</td></tr>`; }).join('');
+    const allMom=(S.moments||[]).slice().reverse(), mom=allMom.slice(0,30+histMore);
+    body=`<div class="grid" style="grid-template-columns:minmax(440px,1fr) minmax(0,1.3fr)"><div class="card" style="align-self:start"><h3>Valuation and net worth<span class="r">whole run</span></h3>
         ${lineChart({series:[{name:'Valuation',color:'var(--accent)',vals:hh.map(x=>x.valuation||0),width:2},{name:'Net worth',color:'#7fa7d9',vals:hh.map(x=>x.netWorth||0),width:2}],labels:chartLabels(hh),h:220})}
         <div class="legend" style="margin-top:6px"><span><i style="background:var(--accent)"></i>Valuation</span><span><i style="background:#7fa7d9"></i>Founder net worth</span></div>
         <h4 style="margin-top:14px">Year by year</h4><div style="overflow-x:auto"><table><thead><tr><th>Year</th><th class="n">Revenue</th><th class="n">Profit</th><th class="n">Value</th><th class="n">Net worth</th><th class="n">Locations</th></tr></thead><tbody>${yrows||'<tr><td colspan="6" class="muted">Your first year is under way.</td></tr>'}</tbody></table></div></div>
-      <div class="card"><h3>Key moments</h3>${mom.length?`<div class="news">${mom.map(n=>`<div class="it"><div class="when">${dateLabel(S,n.t)}</div><div>${esc(n.text)}</div></div>`).join('')}</div>`:'<p class="muted">Your story starts now.</p>'}</div></div>`;
+      <div class="card" style="align-self:start"><h3>Key moments<span class="r">${allMom.length} in all</span></h3>${mom.length?`<div class="news">${mom.map(n=>`<div class="it"><div class="when">${dateLabel(S,n.t)}</div><div>${esc(n.text)}</div></div>`).join('')}</div>${allMom.length>mom.length?`<button class="btn sm ghost" style="margin-top:8px" data-hmore="1">Show ${Math.min(40,allMom.length-mom.length)} more</button>`:''}`:'<p class="muted">Your story starts now.</p>'}</div></div>`;
   }
   if (histTab==='ach') body=achHTML(S);
   if (histTab==='hof') body=hofHTML()+'<div class="sp"></div>'+highScoresHTML();
@@ -10874,7 +10954,16 @@ function sandboxStepHTML(){ const SB=BE.SANDBOX, sb=setup.sb;
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.14', title:'Labor unions, lawsuits, spin-offs and sandbox', tag:'new', items:[
+  {v:'1.15', title:'Government contracts, loyalty programs, stock options, mergers and a cleaner screen layout', tag:'new', items:[
+    'Every card can now be folded away with the arrow next to its title, and screens with several cards get Collapse all and Expand all. The game remembers what you folded.',
+    'Location managers: a compact view with one row per location, sorting (opening order, name, weakest manager, unhappiest) and a Needs attention filter. Big companies start in the compact view.',
+    'The hiring pool picks the first location without a manager for you, and has its own compact view.',
+    'The To do list on HQ groups repeated alerts into one line ("3 locations have no manager: ..."), puts problems first, and shows the first eight with a Show all button.',
+    'Alerts now name the exact location (city and neighborhood) instead of just the city.',
+    'History: the year-by-year table shows each year\'s own company value, and Key moments loads 30 at a time.',
+    'Tighter rows in Brand operations and a few other cards so less of the page needs scrolling.',
+  ]},
+  {v:'1.14', title:'Labor unions, lawsuits, spin-offs and sandbox', items:[
     'Labor unions: unhappy, underpaid staff launch organizing drives. Hold listening sessions, bring in consultants or recognize the union, then watch the vote.',
     'A master union contract with wage floors, double severance and lower turnover. Negotiate every three years: accept, meet halfway or hold firm.',
     'Strikes: union locations run on skeleton crews until you settle, they give up, or mediators step in. Pick a labor stance: neutral, cooperative or hard line.',
@@ -11173,7 +11262,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -11199,6 +11288,11 @@ document.addEventListener('click', e=>{
   if (d.bg){ setup.bg=d.bg; showMenu(); return; }
   if (d.city){ setup.city=d.city; showMenu(); return; }
   if (d.diff){ setup.difficulty=d.diff; showMenu(); return; }
+  if (d.collapse){ toggleCollapse(d.collapse); uiSave(); renderScreen(); return; }
+  if (d.collapseall!=null){ for (const b of $('#main').querySelectorAll('[data-collapse]')) toggleCollapse(b.dataset.collapse, d.collapseall==='1'); uiSave(); renderScreen(); return; }
+  if (d.mgrv){ const [k,v]=d.mgrv.split(':'); UIP[k]=v; uiSave(); renderScreen(); return; }
+  if (d.todoall){ todoAll=!todoAll; renderScreen(); return; }
+  if (d.hmore){ histMore+=40; renderScreen(); return; }
   if (d.sb){ if (d.sb==='reset') setup.sb=BE.sandboxClean({}); else { const o=BE.SANDBOX[d.sb]&&BE.SANDBOX[d.sb].opts.find(x=>String(x[0])===d.v); if (o) setup.sb[d.sb]=o[0]; } showMenu(); return; }
   if (d.slotpick){ const cb=slotPickCb; slotPickCb=null; if (cb) cb(d.slotpick); return; }
   if (d.slotdel){ const k=d.slotdel, m=metaOf(k), fromMenu=$('#setup').classList.contains('on');

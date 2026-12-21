@@ -2299,7 +2299,7 @@ function simulateStores(s){
     for (const en of entries){
       const c=en.c, loc=en.loc;
       const scale = purchasingScale(c);
-      const demand = T*en.A/sumA;
+      const demand = T*en.A/sumA*techFx(s,c).freq;   // loyalty brings regulars back more often
       const cap = locCapacity(s,c,loc);
       let served, flow, util, load, lost, extra=null;
       if (members){
@@ -2393,7 +2393,7 @@ function simulateBrand(s){
       let have=0; for (const c of s.companies) if (c.alive) have+=(c.ucity||{})[cityId]||0;
       T*=clamp(1-have/(city.pop*cs.popMult*1e6*ind.addressable),0.05,1); }
     const cr={T, baseT, indepW:ind.independentShare, sumA, avgPI, indepVisits:T*ind.independentShare/sumA, byCompany:{}};
-    for (const en of entries){ const d=T*en.A/sumA; en.P.cityD[cityId]={d, pi:en.pi, reach:en.reach}; en.P.D+=d;
+    for (const en of entries){ const d=T*en.A/sumA*en.P.fx.freq; en.P.cityD[cityId]={d, pi:en.pi, reach:en.reach}; en.P.D+=d;
       cr.byCompany[en.c.id]={served:0, demand:d, revenue:0, locs:0, A:en.A}; }
     res.cities[cityId]=cr;
   }
@@ -2579,6 +2579,7 @@ function bookMonth(s,c,m){
   if (c.isPlayer && c.labor) b.overhead+=laborFees(s,c);   // labor-management committees
   if (c.isPlayer && c.legal) b.overhead+=legalMonthly(s,c);   // lawyers, case fees and liability insurance
   if (c.isPlayer && c.gov) bookGov(s,c,b);   // government contracts and the bid team
+  if (c.loyalty) bookLoyalty(s,c,b);   // rewards given away, running costs, membership fees
   // one-off revenue (catering etc.)
   if (b.extraRevenue){ b.revenue+=b.extraRevenue; b.revByProduct.other=(b.revByProduct.other||0)+b.extraRevenue; b.cogs+=b.extraCogs; }
   b.marketing += marketingSpend(c);
@@ -3251,9 +3252,9 @@ function hasTech(c,id){ return !!c.tech && c.tech[id]!=null; }
 const FX_ADD = new Set(['sat','morale','cardFee','quality','reach','pitch','lead','netShare']);
 const FXC = new WeakMap();
 function techFx(s,c){
-  const sp=c.supply, ft=c.isPlayer?founderTraitOn(s):null, key = s.t+'|'+(ft||'')+'|'+Object.keys(c.tech||{}).length+'|'+Object.keys(c.suppliers||{}).length+'|'+(c.bg||'')+'|'+s.industry+'|'+(sp?sp.vendor+(sp.backup?'b':'')+sp.contract.kind+(sp.contract.until||''):'');
+  const sp=c.supply, ft=c.isPlayer?founderTraitOn(s):null, key = s.t+'|'+(ft||'')+'|'+Object.keys(c.tech||{}).length+'|'+Object.keys(c.suppliers||{}).length+'|'+(c.bg||'')+'|'+s.industry+'|'+(sp?sp.vendor+(sp.backup?'b':'')+sp.contract.kind+(sp.contract.until||''):'')+'|'+(c.loyalty?c.loyalty.tier+c.loyalty.gen+Math.round(c.loyalty.mat*20):'');
   const hit = FXC.get(c); if (hit && hit.key===key) return hit.fx;
-  const ind=IND(s), fx={demand:1,prod:1,overhead:1,wear:1,churn:1,viral:1,userCost:1,arpu:1,holding:1,hype:1,capacity:1,velocity:1,build:1,breach:1,copackFee:1,
+  const ind=IND(s), fx={demand:1,freq:1,prod:1,overhead:1,wear:1,churn:1,viral:1,userCost:1,arpu:1,holding:1,hype:1,capacity:1,velocity:1,build:1,breach:1,copackFee:1,
     sat:0,morale:0,cardFee:0,quality:0,reach:0,pitch:0,lead:0,netShare:0,cogs:[]};
   const add=f=>{ for (const k in f){ const v=f[k];
     if (k==='cogs') fx.cogs.push(v); else if (k==='copackFee') fx.copackFee=Math.min(fx.copackFee,v); else if (FX_ADD.has(k)) fx[k]+=v; else fx[k]*=v; } };
@@ -3264,6 +3265,7 @@ function techFx(s,c){
   else if (ft==='workaholic'){ fx.prod*=1.03; fx.wear*=1.15; }
   else if (ft==='perfectionist'){ fx.sat+=4; fx.cogs.push(()=>1.02); }
   if (sp){ const m=supplyCostMult(s,c); fx.cogs.push(()=>m); if (s.industry==='apps') fx.userCost*=m; fx.sat+=supplySat(c); }
+  const lf=loyaltyFxOf(c); if (lf){ fx.demand*=lf.demand; fx.freq*=lf.freq; fx.sat+=lf.sat; fx.churn*=lf.churn; }
   FXC.set(c,{key,fx});
   return fx;
 }
@@ -6792,6 +6794,64 @@ function legalMonth(s,ctx){
     newCase(s,c,types[i],ctx);
   }
 }
+/* ------------------------------ LOYALTY PROGRAMS -------------------- */
+// Rewards bring regulars back more often and keep them happier, but every reward is margin you give away.
+// A program takes about ten months to fill up with members. Rivals notice, and copy it: when everyone has one,
+// nobody gains share, and only the costs are left.
+const LOYALTY_TIERS = [
+  {key:'none',  setup:0,      run:0,     rate:0,     demand:0,    sat:0, churn:1,    fee:0,     share:0,    lvl:0},
+  {key:'basic', setup:8000,   run:1500,  rate:0.01,  demand:0.06, sat:1, churn:0.96, fee:0,     share:0.25, lvl:0},
+  {key:'app',   setup:90000,  run:7000,  rate:0.018, demand:0.10, sat:2, churn:0.90, fee:0,     share:0.40, lvl:1},
+  {key:'club',  setup:200000, run:12000, rate:0.018, demand:0.14, sat:3, churn:0.85, fee:0.012, share:0.15, lvl:2},
+];
+const LOYALTY_NAMES = {
+  coffee:['Punch card','Rewards app','Coffee club subscription'], food:['Stamp card','Rewards app','VIP dining club'],
+  gym:['Referral rewards','Member perks app','Premium membership tier'], sneakers:['Points program','Members app with early access','Insider club'],
+  apps:['Referral credits','Streak rewards','Premium perks'], drinks:['Cap codes','Rewards app','Fan club'],
+  cars:['Service punch card','Owner rewards app','Loyalty lease program'], grocery:['Points card','Digital coupons app','Paid membership'],
+  hotels:['Stay stamps','Free-nights rewards app','Elite status tiers'], clothing:['Points program','Members app','Style club'],
+};
+const LOYALTY_GEN = {stingy:{name:'Stingy', rate:0.5, fx:0.55, desc:'Small rewards. Cheap, but members barely notice.'},
+  standard:{name:'Standard', rate:1, fx:1, desc:'Rewards customers expect.'},
+  generous:{name:'Generous', rate:1.6, fx:1.35, desc:'Rich rewards that people talk about. Costs a lot more.'}};
+function loyaltyName(s,k){ return k ? (LOYALTY_NAMES[s.industry]||LOYALTY_NAMES.coffee)[k-1] : 'No program'; }
+function loyaltyWhy(s,k){ const T0=LOYALTY_TIERS[k]; if (!T0) return 'Unknown program'; if (stageReached(s)<T0.lvl) return `Opens once you are a ${SIZE_STAGES[T0.lvl].name.toLowerCase()}`; return null; }
+function loyaltyState(c){ return c.loyalty ||= {tier:0, gen:'standard', mat:0, since:0, log:[]}; }
+function setLoyalty(s,k,gen){ const p=player(s), L=loyaltyState(p); k=+k;
+  if (gen!=null){ if (!LOYALTY_GEN[gen]) return {ok:false, why:'Unknown reward level'}; L.gen=gen; return {ok:true, msg:`Rewards set to ${LOYALTY_GEN[gen].name.toLowerCase()}.`}; }
+  const why=loyaltyWhy(s,k); if (why) return {ok:false, why}; if (k===L.tier) return {ok:false, why:'That program is already running'};
+  const T0=LOYALTY_TIERS[k], cost=Math.round(T0.setup*priceLevel(s)*Math.max(1,Math.sqrt(openLocs(p).length/10)));
+  if (k>L.tier && p.cash<cost) return {ok:false, why:'Not enough cash to launch it'};
+  if (k>L.tier){ payNow(p,cost,'other','Loyalty program launch'); L.mat = L.tier ? L.mat*0.7 : 0; }
+  else { // cutting a program angers the people in it
+    const hit=Math.round(L.mat*(L.tier-k)*3); for (const l of openLocs(p)) l.sat=clamp(l.sat-hit,0,100); if (L.tier===3) p.rep=clamp(p.rep-1,0,100);
+    if (!k) L.mat=0; }
+  const was=L.tier; L.tier=k; L.since=s.t; L.log.unshift({t:s.t, text:k?`${was?'Switched to':'Launched'} ${loyaltyName(s,k).toLowerCase()}${k>was?` (${fmtMoney(cost)})`:''}.`:`Ended ${loyaltyName(s,was).toLowerCase()}.`}); L.log=L.log.slice(0,8);
+  return {ok:true, msg:k?`${loyaltyName(s,k)} ${k>was?`launched for ${fmtMoney(cost)}`:'is now your program'}. It takes about ten months to fill up with members.`:'Loyalty program ended. Members are not happy.'}; }
+function loyaltyFxOf(c){ const L=c.loyalty; if (!L || !L.tier) return null; const T0=LOYALTY_TIERS[L.tier], m=L.mat*LOYALTY_GEN[L.gen].fx;
+  return {demand:1+T0.demand*m*0.35, freq:1+T0.demand*m, sat:T0.sat*m, churn:1-(1-T0.churn)*m}; }
+function loyaltyCosts(s,c,rev){ const L=c.loyalty; if (!L || !L.tier) return {rewards:0, run:0, fees:0};
+  const T0=LOYALTY_TIERS[L.tier], sc=Math.max(1,Math.sqrt(openLocs(c).length/10));
+  return {rewards:rev*T0.rate*LOYALTY_GEN[L.gen].rate*L.mat, run:T0.run*priceLevel(s)*sc, fees:rev*T0.fee*L.mat}; }
+function bookLoyalty(s,c,b){ const R=b.revByProduct, base=Math.max(0,b.revenue-(R.gov||0)-(R.franchise||0)-(R.licensing||0)-(R.loyalty||0)), k=loyaltyCosts(s,c,base); if (!k.run) return;
+  b.cogs+=k.rewards; b.overhead+=k.run; c.lastLoyalty=k;   // rewards are free product; the program itself is overhead
+  if (k.fees){ b.revenue+=k.fees; b.revByProduct.loyalty=(b.revByProduct.loyalty||0)+k.fees; } }
+function loyRoll(s,key,pr){ return ((hashSeed(s.seed+':loy:'+key+':'+s.t)>>>0)%100000)/100000 < pr; }   // its own dice: a program does not reshuffle the rest of the game
+function loyaltyMonth(s,ctx){
+  const p=player(s);
+  for (const c of s.companies){ if (!c.alive || !c.loyalty || !c.loyalty.tier) continue; const L=c.loyalty; L.mat=Math.min(1,Math.round((L.mat+0.1)*100)/100);
+    // a big app or club holds a lot of personal data
+    if (c.isPlayer && L.tier>=2 && loyRoll(s,'breach',0.004)){ const cost=Math.round(60000*priceLevel(s)*Math.max(1,Math.sqrt(openLocs(c).length/10)));
+      payNow(c,cost,'other','Loyalty data breach'); c.rep=clamp(c.rep-3,0,100); L.mat=Math.max(0,L.mat-0.2);
+      const text=`Hackers steal member data from ${c.name}'s ${loyaltyName(s,L.tier).toLowerCase()}.`; addNews(s,text,'player',true); if (ctx) ctx.headlines.push({text,kind:'player',w:4});
+      L.log.unshift({t:s.t, text:`Data breach: ${fmtMoney(cost)} to notify members and fix it.`}); L.log=L.log.slice(0,8); } }
+  // rivals answer your program with their own
+  if (p.alive && p.loyalty && p.loyalty.tier && p.loyalty.mat>=0.3)
+    for (const r of s.companies) if (r.alive && !r.isPlayer && !(r.loyalty&&r.loyalty.tier) && loyRoll(s,r.id,r.personality==='copycat'?0.05:r.personality==='giant'?0.025:0.008)){
+      r.loyalty={tier:Math.min(p.loyalty.tier,2), gen:'standard', mat:0, since:s.t, log:[]};
+      addNews(s,`${r.name} launches its own ${loyaltyName(s,r.loyalty.tier).toLowerCase()}.`,'rival',false,r.id);
+      if (p.loyalty.log){ p.loyalty.log.unshift({t:s.t, text:`${r.name} copies your program.`}); p.loyalty.log=p.loyalty.log.slice(0,8); } }
+}
 /* ------------------------------ GOVERNMENT CONTRACTS --------------- */
 // Cities, states and the federal government put work out to tender. Bid low, fair or high; win on price,
 // reputation and your track record. Contracts pay a fixed monthly amount for years, but inflation eats the
@@ -7589,6 +7649,7 @@ function endMonth(s){
   if (p.alive) laborMonth(s,ctx);   // union drives, votes, contract talks and strikes
   if (p.alive) legalMonth(s,ctx);   // lawsuits arrive, offers move, trials end
   if (p.alive) govMonth(s,ctx);   // tenders are decided, contracts run, audits and renewals
+  loyaltyMonth(s,ctx);   // programs fill up with members; rivals copy yours
   if (p.alive && s.t%12===11) startExecReview(s,ctx);   // December closes the year: time for executive reviews
   if (p.alive) boardMonth(s,ctx);   // the board meets at the end of each quarter
   // 7. rival AI turns
@@ -8302,7 +8363,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
-  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
+  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
@@ -9234,6 +9295,7 @@ function renderMkt(){
         return `<tr><td>${dateLabel(S,x.t)}</td><td class="n">${fmtMoney(tot)}</td><td class="dim">${esc(mix)}</td><td class="n">${fmtPct(x.aw,1)} <span class="${prev?signCls(x.aw-prev.aw):''}">${prev?fmtSigned((x.aw-prev.aw)*100,v=>v.toFixed(1)):''}</span></td><td class="n">${fmtMoney(x.rev)}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">No campaigns yet.</td></tr>'}
       </tbody></table></div>
   </div>
+  <div class="sp"></div>${loyaltyCard()}
   <div class="sp"></div>${segmentCard()}
   <div class="sp"></div>${identityCard()}`;
 }
@@ -9798,6 +9860,39 @@ function legalAction(d){
   if (d.legal==='counter') return r(BE.counterCase(S,d.id));
   if (d.legal==='prep') return r(BE.prepCase(S,d.id));
 }
+/* ------------------------------ LOYALTY ----------------------------- */
+function loyaltyCard(){
+  const p=P(), L=p.loyalty||{tier:0, gen:'standard', mat:0, log:[]}, pl=BE.priceLevel(S), n=BE.openLocs(p).length, sc=Math.max(1,Math.sqrt(n/10));
+  const r=lastRec(), rev=r?r.rev:0;
+  const tiers=BE.LOYALTY_TIERS.map((X,k)=>{ const w=BE.loyaltyWhy(S,k), nm=BE.loyaltyName(S,k);
+    const tip=k ? `${Math.round(X.demand*100)}% more visits from regulars once it fills up, +${X.sat} satisfaction${X.churn<1?`, ${Math.round((1-X.churn)*100)}% less churn`:''}${X.fee?', plus membership fees':''}. Rewards cost about ${fmtPct(X.rate,1)} of sales at standard rewards, plus ${fmtMoney(X.run*pl*sc)} a month to run. Launch: ${fmtMoney(X.setup*pl*sc)}.` : 'No program. Cutting a program people belong to annoys them.';
+    return `<button class="${L.tier===k?'on':''}" data-loy="tier" data-v="${k}" ${w?'disabled':''} data-tip="${esc(tip+(w?' '+w+'.':''))}">${esc(nm)}</button>`; }).join('');
+  const gens=Object.entries(BE.LOYALTY_GEN).map(([k,G])=>`<button class="${L.gen===k?'on':''}" data-loy="gen" data-v="${k}" data-tip="${esc(G.desc)}">${esc(G.name)}</button>`).join('');
+  const X=BE.LOYALTY_TIERS[L.tier], fx=BE.loyaltyFxOf(p), k=p.lastLoyalty, rivals=S.companies.filter(c=>c.alive&&!c.isPlayer&&c.loyalty&&c.loyalty.tier);
+  const body = L.tier ? `<div class="row between" style="align-items:center;margin:8px 0;flex-wrap:wrap;gap:8px"><span>${T('Rewards','How generous the rewards are. Richer rewards bring people back more often and cost more.')}</span><div class="seg">${gens}</div></div>
+      <div class="row" style="align-items:center;gap:10px;margin:8px 0"><span class="hint" style="width:150px">${T('Members','The program fills up over about ten months. Effects grow with it.')} ${Math.round(L.mat*X.share*100)}% of regulars</span><div class="meter good" style="flex:1"><i style="width:${Math.round(L.mat*100)}%"></i></div><span class="mono">${Math.round(L.mat*100)}%</span></div>
+      <div class="kv" style="max-width:420px">
+        <div class="k">Extra visits</div><div class="v good">+${fx?Math.round((fx.freq-1)*100):0}%</div>
+        <div class="k">Satisfaction</div><div class="v good">+${fx?fx.sat.toFixed(1):0}</div>
+        ${X.churn<1&&['members','users'].includes(IND().model)?`<div class="k">Churn</div><div class="v good">−${fx?Math.round((1-fx.churn)*100):0}%</div>`:''}
+        <div class="k">Rewards given</div><div class="v mono">${k?fmtMoney(k.rewards):'—'}/mo</div>
+        <div class="k">Running cost</div><div class="v mono">${k?fmtMoney(k.run):fmtMoney(X.run*pl*sc)}/mo</div>
+        ${X.fee?`<div class="k">Membership fees</div><div class="v mono good">${k?fmtMoney(k.fees):'—'}/mo</div>`:''}
+      </div>
+      <p class="hint" style="margin-bottom:0">Extra visits only turn into sales where there is room to serve them: keep staffing up with demand. ${rivals.length?`${rivals.map(c=>esc(c.name)).join(', ')} ${rivals.length===1?'runs its':'run their'} own program, which cancels some of your edge.`:'No rival has a program yet; they may copy yours.'}</p>`
+    : `<p class="hint" style="margin-bottom:0">A loyalty program brings regulars back more often and keeps them happier. Rewards cost a slice of every sale, and rivals may answer with their own.${rev?` At your size, standard rewards on the ${esc(BE.loyaltyName(S,2).toLowerCase())} would cost about ${fmtMoney(rev*0.018+7000*pl*sc)} a month once full.`:''}</p>`;
+  return `<div class="card"><h3>Loyalty program<span class="r">${L.tier?esc(BE.loyaltyName(S,L.tier)):'none'}</span></h3>
+    <div class="seg">${tiers}</div>
+    ${body}
+    ${(L.log||[]).length?`<h4 style="margin:12px 0 6px">History</h4><ul class="dlglog">${L.log.slice(0,4).map(x=>`<li><span class="hint">${esc(dateLabel(S,x.t))}</span> · ${esc(x.text)}</li>`).join('')}</ul>`:''}</div>`;
+}
+function loyaltyAction(d){
+  const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+  if (d.loy==='gen') return r(BE.setLoyalty(S,null,d.v));
+  if (d.loy==='tier'){ const k=+d.v, cur=(P().loyalty||{tier:0}).tier;
+    if (k<cur){ askConfirm(k?'Switch to a smaller program?':'End the loyalty program?','Members lose perks they are used to. Satisfaction drops at every location.',()=>r(BE.setLoyalty(S,k)),k?'Switch':'End it'); return; }
+    return r(BE.setLoyalty(S,k)); }
+}
 /* ------------------------------ GOVERNMENT CONTRACTS --------------- */
 function govCard(){
   const p=P(), why=BE.govWhy(S);
@@ -10117,7 +10212,7 @@ function periods(){
 }
 function renderFin(){
   const ps = periods(), ind=IND(), p=P();
-  const prodNames = Object.fromEntries(ind.products.map(x=>[x.id,x.name])); prodNames.other='Catering & contracts'; prodNames.franchise='Franchise fees & royalties'; prodNames.licensing='Patent licensing'; prodNames.gov='Government contracts'; prodNames.intl='International';
+  const prodNames = Object.fromEntries(ind.products.map(x=>[x.id,x.name])); prodNames.other='Catering & contracts'; prodNames.franchise='Franchise fees & royalties'; prodNames.licensing='Patent licensing'; prodNames.gov='Government contracts'; prodNames.loyalty='Membership fees'; prodNames.intl='International';
   const pids = Array.from(new Set(ps.flatMap(x=>Object.keys(x.revByProduct||{}))));
   const th = ps.map(x=>`<th class="n">${esc(x.label)}</th>`).join('');
   const line=(label,key,cls='',tipText)=>`<tr class="${cls}"><td>${tipText?T(label,tipText):label}</td>${ps.map(x=>moneyCell(key==='cogs'||key==='payroll'||key==='rent'||key==='marketing'||key==='rnd'||key==='overhead'||key==='other'||key==='dep'||key==='writeoff'||key==='interest'||key==='tax'||key==='opex' ? -(x[key]||0) : (x[key]||0))).join('')}</tr>`;
@@ -11137,6 +11232,7 @@ function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scena
 const PATCH_NOTES = [
   {v:'1.15', title:'Government contracts, loyalty programs, stock options, mergers and a cleaner screen layout', tag:'new', items:[
     'Government contracts: cities, states and federal agencies put work out to tender. Bid low, fair or high, hire a bid team, and keep your service good enough to avoid warnings, cancellations and audits. Good work earns renewals.',
+    'Loyalty programs on the Marketing screen: a punch card, a rewards app or a paid club, each named for your industry. Members visit more often and are happier, rewards cost a slice of each sale, and rivals may copy you.',
     'Every card can now be folded away with the arrow next to its title, and screens with several cards get Collapse all and Expand all. The game remembers what you folded.',
     'Location managers: a compact view with one row per location, sorting (opening order, name, weakest manager, unhappiest) and a Needs attention filter. Big companies start in the compact view.',
     'The hiring pool picks the first location without a manager for you, and has its own compact view.',
@@ -11209,9 +11305,9 @@ const PATCH_NOTES = [
   {v:'0.1', title:'The core loop', items:['Open one location, set prices and staff, and play month by month.']},
 ];
 const PATCH_PLANNED = [
-  ['Customer loyalty programs', 'Points, memberships and app rewards that keep regulars coming back, at a cost to your margins.'],
   ['Employee stock options', 'Grant options to managers and executives: pay less cash, keep your best people, and watch them cash out at the IPO.'],
   ['Mergers with rivals', 'Merge with a rival as equals: combine the companies, share the board, and fight over whose culture wins.'],
+  ['Seasonal pop-ups', 'Open temporary locations for the holidays or summer in busy spots: quick to set up, gone in a few months, and a cheap way to test a new city.'],
   ['Trade shows and conventions', 'Book a booth at industry shows: meet buyers, launch products in front of the press and scout what rivals are planning.'],
 ];
 function patchNotesHTML(){
@@ -11444,7 +11540,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -11457,6 +11553,7 @@ document.addEventListener('click', e=>{
   if (d.lab){ laborAction(d); return; }
   if (d.legal){ legalAction(d); return; }
   if (d.gov){ govAction(d); return; }
+  if (d.loy){ loyaltyAction(d); return; }
   if (d.spin){ spinAction(d); return; }
   if (d.screen){ if (d.locstabGo) locsTab=d.locstabGo; go(d.screen); return; }
   if (d.setup){ if (d.setup==='start'){ startNew(); return; }
@@ -11830,6 +11927,7 @@ const GUIDE = [
   ['Labor unions','Staff at a location with months of low morale or below-market pay may start a union drive (People screen). You have three months before the vote: hold listening sessions, bring in consultants (risky) or recognize the union. Union locations share one contract, renegotiated every three years: the raise comes on top of market pay, sets a wage floor, and doubles severance. Turn the union down and they may strike, cutting those locations to skeleton crews. Pick a labor stance: neutral, cooperative (costs money, calmer talks) or hard line (fewer drives, worse mood).'],
   ['Lawsuits','Customers, staff, suppliers and patent holders sue, more often as you grow. Each case shows the claim, an offer to settle and your odds at trial. Settle, counter (up to twice), hire expert witnesses, or let it go to trial. A law firm, general counsel or in-house team (Finance screen) costs money every month but cuts fees, improves your odds and prevents some suits. Liability insurance pays injury and product claims above a deductible.'],
   ['Spin-offs','A division that has run for a year and is worth about $15M or more can list on the exchange (Holdings screen). Sell 20%, half or all of it to the public, then keep the rest as an investment or give it to the owners, including you. Shares your company owns count toward its value.'],
+  ['Loyalty programs','On the Marketing screen: a punch card (or your industry\'s version), a rewards app once you are a small business, or a paid club once you are a growing company. A program fills up with members over about ten months. Members come back more often, rate you higher and, for gyms and apps, cancel less. Rewards cost a slice of every sale and the program has a monthly running cost; a club also earns membership fees. Extra visits only become sales where you have room, so keep staffing up. Rivals may copy your program, which cancels part of your edge. Ending a program annoys the people in it.'],
   ['Government contracts','Once you are a small business, cities put work out to tender on the Operations screen; states follow when you are a growing company, and federal agencies when you are national. Each tender shows its monthly value, term, expected margin and rivals. Bid low (better odds, less money), fair or high; preparing a bid costs money. A bid team (contracts manager, government affairs office or lobbying firm) raises your odds, handles more contracts at once and helps you pass audits. Contracts pay a fixed amount, so inflation slowly eats the margin. The agency rates your performance from customer satisfaction, staff morale and reputation: below 40 brings a warning, and three warnings cancel the contract. Good work earns a renewal at today\'s prices and builds your track record.'],
   ['Sandbox','A sandbox game uses your own rules instead of a difficulty: starting cash, zero to six rivals and how fierce they are, the economy, how many random events, how hard bad luck hits, and whether you can go bankrupt. Sandbox games go into the Hall of Fame marked as sandbox; achievements earned there are not kept.'],
   ['Franchising','Once franchising opens, choose who signs: let your quality standards screen applicants, or review each one yourself (more people apply, and a COO can screen for you). <b>Area developers</b> pay up front for several units in one region. Owners judge their profit against your own stores: support them with a training center, field consultants and an ad fund, and keep the royalty fair. Happy owners bring in more applicants and buy more units; unhappy ones walk away. You can also buy a franchise back, or sell one of your own locations to a franchisee.'],

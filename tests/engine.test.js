@@ -460,6 +460,22 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
     const d=s.pendingDecisions.findIndex(x=>x.id==='gov_renew'); ok(d>=0, 'a renewal offer arrives');
     if (d>=0){ const ends=k2.ends; BE.resolveDecision(s,d,0); ok(k2.ends>ends && G.active.includes(k2), 'renewed for another term'); } }
 }
+// 7u. Loyalty programs: launch, fill up, more visits, costs booked, rivals copy, cutting it hurts
+{ const g=grownGame('loy-t',36,{},(s,p)=>BE.openLocs(p).length>=3), s=g.s, p=BE.player(s); s.pendingDecisions=[]; s.sizeMax=Math.max(s.sizeMax||0,2);
+  p.cash+=2e6; p.books.cashStart+=2e6; p.paidIn+=2e6;
+  const ids=new Set(p.locations.map(l=>l.id)), visits=m=>Object.entries(m.locs).filter(([k,v])=>v&&ids.has(k)).reduce((a,[k,v])=>a+(v.demand||0),0);
+  const v0=visits(BE.simulateMarket(s)), cash=p.cash;
+  const r=BE.setLoyalty(s,2); ok(r.ok && p.cash<cash && p.loyalty.tier===2 && p.loyalty.mat===0, 'launch a rewards app: '+(r.why||''));
+  ok(!BE.setLoyalty(s,2).ok, 'already running');
+  for (let i=0;i<10;i++){ s.pendingDecisions=[]; BE.endMonth(s); }
+  ok(p.loyalty.mat===1, 'the program fills up in ten months');
+  ok(visits(BE.simulateMarket(s))>v0*1.03 || s.companies.some(c=>!c.isPlayer&&c.loyalty&&c.loyalty.tier), 'regulars come back more often');
+  ok(p.lastLoyalty && p.lastLoyalty.rewards>0 && p.lastLoyalty.run>0, 'rewards and running costs are booked');
+  ok(s.debugLog.length===0, 'books reconcile with a loyalty program');
+  ok(BE.setLoyalty(s,null,'generous').ok && p.loyalty.gen==='generous' && BE.loyaltyFxOf(p).freq>1.1, 'generous rewards do more');
+  const sat0=BE.openLocs(p)[0].sat; BE.setLoyalty(s,0); ok(p.loyalty.tier===0 && BE.openLocs(p)[0].sat<sat0, 'ending a program annoys members');
+  ok(!BE.setLoyalty(s,3).ok || BE.stageReached(s)>=2, 'the club needs a growing company');
+}
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

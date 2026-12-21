@@ -480,6 +480,30 @@ The four planned features plus a review of every screen. Each feature added a ne
   - Investment firm tests no longer depend on a seed that happened to go bankrupt.
 - **Events:** contract renewals, scope changes, whose culture wins after a merger.
 
+### Update: seasonal pop-ups, succession planning, product recalls and trade shows
+
+- **Seasonal pop-ups** (Locations screen, stores and goods brands):
+  - Open a kiosk, a pop-up shop or an event stand in any city for one to six months. Setup is a fraction of a full site's cost (8–15%), the lease is short, and the crew is seasonal.
+  - You can run one pop-up per company stage plus one, up to four at once. Each has its own buzz: events draw the biggest crowds for the shortest time.
+  - When the season ends you get a verdict (strong, promising or weak) and an estimate of what a full site there would earn. You can make a pop-up permanent for 85% of a full build, or close it early.
+  - Goods brands gain awareness in the city while it runs. Drinks and apps run pop-up events instead.
+- **Succession planning** (Holdings screen, from age 45, after ten years in charge, or once you're a growing company):
+  - Name a successor: one of your children, one of your executives, or an outside CEO-in-waiting (search fee and a richer salary).
+  - Train them by shadowing you (free), rotating through jobs, an executive program, or running a region or division. Promote them as their readiness grows, from named successor to president and COO, then co-CEO, then CEO.
+  - A well-prepared handover costs little. A rushed one dents sales for a year, can drive executives away and hurts morale. Rivals may try to poach an outside candidate, and you can stay on as chair for two years. The new CEO's first two years are judged against the market.
+- **Product recalls** (Operations screen):
+  - Now and then a defect turns up: minor, serious or dangerous. You choose to recall in full, fix it quietly (cheaper but riskier), or wait.
+  - Defects that come out on their own cost more: a forced recall at 1.3 times the cost, fines, lost reputation, possible lawsuits, and a mark on your government contracting record.
+  - A quality program (inspections or a lab) makes defects rarer and catches them earlier.
+- **Trade shows** (Marketing screen):
+  - Three shows a year per industry: a regional fair, a national show and a world-class summit. The bigger shows are open only to bigger companies.
+  - Book a table, a booth or a pavilion, then pick a goal: find buyers (contracts for 6–12 months), launch something (awareness and reputation), or scout (a look at rivals' numbers plus manager and executive candidates). A strong showing may win Best in Show.
+  - Cancel two or more months ahead to get half the cost back.
+- **Fixes:**
+  - Random events no longer pick a pop-up as their location. When a pop-up closes, any fixtures added to it are written off, so the books still balance.
+  - A rival's poaching offer for your successor no longer charges the retention bonus twice.
+- **Events:** found defects and successor poaching attempts. The old generic product recall and trade show events are retired.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

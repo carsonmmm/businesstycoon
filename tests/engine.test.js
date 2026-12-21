@@ -527,6 +527,30 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   if (r){ p.cash+=1e6; p.books.cashStart+=1e6; p.paidIn+=1e6; const res=BE.proposeMerger(s,r.id,0);
     if (res.result==='rejected') ok(!!BE.mergeWhy(s,r), 'a rejection cools talks for a year'); else ok(res.result==='merged', 'a proposal merges or is rejected'); }
 }
+// 7x. Seasonal pop-ups: open in a new city, run, close on schedule with a verdict; keep one; brands run events
+{ const g=grownGame('pop-t',24,{},(s,p)=>BE.openLocs(p).length>=2), s=g.s, p=BE.player(s); s.pendingDecisions=[]; s.sizeMax=Math.max(s.sizeMax||0,2);
+  p.cash+=2e6; p.books.cashStart+=2e6; p.paidIn+=2e6;
+  const fresh=BE.CITIES.map(c=>c.id).filter(id=>!p.locations.some(l=>l.cityId===id));
+  const n0=p.locations.length, cash=p.cash, r=BE.openPopup(s,fresh[0],'kiosk',2,1);
+  ok(r.ok && p.locations.length===n0+1 && p.cash<cash && r.loc.popup && r.loc.equipCost===0, 'open a pop-up: '+(r.why||''));
+  ok(!BE.openPopup(s,fresh[0],'shop',2,1).ok, 'one pop-up per city');
+  ok(BE.locAction(s,r.loc.id,'renovate').ok===false, 'pop-ups cannot be renovated');
+  ok(BE.buyBuildingWhy(s,p,r.loc)!==null, 'no buying a pop-up building');
+  for (let i=0;i<3;i++){ s.pendingDecisions=[]; BE.endMonth(s); }
+  const P0=BE.popState(p);
+  ok(!p.locations.includes(r.loc) && P0.log.length===1 && P0.log[0].months===2, 'it closes after its run: '+JSON.stringify(P0.log[0]));
+  ok(['strong','promising','weak'].includes(P0.log[0].tag) && P0.log[0].rev>0, 'with a verdict and sales');
+  ok(s.debugLog.length===0, 'books reconcile with pop-ups');
+  const r2=BE.openPopup(s,fresh[1],'shop',4,1); s.pendingDecisions=[]; BE.endMonth(s); s.pendingDecisions=[];
+  const k=BE.keepPopup(s,r2.loc.id); ok(k.ok && !r2.loc.popup && r2.loc.capMult===1 && r2.loc.equipCost>0, 'make a pop-up permanent: '+(k.why||''));
+  s.pendingDecisions=[]; BE.endMonth(s); ok(p.locations.includes(r2.loc) && s.debugLog.length===0, 'the kept location stays and the books balance');
+  const r3=BE.openPopup(s,fresh[2],'kiosk',2,2); const e=BE.endPopupEarly(s,r3.loc.id); ok(e.ok && !p.locations.includes(r3.loc), 'close one before it opens');
+  const d=BE.runBotGame('balanced','pop-d',12,{industry:'drinks'}).s, dp=BE.player(d); d.pendingDecisions=[]; dp.cash+=1e6; dp.books.cashStart+=1e6; dp.paidIn+=1e6;
+  const cid=BE.CITIES.find(c=>!(dp.brand[c.id]&&dp.brand[c.id].aw>0.05)).id, a0=(dp.brand[cid]||{aw:0}).aw;
+  ok(!BE.popupSpots(d) && BE.runPopupEvent(d,cid,'sampling',2,1).ok, 'a drinks brand runs a sampling tour');
+  for (let i=0;i<3;i++){ d.pendingDecisions=[]; BE.endMonth(d); }
+  ok(dp.brand[cid].aw>a0+0.03 && BE.popState(dp).log.length===1, 'awareness rises in the city');
+}
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

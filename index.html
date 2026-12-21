@@ -364,6 +364,7 @@ button.swatch{padding:0} .swatch.sm{width:22px;height:22px}
 .org-foot{margin-top:10px;font-size:12px;color:var(--muted);text-align:center}
 .dlgst{font-size:12px;line-height:1.4;flex:1;min-width:200px} .dlgst.good{color:var(--text)} .dlgst.good b{color:var(--good)}
 .sbars{display:flex;gap:6px;align-items:flex-end;height:112px}
+.popstrip{display:flex;gap:4px;margin-top:10px}.popstrip>div{flex:1;text-align:center;padding:5px 2px;border:1px solid var(--line);border-radius:6px;font-size:12px;display:flex;flex-direction:column;gap:2px;opacity:.6}.popstrip>div.on{opacity:1;border-color:var(--accent);background:rgba(217,139,58,.14)}
 .sbar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;font-size:12px}
 .sbar .sb{width:100%;max-width:34px;border-radius:4px 4px 0 0;opacity:.85}
 .sbar .st{font-size:12px}
@@ -1546,7 +1547,7 @@ function makeExec(s,role,quality,opts={}){
 }
 function effRatings(s,c,loc){
   const m=loc.manager;
-  const fr = loc.fr ? frRating(loc) : (c.isPlayer && c.founderLoc===loc.id ? 45 : 30);   // unmanaged: you (the founder) run it yourself, else shift leads cover; franchisees run their own
+  const fr = loc.fr ? frRating(loc) : (c.isPlayer && c.founderLoc===loc.id ? 45 : loc.popup ? 42 : 30);   // pop-ups hire an experienced seasonal lead   // unmanaged: you (the founder) run it yourself, else shift leads cover; franchisees run their own
   const r = m ? Object.assign({},m.r) : {ops:fr,people:fr,sales:fr,cost:fr};
   if (m){ const t=m.trait;
     if (t==='pincher') r.cost+=15; if (t==='hype') r.sales+=15; if (t==='hothead') r.ops+=10; if (t==='perfectionist') r.cost-=5;
@@ -2249,7 +2250,7 @@ function modMult(s, kind, cityId, companyId, locId){
   return m;
 }
 function locCapacity(s,c,loc){
-  const ind=IND(s), st=ind.staff, site=ind.sites[loc.site], F=fmtOf(s,loc), minCrew=F.minCrew||st.minCrew;
+  const ind=IND(s), st=ind.staff, site=ind.sites[loc.site], F=fmtOf(s,loc), minCrew=Math.max(1,(F.minCrew||st.minCrew)*(loc.popup?loc.popup.cap:1));
   const prod = (0.85 + 0.3*loc.morale/100)*mgrFx(s,c,loc).prod;
   let staffCap = loc.staff.fte * st.perFTE * F.perFTE * prod;
   if (loc.staff.fte < minCrew) staffCap *= loc.staff.fte/minCrew;
@@ -2290,7 +2291,7 @@ function simulateStores(s){
       en.fx = mgrFx(s,c,loc); en.F = F;
       // trucks feel the seasons harder than restaurants
       const sf = F.season!==1 ? 1+(seasonMult(s)-1)*(F.season-1) : 1;
-      const lf = site.traffic*F.traffic*loc.ramp*(0.85+0.3*loc.sat/100)*(0.85+0.15*loc.condition)*en.fx.sales*sf;
+      const lf = site.traffic*F.traffic*loc.ramp*(loc.popup?loc.popup.buzz:1)*(0.85+0.3*loc.sat/100)*(0.85+0.15*loc.condition)*en.fx.sales*sf;
       // beyond what the quality justifies, customers balk: a soft ceiling on pricing power
       const over = pi/Math.pow(tierQ(s,c)*(loc.fq||1)*F.q,0.8) - 1.1, balk = over>0 ? Math.exp(-2.5*over) : 1;
       en.pi=pi; en.A = Math.pow(q,E.a)*Math.pow(b,E.b)*Math.pow(lf,E.c)*Math.pow(1/pi,eEff)*balk*modMult(s,'attract',cityId,c.id,loc.id)*(1+menu[c.id].draw)*tdem[c.id]*(c.target?segAttract(s,c,cityId):1);
@@ -2357,7 +2358,7 @@ function reachIn(s,c,cityId,fx){
   const ind=IND(s);
   if (ind.model==='users') return 1;
   if (ind.model==='goods'){ let r=ind.onlineReach+(fx||techFx(s,c)).reach;
-    for (const l of c.locations) if (!l.hq && l.status==='open' && l.cityId===cityId) r+=ind.sites[l.site].presence||0; return r; }
+    for (const l of c.locations) if (!l.hq && l.status==='open' && l.cityId===cityId) r+=(ind.sites[l.site].presence||0)*(l.popup?l.popup.cap*l.popup.buzz:1); return r; }
   if (ind.model==='shelf'){ const d=(c.dist||{})[cityId]; if (!d) return 0; let r=0; for (const k in ind.channels) r+=ind.channels[k].w*(d[k]||0); return r; }
   return 1;
 }
@@ -2410,7 +2411,8 @@ function simulateBrand(s){
     // locations: stores take half of their city's sales, the HQ (online, studio, warehouse) books the rest
     const P0=pre[id], c=P0.c, stores=openLocs(c).filter(l=>!l.hq);
     let sRev=0, sCogs=0, sServed=0; const storeUnits={};
-    for (const l of stores){ const n=stores.filter(x=>x.cityId===l.cityId).length, k=0.5/n;
+    const sw=l=>l.popup?l.popup.cap:1;
+    for (const l of stores){ const n=sum(stores.filter(x=>x.cityId===l.cityId).map(sw)), k=0.5*sw(l)/n;
       const cap=locCapacity(s,c,l), rev=(out.cityRev[l.cityId]||0)*k, frac=out.revenue>0? rev/out.revenue : 0, sv=(out.cityServed[l.cityId]||0)*k;
       const r={cityId:l.cityId, demand:sv, served:sv, lost:0, util:sv/Math.max(1,cap.capacity), load:sv, capacity:cap.capacity, staffCap:cap.staffCap, equipCap:cap.equipCap,
         A:0, pi:out.pi, units:{}, revBy:{}, revenue:rev, cogs:out.cogs*frac, ticket:sv>0?rev/sv:0, fx:mgrFx(s,c,l), store:true};
@@ -2524,7 +2526,7 @@ function wageCost(s,loc){ const st=IND(s).staff; return loc.staff.fte*cityWage(s
 function locOverhead(s,loc,revenue,c){
   const fx = c ? techFx(s,c) : null, tech = fx ? fx.overhead : 1;
   const fee = Math.max(0,(IND(s).cardFee??0.03) + (fx ? fx.cardFee : 0));
-  return IND(s).site.overhead*(0.7+0.3*CITY[loc.cityId].rent)*priceLevel(s)*(c?mgrFx(s,c,loc).cost:1)*tech + fee*revenue; }
+  return IND(s).site.overhead*(0.7+0.3*CITY[loc.cityId].rent)*priceLevel(s)*(loc.popup?0.2+loc.popup.cap:1)*(c?mgrFx(s,c,loc).cost:1)*tech + fee*revenue; }
 function corpOverhead(s,c){ const n=c.locations.length; return 1200*priceLevel(s)*(1+0.35*Math.max(0,n-1)); }
 function marketingSpend(c){ return sum(Object.values(c.marketing)); }
 
@@ -2553,7 +2555,7 @@ function bookMonth(s,c,m){
       L.profit = L.revenue-L.cogs-L.wages-L.hiring-L.benefits-L.mgr-L.rent-L.overhead-L.dep;
       loc.last = Object.assign({}, r, L, {morale:loc.morale, sat:loc.sat, fte:loc.staff.fte});
     } else if (loc.status==='building'){
-      L.rent = loc.own ? 0 : loc.rent*0.5;   // lease starts during build-out at half rent
+      L.rent = loc.own||loc.popup ? 0 : loc.rent*0.5;   // lease starts during build-out at half rent (a pop-up's short lease starts on opening day)
       loc.last = {building:true, rent:L.rent, profit:-L.rent};
     }
     b.revenue+=L.revenue; b.cogs+=L.cogs; b.wages+=L.wages; b.hiring+=L.hiring; b.benefits+=L.benefits; b.salaries+=L.mgr; b.rent+=L.rent; b.overhead+=L.overhead; b.dep+=L.dep;
@@ -2691,8 +2693,8 @@ function updatePeople(s,c,m){
     if (age>0 && age%12===0 && s.t>loc.rentLockUntil) loc.rent = Math.round(loc.rent*1.03);
   }
   for (const loc of c.locations.concat(frUnits(c))) if (loc.status==='building'){
-    loc.buildLeft--; if (loc.buildLeft<=0){ loc.status='open'; loc.openedT=s.t+1; loc.ramp=Math.min(loc.ramp??0.72,0.85,IND(s).rampStart||1)||0.72;
-      if (IND(s).model==='members' && !loc.members) loc.members = Math.round(locCapacity(s,c,loc).equipCap*0.12);   // presales before opening day
+    loc.buildLeft--; if (loc.buildLeft<=0){ loc.status='open'; loc.openedT=s.t+1; loc.ramp=loc.popup ? 0.95 : Math.min(loc.ramp??0.72,0.85,IND(s).rampStart||1)||0.72;   // a pop-up opens to a crowd: no slow ramp
+      if (IND(s).model==='members' && !loc.members) loc.members = Math.round(locCapacity(s,c,loc).equipCap*(loc.popup?0.45:0.12));   // presales before opening day (seasonal passes for a pop-up)
       if (c.isPlayer && !loc.fr) addNews(s,`${c.name}'s new ${locKind(s,loc)} in ${CITY[loc.cityId].name} opens its doors.`,'player',false); }
   }
   // reputation follows customer satisfaction (served-weighted), franchisees included
@@ -3691,7 +3693,7 @@ function locKind(s,loc){ const ind=IND(s), F=fmtOf(s,loc), site=ind.sites[loc.si
   return site.name.toLowerCase()+' '+ind.loc; }
 function formatOk(s,c,format){ const F=fmtByKey(s,format); return !F.req || hasTech(c,F.req); }
 function siteOptions(s,c,cityId,format){
-  const ind=IND(s), have=locsIn(c,cityId).filter(l=>!l.hq);
+  const ind=IND(s), have=locsIn(c,cityId).filter(l=>!l.hq && !l.popup);
   return Object.entries(ind.sites).filter(([key,site])=>!site.hq).map(([key,site])=>{
     const n=have.filter(l=>l.site===key).length, f=ind.formats ? (site.format||format||'fastcasual') : null, F=fmtByKey(s,f);
     let why = null;
@@ -3726,6 +3728,7 @@ function locAction(s,locId,action,arg){
   const p=player(s), ind=IND(s), loc=p.locations.find(l=>l.id===locId); if (!loc) return {ok:false, why:'No such location'};
   const b=p.books, base=siteBuildCost(s,loc.cityId,loc.site,loc.format,p);
   if (loc.hq && (action==='relocate'||action==='close')) return {ok:false, why:'Your head office stays where it is'};
+  if (loc.popup){ if (action==='close') return endPopupEarly(s,locId); return {ok:false, why:'Pop-ups are temporary. Make it permanent first.'}; }
   if (action==='upgrade'){
     const u=upgradeOption(s,p,loc,arg); if (u.why) return {ok:false, why:u.why};
     if (p.cash<u.cost) return {ok:false, why:'Not enough cash'};
@@ -4054,6 +4057,7 @@ function buyBackFranchise(s,id){
 function refranchisePrice(s,c,loc){ const nbv=loc.equipCost-loc.accumDep, prof=Math.max(0,(loc.last&&loc.last.profit)||0);
   return Math.round(clamp(prof*12*1.5, nbv*0.6, nbv*1.3)/1000)*1000; }   // capped near book value: no build-and-flip
 function refranchiseWhy(s,c,loc){
+  if (loc && loc.popup) return 'Pop-ups are temporary';
   if (!IND(s).franchise) return 'This industry does not franchise';
   if (!franchiseUnlocked(s,c)) return 'Franchising is not unlocked yet';
   if (loc.hq) return 'Your headquarters stays yours';
@@ -5890,7 +5894,7 @@ function addMortgage(s,c,amount,ref,label){
   const rate=mortgageRate(s), loan={id:'L'+(s.nextPid++), kind:'mortgage', re:ref, label, principal:amount, balance:amount, rate, months:MORTGAGE_MONTHS, left:MORTGAGE_MONTHS, payment:Math.round(annuity(amount,rate,MORTGAGE_MONTHS)*100)/100, t:s.t};
   c.loans.push(loan); c.cash+=amount; c.books.debtIn+=amount; c.books.loanDraws+=amount; return loan; }
 function payMortgage(c,ref){ const l=mortgageOf(c,ref); if (!l) return 0; const bal=l.balance; c.cash-=bal; c.books.debtIn-=bal; c.books.loanRepay+=bal; c.loans=c.loans.filter(x=>x!==l); return bal; }
-function buyBuildingWhy(s,c,loc){ if (!loc) return 'No such location'; if (loc.own) return 'You already own this building';
+function buyBuildingWhy(s,c,loc){ if (!loc) return 'No such location'; if (loc.popup) return 'A pop-up has a short lease'; if (loc.own) return 'You already own this building';
   if (loc.status!=='open' && loc.status!=='building') return 'Not available'; if (IND(s).sites[loc.site] && IND(s).sites[loc.site].format==='truck') return 'A food truck has no building';
   if (!(loc.rent>0)) return 'There is no lease to buy out'; return null; }
 function buyBuilding(s,locId,mortgage){
@@ -7129,6 +7133,146 @@ function renewContract(s,id,yes){ const c=player(s), G=govState(c), k=contractOf
   if (!yes){ endContract(s,c,k,'walked'); return 'You let the contract run out.'; }
   k.monthly=Math.round(k.monthly*k.mult*1.04/500)*500; k.mult=1; k.start=s.t+1; k.ends=s.t+1+k.months; k.pl=priceLevel(s); k.renewAsked=false; k.scoped=false; k.warn=0; G.record=clamp(G.record+5,0,100);
   govLog(G,s.t,`Renewed ${k.name} (${k.agency}) at ${fmtMoney(k.monthly)} a month.`); return `Renewed for ${k.months/12} more years at ${fmtMoney(k.monthly)} a month, repriced for today's costs.`; }
+/* ------------------------------ SEASONAL POP-UPS -------------------- */
+// Temporary locations: a kiosk for the holidays, a summer storefront, a stand at a festival. Cheap fixtures,
+// short leases and seasonal staff, gone after a few months. A cheap way to test a city before you commit to it.
+// National brands without stores run pop-up events instead: sampling tours and brand experiences.
+const POPUP_SPOTS = {
+  coffee:  [['kiosk','Holiday kiosk','mall','A cart in the mall concourse, built for gift-card season.'],['shop','Pop-up café','street','An empty storefront with a short lease, a coffee bar and a few tables.'],['event','Festival coffee cart','downtown','Concerts, markets and street fairs. Huge crowds for a month or two.']],
+  food:    [['event','Festival stand','truck','Food festivals and fairs: lines out the door for a few weekends.'],['shop','Pop-up restaurant','street','A chef-driven test kitchen in a vacant restaurant space.'],['kiosk','Food hall stall','mall','A counter in a busy food hall. Small, steady and cheap.']],
+  gym:     [['event','Park boot camp','suburb','Outdoor classes in the park at sunrise. Cheap, seasonal and very social.'],['shop','Pop-up studio','studio','A short-lease studio for classes and a small member base.'],['kiosk','Beach fitness camp','downtown','Summer workouts by the water. Big summer crowds, nothing in winter.']],
+  cars:    [['event','Weekend tent sale','lot','Rows of cars under a big tent on a leased lot. Deals draw a crowd.'],['shop','Pop-up showroom','downtown','A few models in a storefront downtown, test drives by appointment.'],['kiosk','Mall display','automall','Two cars in a mall atrium and a salesperson with a tablet.']],
+  grocery: [['kiosk','Holiday market stall','market','Gifts, baking supplies and seasonal treats in a holiday market.'],['shop','Pop-up farm shop','street','Local produce in a short-lease storefront.'],['event','Farmers market stand','downtown','A weekend stand at the city market. Busy in summer and fall.']],
+  hotels:  [['event','Festival tent village','inn','Furnished tents for a festival or a big game. Sold out for a few weeks.'],['shop','Pop-up boutique hotel','downtown','A converted building with designer rooms for one season.'],['kiosk','Glamping site','motel','Safari tents and cabins outside town for the summer.']],
+  sneakers:[['kiosk','Mall pop-up','mall','A small shop in a mall for the holidays or back-to-school.'],['shop','Pop-up shop','flagship','A short-lease storefront downtown that feels like a flagship.'],['event','Sample sale','mall','A one-off sale with lines around the block. Short and loud.']],
+  clothing:[['kiosk','Mall pop-up','mall','A small shop in a mall for the holidays or back-to-school.'],['shop','Pop-up boutique','flagship','A short-lease boutique downtown that feels like a flagship.'],['event','Sample sale','mall','A one-off sale with lines around the block. Short and loud.']],
+};
+// what each kind of spot costs and does, relative to a full location at the same site
+const POPUP_KINDS = {
+  kiosk:{cap:0.35, rent:0.50, setup:0.08, buzz:1.10, months:[1,4]},   // short leases cost more per square foot
+  shop: {cap:0.60, rent:0.90, setup:0.15, buzz:1.05, months:[2,6]},
+  event:{cap:0.40, rent:0.55, setup:0.06, buzz:1.40, months:[1,2]},
+};
+const POPUP_SETUP = {gym:0.45, hotels:0.55, cars:0.7};
+const POPUP_RENT = {sneakers:0.5, clothing:0.5};   // brands share a space or take a short sublease   // gyms rent equipment, hotels lease furnished space, dealers bring their own cars
+const POPUP_EVENTS = {
+  drinks:[['sampling','Sampling tour','A van, a cooler and a crew handing out free cans at gyms, games and races.',0.6],['bar','Pop-up hydration bar','A branded bar at marathons and summer festivals.',1.0]],
+  apps:  [['campus','Campus tour','Student ambassadors, free swag and sign-up stations at universities.',0.6],['experience','Pop-up brand experience','A storefront where people try the app with your team, photo walls included.',1.0]],
+};
+function popState(c){ return c.popups ||= {log:[], events:[], nid:1, opened:0}; }
+function popupSpots(s){ return POPUP_SPOTS[s.industry] || null; }
+function popupSlots(s){ return Math.min(4, 1+stageReached(s)); }
+function activePopups(c){ return c.locations.filter(l=>l.popup); }
+function popupSpot(s,kind){ const sp=(popupSpots(s)||[]).find(x=>x[0]===kind); if (!sp) return null; const K=POPUP_KINDS[kind];
+  return Object.assign({kind, name:sp[1], site:sp[2], desc:sp[3]}, K); }
+function popupFormat(s,site){ const ind=IND(s); return ind.formats ? (ind.sites[site].format || 'fastcasual') : null; }
+function popupQuote(s,cityId,kind,months){
+  const p=player(s), sp=popupSpot(s,kind); if (!sp || !CITY[cityId]) return null;
+  const f=popupFormat(s,sp.site), F=fmtByKey(s,f), st=IND(s).staff, minCrew=F.minCrew||st.minCrew;
+  const setup=Math.round(siteBuildCost(s,cityId,sp.site,f,p)*sp.setup*(POPUP_SETUP[s.industry]||1)/100)*100;
+  const rent=Math.round(siteRent(s,cityId,sp.site,f)*sp.rent*(POPUP_RENT[s.industry]||1)/10)*10;
+  const ind=IND(s), site=ind.sites[sp.site], eq=ind.site.capacity*site.cap*F.cap*sp.cap*techFx(s,p).capacity;
+  const fte=isBrand(s) ? 2 : clamp(Math.round(eq*0.65/(st.perFTE*F.perFTE*0.95)*2)/2, Math.max(2,Math.ceil(minCrew*sp.cap)), 80);   // enough seasonal staff to fill the space
+  const wages=Math.round(fte*cityWage(s,cityId)*st.hours*1.15);
+  months=clamp(Math.round(months||sp.months[0]),sp.months[0],sp.months[1]);
+  return {spot:sp, setup, rent, fte, wages, months, format:f, newCity:!locsIn(p,cityId).length};
+}
+function popupWhy(s,cityId,kind,months,delay){
+  const p=player(s); if (!popupSpots(s)) return 'This business runs pop-up events instead';
+  const q=popupQuote(s,cityId,kind,months); if (!q) return 'Pick a city and a spot';
+  if (activePopups(p).length>=popupSlots(s)) return `You can run ${popupSlots(s)} pop-up${popupSlots(s)===1?'':'s'} at once at your size`;
+  if (activePopups(p).some(l=>l.cityId===cityId)) return 'You already have a pop-up in this city';
+  if (!(delay>=1 && delay<=4)) return 'Pick when it opens';
+  if (p.cash<q.setup+q.rent) return 'Not enough cash';
+  return null; }
+function openPopup(s,cityId,kind,months,delay){
+  delay=Math.round(delay||1); const why=popupWhy(s,cityId,kind,months,delay); if (why) return {ok:false, why};
+  const p=player(s), q=popupQuote(s,cityId,kind,months), sp=q.spot, P0=popState(p);
+  const ws=openLocs(p).map(l=>l.staff.wage);
+  const loc=makeLocation(s,p,cityId,sp.site,{fte:q.fte, wage:ws.length?round2(sum(ws)/ws.length):1, morale:66, sat:64, format:q.format});
+  Object.assign(loc,{buildLeft:delay, equipCost:0, accumDep:0, capMult:sp.cap, rent:q.rent, ramp:0.95,
+    popup:{id:'pu'+(P0.nid++), kind, name:sp.name, months:q.months, run:0, start:s.t+delay, setup:q.setup, cap:sp.cap, buzz:sp.buzz, newCity:q.newCity,
+      rev:0, profit:-q.setup, served:0, demand:0, lost:0, util:0, season:0, aw0:p.brand[cityId]?p.brand[cityId].aw:entryAwareness(p,cityId)}});
+  p.locations.push(loc); payNow(p,q.setup,'other','Pop-up setup');
+  if (!p.brand[cityId]) p.brand[cityId]={aw:entryAwareness(p,cityId)};
+  P0.opened++;
+  addNews(s,`${p.name} plans a ${sp.name.toLowerCase()} in ${CITY[cityId].name}${q.newCity?', its first time in the city':''}, for ${q.months} month${q.months===1?'':'s'}.`,'player',q.newCity);
+  return {ok:true, loc, msg:`${sp.name} in ${CITY[cityId].name}: opens ${delay===1?'next month':'in '+delay+' months'} for ${q.months} month${q.months===1?'':'s'}. Setup ${fmtMoney(q.setup)}.`}; }
+function popupVerdict(s,pu){
+  const n=Math.max(1,pu.run), rev=pu.rev/n, util=pu.util/n, seas=pu.season/n||1;
+  const ticket=pu.served>0?pu.rev/pu.served:0, ind=IND(s);
+  // a full-size location here, in an average month: strip the pop-up buzz and the season, add back the full space
+  let est;
+  if (ind.model==='visits') est=ticket*Math.min(pu.demand/n/pu.buzz, (pu.served/n)/Math.max(0.2,Math.min(1,util))/pu.cap)/seas;
+  else if (ind.model==='members') est=rev/pu.cap*0.8/seas;
+  else est=rev/pu.buzz/seas*1.4;
+  if (isBrand(s)){ const aw1=(player(s).brand[pu.cityId||'']||{}).aw, g=(pu.aw1??aw1??pu.aw0)-pu.aw0;
+    const tag = pu.profit>0 ? 'strong' : g>=0.05 ? 'promising' : 'weak';
+    return {tag, text: tag==='strong' ? 'It paid for itself and put the brand on the map here.' : tag==='promising' ? `It cost money, but awareness here rose ${Math.round(g*100)} points.` : 'Few people noticed. This city needs more marketing first.', est:Math.max(0,Math.round(est/100)*100)}; }
+  const net=pu.profit, tag = net>0 && util>=0.85 ? 'strong' : (net>-pu.setup*0.5 || util>=1) ? 'promising' : 'weak';
+  const text = tag==='strong' ? 'Customers lined up. A full location would do well here.'
+    : tag==='promising' ? 'Real demand, but the numbers were thin. Worth a second look.'
+    : 'Not much interest. This city can wait.';
+  return {tag, text, est:Math.max(0,Math.round(est/100)*100)}; }
+function popupEnd(s,c,loc,how,ctx){
+  const pu=loc.popup; if (!pu) return null; const P0=popState(c); pu.aw1=(c.brand[loc.cityId]||{aw:0}).aw; pu.cityId=loc.cityId; const v=popupVerdict(s,pu);
+  if (loc.manager){ const m=loc.manager; m.expires=s.t+3; m.tag='former'; s.pool.push(m); }
+  c.locations=c.locations.filter(l=>l!==loc);
+  if (c.founderLoc===loc.id){ const nx=openLocs(c)[0]||c.locations[0]; c.founderLoc=nx?nx.id:null; }
+  const entry={t:s.t, cityId:loc.cityId, name:pu.name, kind:pu.kind, months:pu.run, rev:Math.round(pu.rev), profit:Math.round(pu.profit), setup:pu.setup, newCity:pu.newCity, how, tag:v.tag, text:v.text, est:v.est, aw0:pu.aw0, aw1:pu.aw1};
+  P0.log.unshift(entry); P0.log=P0.log.slice(0,12);
+  if (pu.run && ctx && (v.tag==='strong' || pu.newCity)){ const text=`${c.name}'s ${pu.name.toLowerCase()} in ${CITY[loc.cityId].name} closes after ${pu.run} month${pu.run===1?'':'s'}: ${v.tag==='strong'?'a hit':v.tag==='promising'?'a mixed result':'a quiet run'}.`; ctx.headlines.push({text,kind:'player',w:2}); }
+  return entry; }
+function popupMonth(s,ctx){
+  const c=player(s); if (!c.alive) return;
+  for (const loc of activePopups(c)){ const pu=loc.popup, L=loc.last;
+    if (loc.status!=='open' || !L || L.building) continue;
+    pu.run++; pu.rev+=L.revenue||0; pu.profit+=L.profit||0; pu.served+=L.served||0; pu.demand+=L.demand||0; pu.lost+=L.lost||0; pu.util+=L.util||0;
+    pu.season+=seasonMult(s)/(sum(IND(s).season)/12);
+    if (isBrand(s)){ const b=c.brand[loc.cityId] ||= {aw:0.0015}; b.aw=clamp(b.aw+(1-b.aw)*0.035*pu.buzz,0,0.98); }   // a brand pop-up is as much advertising as a shop
+    if (pu.run>=pu.months) popupEnd(s,c,loc,'done',ctx); }
+  // pop-up events (national brands without stores): awareness in the city while they run
+  const P0=c.popups; if (!P0) return;
+  for (const e of P0.events.slice()){ if (s.t<e.start) continue;
+    const b=c.brand[e.cityId] ||= {aw:0}; b.aw=clamp(b.aw+(1-b.aw)*0.06*e.str,0,1); e.run++;
+    if (e.run>=e.months){ P0.events=P0.events.filter(x=>x!==e); P0.log.unshift({t:s.t, cityId:e.cityId, name:e.name, kind:e.kind, months:e.run, rev:0, profit:-e.cost, setup:e.cost, how:'done', event:true, aw0:e.aw0, aw1:b.aw}); P0.log=P0.log.slice(0,12); } } }
+function popupKeepCost(s,loc){ return Math.round(siteBuildCost(s,loc.cityId,loc.site,loc.format,player(s))*0.85/100)*100; }
+function popupKeepWhy(s,loc){
+  const p=player(s); if (!loc || !loc.popup) return 'Not a pop-up'; if (loc.status!=='open') return 'Wait until it opens';
+  const ind=IND(s), site=ind.sites[loc.site];
+  if (site.req && !hasTech(p,site.req)) return 'A full '+site.name.toLowerCase()+' site needs the '+ind.rnd.find(r=>r.id===site.req).name+' project';
+  const have=locsIn(p,loc.cityId).filter(l=>!l.hq && !l.popup);
+  if (site.max && have.filter(l=>l.site===loc.site).length>=site.max) return `At most ${site.max} full ${site.name.toLowerCase()} site${site.max===1?'':'s'} per city`;
+  if (have.length>=cityCap(s,loc.cityId)) return 'The city cannot support more of your '+ind.locs;
+  if (p.cash<popupKeepCost(s,loc)) return 'Not enough cash';
+  return null; }
+function keepPopup(s,locId){
+  const p=player(s), loc=p.locations.find(l=>l.id===locId), why=popupKeepWhy(s,loc); if (why) return {ok:false, why};
+  const cost=popupKeepCost(s,loc), pu=loc.popup;
+  p.cash-=cost; p.books.capex+=cost;
+  Object.assign(loc,{equipCost:cost, accumDep:0, capMult:1, rent:siteRent(s,loc.cityId,loc.site,loc.format), rentLockUntil:-1, condition:1});
+  delete loc.popup;
+  popState(p).log.unshift({t:s.t, cityId:loc.cityId, name:pu.name, kind:pu.kind, months:pu.run, rev:Math.round(pu.rev), profit:Math.round(pu.profit), setup:pu.setup, newCity:pu.newCity, how:'kept', tag:'kept', text:'Made permanent.', est:0});
+  addNews(s,`${p.name}'s ${pu.name.toLowerCase()} in ${CITY[loc.cityId].name} becomes a permanent ${locKind(s,loc)}.`,'player',true);
+  return {ok:true, msg:`It stays: a full ${locKind(s,loc)} now, with the full space, a normal lease and ${fmtMoney(cost)} of fixtures.`}; }
+function endPopupEarly(s,locId){ const p=player(s), loc=p.locations.find(l=>l.id===locId); if (!loc || !loc.popup) return {ok:false, why:'Not a pop-up'};
+  const e=popupEnd(s,p,loc,'early'); return {ok:true, msg:`${e.name} closed${e.months?` after ${e.months} month${e.months===1?'':'s'}`:' before it opened'}. Seasonal staff and a short lease: nothing more to pay.`}; }
+// national brands without stores
+function popupEventQuote(s,cityId,kind,months){ const ev=(POPUP_EVENTS[s.industry]||[]).find(x=>x[0]===kind); if (!ev || !CITY[cityId]) return null;
+  months=clamp(Math.round(months||2),1,4); const city=CITY[cityId];
+  const perMonth=Math.round(9000*ev[3]*priceLevel(s)*(0.6+0.4*city.rent)*Math.sqrt(city.pop/3)/500)*500;
+  return {kind, name:ev[1], desc:ev[2], str:ev[3]*1.0, months, cost:perMonth*months, perMonth}; }
+function popupEventWhy(s,cityId,kind,months,delay){ const p=player(s), q=popupEventQuote(s,cityId,kind,months); if (!q) return 'Pick a city and an event';
+  const P0=popState(p); if (P0.events.length>=popupSlots(s)) return `You can run ${popupSlots(s)} pop-up event${popupSlots(s)===1?'':'s'} at once at your size`;
+  if (P0.events.some(e=>e.cityId===cityId)) return 'Already running one in this city';
+  if (!(delay>=1 && delay<=4)) return 'Pick when it starts';
+  if (p.cash<q.cost) return 'Not enough cash'; return null; }
+function runPopupEvent(s,cityId,kind,months,delay){ delay=Math.round(delay||1); const why=popupEventWhy(s,cityId,kind,months,delay); if (why) return {ok:false, why};
+  const p=player(s), q=popupEventQuote(s,cityId,kind,months), P0=popState(p), b=p.brand[cityId];
+  payNow(p,q.cost,'marketing','Pop-up event');
+  P0.events.push({id:'pe'+(P0.nid++), cityId, kind, name:q.name, months:q.months, run:0, start:s.t+delay-1, str:q.str, cost:q.cost, aw0:b?b.aw:0});
+  s.modifiers.push({kind:'attract', cityId, companyId:p.id, mult:1+0.08*q.str, months:q.months+delay-1, note:'Pop-up event'}); P0.opened++;
+  return {ok:true, msg:`${q.name} in ${CITY[cityId].name} for ${q.months} month${q.months===1?'':'s'}: ${fmtMoney(q.cost)}. Awareness there climbs while it runs.`}; }
 /* ------------------------------ BOARD OF DIRECTORS ------------------ */
 // Outside investors or a stock listing bring a board. It meets every quarter, asks for promises and remembers them.
 const BOARD_AGENDAS = {
@@ -7802,6 +7946,7 @@ function endMonth(s){
   if (p.alive) laborMonth(s,ctx);   // union drives, votes, contract talks and strikes
   if (p.alive) legalMonth(s,ctx);   // lawsuits arrive, offers move, trials end
   if (p.alive) govMonth(s,ctx);   // tenders are decided, contracts run, audits and renewals
+  if (p.alive) popupMonth(s,ctx);   // pop-ups count their months and close when the season ends
   loyaltyMonth(s,ctx);   // programs fill up with members; rivals copy yours
   if (p.alive) subBrandMonth(s);   // merged brands fade into yours
   if (p.alive) esopMonth(s,ctx);   // option grants vest; leavers return unvested options; the rich may cash out
@@ -8024,7 +8169,7 @@ function runDelegation(s,ctx){
   /* hiring managers and keeping them paid: a regional director with the job handles their own region, HR covers the rest */
   const dirTask=(l,k)=>{ const d=dirForLoc(p,l); return d && d.auto && d.auto[k] ? d : null; };
   const doManagers=(locs, qv, w, say)=>{
-    const need=locs.filter(l=>(l.status==='open'||l.status==='building') && !l.manager && !l.hq).sort((a,b)=>(a.id===p.founderLoc)-(b.id===p.founderLoc));   /* the founder's own location last: you run it at a 45 rating */
+    const need=locs.filter(l=>(l.status==='open'||l.status==='building') && !l.manager && !l.hq && !l.popup).sort((a,b)=>(a.id===p.founderLoc)-(b.id===p.founderLoc));   /* the founder's own location last: you run it at a 45 rating */
     if (!need.length){ w.waitFrom=null; return say('Every location has a manager.'); }
     if (tight) return say(tightWhy);
     if (w.waitFrom==null) w.waitFrom=s.t;
@@ -8518,6 +8663,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
+  POPUP_SPOTS, POPUP_KINDS, POPUP_EVENTS, popState, popupSpots, popupSlots, activePopups, popupSpot, popupQuote, popupWhy, openPopup, popupVerdict, popupKeepCost, popupKeepWhy, keepPopup, endPopupEarly, popupEventQuote, popupEventWhy, runPopupEvent,
   rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, MERGE_PREMIUMS, rivalWorth, playerWorth, rivalDebt, mergeWhy, mergeTerms, proposeMerger, completeMerger, resolveCulture, absorbRival, ESOP_MGR_PCT, ESOP_SWAP, esopState, esopVal, vestFrac, grantsFor, personEquity, esopBoost, swapPayWhy, swapPay, refreshWhy, refreshPct, refreshGrant, setMgrPlan, staffGrantWhy, staffGrant, esopMonth, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
@@ -8686,7 +8832,7 @@ function logoSVG(c,size=28){
 function signCls(v){ return v>0.0001?'good':(v<-0.0001?'bad':''); }
 function moneyCell(v){ return `<td class="n ${v<0?'neg':''}">${fmtFull(v)}</td>`; }
 function deltaPct(a,b){ if(b==null||!isFinite(b)||Math.abs(b)<1) return null; return a/b-1; }
-function locName(l){ return `${BE.CITY[l.cityId].name} · ${IND().sites[l.site].name}`; }
+function locName(l){ return `${BE.CITY[l.cityId].name} · ${l.popup?l.popup.name:IND().sites[l.site].name}`; }
 function monthsOpen(l){ return S.t - l.openedT; }
 
 /* ------------------------------ TOOLTIP ----------------------------- */
@@ -8921,11 +9067,11 @@ function alerts(){
   if (p.cash<0 && !S.crisis) out.push({cls:'bad', go:'fin', text:`Cash is negative (${fmtMoney(p.cash)}). End the month like this and a cash crisis starts. Draw on credit, borrow, or cut spending.`});
   for (const l of p.locations){
     if (l.manager && l.manager.morale<40) out.push({cls:'warn', go:'people', grp:'mgrsad', item:`${l.manager.name} (${BE.CITY[l.cityId].name}, ${Math.round(l.manager.morale)})`, text:`${l.manager.name}, your ${BE.CITY[l.cityId].name} manager, is unhappy (morale ${Math.round(l.manager.morale)}) and may quit. ${BE.isDelegated(p,'hr','mgrpay')?'Your Head of HR reviews manager pay at the end of the month.':'Pay vs. market and raises matter: give a raise on the People screen, or let your Head of HR handle manager raises.'}`});
-    if (!l.manager && l.status==='open' && p.founderLoc!==l.id) out.push({cls:'bad', go:'people', grp:'nomgr', item:locName(l), text:`No manager at ${locName(l)}. Shift leads are covering at a 30 rating. Hire one from the People screen.`});
+    if (!l.manager && !l.popup && l.status==='open' && p.founderLoc!==l.id) out.push({cls:'bad', go:'people', grp:'nomgr', item:locName(l), text:`No manager at ${locName(l)}. Shift leads are covering at a 30 rating. Hire one from the People screen.`});
   }
   for (const r of BE.EXEC_IDS){ const x=p.execs[r]; if (x && x.morale<38) out.push({cls:'warn', go:'people', text:`Your ${BE.EXEC_ROLES[r].name}, ${x.name}, is unhappy (morale ${Math.round(x.morale)}).`}); }
   const building = p.locations.filter(l=>l.status==='building');
-  for (const l of building) if (l.buildLeft<=1) out.push({cls:'info', go:'locs', text:`${locName(l)} opens next month. ${l.manager?'':'It has no manager yet: hire one before it opens.'}`});
+  for (const l of building) if (l.buildLeft<=1) out.push({cls:'info', go:'locs', text:`${locName(l)} opens next month. ${l.manager||l.popup?'':'It has no manager yet: hire one before it opens.'}`});
   if (!p.research.active.length && IND().rnd.some(x=>BE.rndState(S,p,x)==='available') && S.t>=6 && p.cash>100000) out.push({cls:'info', go:'rnd', text:'Your R&D team is idle.'});
   if (BE.franchiseUnlocked(S,p) && !p.franchise.on && !p.franchise.unlocked) out.push({cls:'good', go:'locs', text:'Franchising is unlocked: 10 healthy locations. Turn it on from the Locations screen.'});
   const bad = BE.frUnits(p).filter(u=>u.status==='open' && u.sat<50);
@@ -9346,7 +9492,7 @@ function updateOps(){
     <div class="k">Monthly wages</div><div class="v">${fmtFull(wages)}</div>
     <div class="k">${T('Expected quits / mo','Turnover rises sharply as morale falls. Each replacement costs about '+fmtMoney(900*pl)+' to hire and train.')}</div><div class="v">${(l.staff.fte*BE.quitRate(p,l)).toFixed(2)}</div>
     <div class="k">${T('Frontline skill','Grows with experience and training, falls with turnover. Skilled staff serve faster.')}</div><div class="v">${Math.round((l.skill??0.5)*100)}</div>
-    <div class="k">Manager</div><div class="v">${l.manager?esc(l.manager.name):(p.founderLoc===l.id?'you':'<span class="bad">none</span>')} <a href="#" data-screen="people" style="font-family:var(--font)">People ▸</a></div>`;
+    <div class="k">Manager</div><div class="v">${l.manager?esc(l.manager.name):(p.founderLoc===l.id?'you':l.popup?'<span class="dim">seasonal lead</span>':'<span class="bad">none</span>')} <a href="#" data-screen="people" style="font-family:var(--font)">People ▸</a></div>`;
   const sp = (L.satParts)||null;
   const meter=(v,cls='')=>`<div class="meter ${cls}" style="margin-top:3px"><i style="width:${clamp(v,0,100)}%"></i></div>`;
   $('#loc-health').innerHTML = W`
@@ -9529,8 +9675,8 @@ Buyers busy until ${dateLabel(S,t.cooldown)}.`:''))}">Pitch</button>`}</td></tr>
 let locsTab='list', mapCity=null, locSel=null, locSort={k:'rev',d:-1}, campaignOn=true, relocSite='suburb';
 function locRows(){
   const p=P();
-  return p.locations.map(l=>{ const L=l.last||{}; return {l, city:BE.CITY[l.cityId].name, site:IND().sites[l.site].name, status:l.status,
-    rev:L.revenue||0, profit:L.profit||0, sat:l.status==='open'?l.sat:null, util:L.util, mgr:l.manager?l.manager.name:(p.founderLoc===l.id?'(you)':''), age:l.openedT!=null?S.t-l.openedT:null}; });
+  return p.locations.map(l=>{ const L=l.last||{}; return {l, city:BE.CITY[l.cityId].name, site:l.popup?l.popup.name:IND().sites[l.site].name, status:l.status,
+    rev:L.revenue||0, profit:L.profit||0, sat:l.status==='open'?l.sat:null, util:L.util, mgr:l.manager?l.manager.name:(p.founderLoc===l.id?'(you)':l.popup?'(seasonal lead)':''), age:l.openedT!=null?S.t-l.openedT:null}; });
 }
 function renderLocs(){
   const p=P();
@@ -9768,19 +9914,20 @@ function renderLocList(){
   <div class="sp"></div>
   <div class="card"><h3>All locations<span class="r">click a row for details</span></h3>
     <div class="tbl-scroll"><table class="hover"><thead><tr>${th('city','City')}${th('site','Site')}${th('status','Status')}${th('rev','Revenue',1)}${th('profit','Profit',1)}${th('sat','Sat.',1)}${th('util','Utilization',1)}${th('mgr','Manager')}${th('age','Age',1)}</tr></thead><tbody>
-    ${rows.map(r=>`<tr data-locsel="${r.l.id}" class="${locSel===r.l.id?'selrow':''}" style="cursor:pointer"><td>${esc(r.city)}</td><td>${esc(r.site)}</td><td>${r.status==='open'?'<span class="pill good">open</span>':`<span class="pill warn">building · ${r.l.buildLeft} mo</span>`}</td>
+    ${rows.map(r=>`<tr data-locsel="${r.l.id}" class="${locSel===r.l.id?'selrow':''}" style="cursor:pointer"><td>${esc(r.city)}</td><td>${esc(r.site)}</td><td>${r.l.popup?`<span class="pill" data-tip="A temporary pop-up">pop-up · ${r.status==='open'?(r.l.popup.months-r.l.popup.run)+' mo left':'opens in '+r.l.buildLeft+' mo'}</span>`:r.status==='open'?'<span class="pill good">open</span>':`<span class="pill warn">building · ${r.l.buildLeft} mo</span>`}</td>
       <td class="n">${fmtMoney(r.rev)}</td><td class="n ${r.profit<0?'neg':''}">${fmtMoney(r.profit)}</td><td class="n">${r.sat==null?'—':Math.round(r.sat)}</td><td class="n ${r.util>1.02?'bad':''}">${r.util!=null?fmtPct(r.util,0):'—'}</td>
       <td>${r.mgr?esc(r.mgr):'<span class="bad">none</span>'}</td><td class="n">${r.age==null?'—':r.age+' mo'}</td></tr>`).join('')}
     </tbody></table></div>
     <p class="hint" style="margin-bottom:0">Profit is four-wall profit: before marketing, head office, interest and taxes.</p></div>
-  ${sel? `<div class="sp"></div>`+locDetail(sel,m):''}`;
+  ${sel? `<div class="sp"></div>`+locDetail(sel,m):''}
+  <div class="sp"></div>${popupCard()}`;
 }
 function locDetail(l,m){
   const p=P(), ind=IND(), L=l.last||{}, r=m.locs[l.id];
   const act=(a,label,tip,arg)=>{ const cost=BE.locActionCost(S,l,a,arg); return `<button class="btn sm ${a==='close'?'danger':''}" data-locact="${a}" data-tip="${esc(tip)}\nCost: ${fmtMoney(cost)}">${label} · ${fmtMoney(cost)}</button>`; };
   const others=Object.entries(ind.sites).filter(([k,x])=>k!==l.site && !x.hq && !x.format && (!x.req||BE.hasTech(p,x.req)));
   if (!others.some(([k])=>k===relocSite)) relocSite=others[0]?others[0][0]:'street';
-  return `<div class="card"><h3>${esc(locName(l))}<span class="r">${l.status==='open'?`open ${S.t-l.openedT} months`:`opens in ${l.buildLeft} month${l.buildLeft>1?'s':''}`}</span></h3>
+  return `<div class="card"><h3>${esc(locName(l))}<span class="r">${l.status==='open'?`open ${S.t-l.openedT} month${S.t-l.openedT===1?'':'s'}`:`opens in ${l.buildLeft} month${l.buildLeft>1?'s':''}`}</span></h3>
     <div class="grid g3">
       <div><h4 style="margin:0 0 6px">Staffing</h4>
         <div class="row between"><span>${T('Headcount (FTE)','Full-time-equivalent '+ind.staff.roles.toLowerCase()+'.')}</span><div class="stepper">${l.hq?'<button data-lfte="-5">−5</button>':''}<button data-lfte="${l.hq?-1:-0.5}">−</button><span>${l.staff.fte}</span><button data-lfte="${l.hq?1:0.5}">+</button>${l.hq?'<button data-lfte="5">+5</button>':''}</div></div>
@@ -9788,7 +9935,7 @@ function locDetail(l,m){
         <input type="range" min="0.85" max="1.35" step="0.01" value="${l.staff.wage}" data-lwage style="margin-top:6px">
         <div class="kv" style="margin-top:10px">
           <div class="k">Demand / capacity</div><div class="v">${r?fmtNum(r.demand)+' / '+fmtNum(r.capacity):'—'}</div>
-          <div class="k">Manager</div><div class="v">${l.manager?esc(l.manager.name):(p.founderLoc===l.id?'you':'<span class="bad">none</span>')} <a href="#" data-screen="people">People ▸</a></div>
+          <div class="k">Manager</div><div class="v">${l.manager?esc(l.manager.name):(p.founderLoc===l.id?'you':l.popup?'<span class="dim">seasonal lead</span>':'<span class="bad">none</span>')} <a href="#" data-screen="people">People ▸</a></div>
           <div class="k">Morale · skill</div><div class="v">${Math.round(l.morale)} · ${Math.round((l.skill??0.5)*100)}</div></div></div>
       <div><h4 style="margin:0 0 6px">Last month</h4>${L.revenue!=null?`<table><tbody>
         <tr><td>Revenue</td>${moneyCell(L.revenue)}</tr><tr><td>Cost of goods</td>${moneyCell(-L.cogs)}</tr>
@@ -9800,7 +9947,7 @@ function locDetail(l,m){
           <div class="k">${T('Capacity','Physical capacity vs. a standard site. Expanding adds seats and equipment.')}</div><div class="v">${fmtPct(l.capMult,0)}</div>
           <div class="k">Rent</div><div class="v">${fmtFull(l.rent)}</div>
           <div class="k">Equipment (book value)</div><div class="v">${fmtFull(l.equipCost-l.accumDep)}</div></div>
-        ${l.status==='open'?`${upgradeBtn(l)}<div class="row" style="gap:6px;margin-top:12px;flex-wrap:wrap">
+        ${l.popup?popupLocActs(l):l.status==='open'?`${upgradeBtn(l)}<div class="row" style="gap:6px;margin-top:12px;flex-wrap:wrap">
           ${act('renovate','Renovate','Restores condition to 100% and lifts satisfaction. Capacity is cut for one month while the work happens. Capitalized, not expensed.')}
           ${l.capMult<1.45?act('expand','Expand','+15% physical capacity: more seats and a second machine. Capitalized.'):''}</div>
           ${l.hq?'':`<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><select data-relocsite>${others.map(([k,x])=>`<option value="${k}" ${k===relocSite?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
@@ -10105,6 +10252,71 @@ function loyaltyAction(d){
     if (k<cur){ askConfirm(k?'Switch to a smaller program?':'End the loyalty program?','Members lose perks they are used to. Satisfaction drops at every location.',()=>r(BE.setLoyalty(S,k)),k?'Switch':'End it'); return; }
     return r(BE.setLoyalty(S,k)); }
 }
+/* ------------------------------ POP-UPS ----------------------------- */
+let popForm={city:null, kind:null, months:null, delay:1};
+function popSeasonStrip(delay,months){
+  const o=BE.seasonOutlook(S,8), col={peak:'var(--good)',busy:'#7fd3a0',normal:'var(--muted)',slow:'#f0b429',quiet:'#ef5350'}, word={peak:'Peak',busy:'Busy',normal:'Normal',slow:'Slow',quiet:'Quiet'};
+  return `<div class="popstrip">${o.months.map((m,i)=>{ const on=i>=delay && i<delay+months;
+    return `<div class="${on?'on':''}" data-tip="${MONTHS_UI[m.month]}: demand about ${fmtPct(m.mult-1,0).replace(/^(?!-)/,'+')} vs. an average month${on?'. Your pop-up is open.':''}"><b>${MONTHS_UI[m.month]}</b><span style="color:${col[m.tag]}">${word[m.tag]}</span></div>`; }).join('')}</div>`; }
+function popupLocActs(l){
+  const pu=l.popup; if (!pu) return '';
+  const why=BE.popupKeepWhy(S,l), cost=BE.popupKeepCost(S,l), left=pu.months-pu.run;
+  return `<div class="hint" style="margin-top:10px">${l.status==='open'?`Pop-up, month ${pu.run+1} of ${pu.months}. Closes after ${left===1?'this month':left+' more months'}.`:`Pop-up: opens in ${l.buildLeft} month${l.buildLeft>1?'s':''} for ${pu.months} month${pu.months===1?'':'s'}.`} So far ${fmtMoney(pu.rev)} in sales, ${fmtMoney(pu.profit)} after setup.</div>
+    <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm primary" data-pop="keep" data-id="${l.id}" ${why?`disabled data-tip="${esc(why)}"`:`data-tip="${esc('Sign a normal lease, fit out the full space and keep it as a permanent location. Customers and staff stay.')}"`}>Make permanent · ${fmtMoney(cost)}</button>
+    <button class="btn sm danger" data-pop="end" data-id="${l.id}" data-tip="Close it now. Seasonal staff and a short lease: nothing more to pay.">Close now</button></div>`; }
+function popupCard(){
+  const p=P(), ind=IND(), spots=BE.popupSpots(S), Pp=p.popups||{log:[],events:[]}, slots=BE.popupSlots(S);
+  const cities=BE.CITIES.slice().sort((a,b)=>a.name.localeCompare(b.name));
+  if (!popForm.city || !BE.CITY[popForm.city]) popForm.city=mapCity||p.home;
+  const citySel=`<select data-popf="city">${cities.map(c=>{ const n=BE.locsIn(p,c.id).filter(l=>!l.popup).length; return `<option value="${c.id}" ${popForm.city===c.id?'selected':''}>${esc(c.name)}, ${c.st}${n?` · ${n} yours`:' · new city'}</option>`; }).join('')}</select>`;
+  const logRows=(Pp.log||[]).slice(0,6).map(e=>`<tr><td><b>${esc(BE.CITY[e.cityId].name)}</b> <span class="dim">${esc(e.name)}</span>${e.newCity?' <span class="pill">new city</span>':''}<div class="hint">${esc(dateLabel(S,e.t))} · ${e.months} month${e.months===1?'':'s'}${e.how==='early'?' · closed early':''}</div></td>
+    <td class="n mono">${e.event?'—':fmtMoney(e.rev)}</td><td class="n mono ${e.profit<0?'neg':''}">${fmtMoney(e.profit)}</td>
+    <td>${e.event?`Awareness ${fmtPct(e.aw0||0,0)} → <b>${fmtPct(e.aw1||0,0)}</b>`:e.how==='kept'?'<span class="pill good">made permanent</span>':`<span class="pill ${e.tag==='strong'?'good':e.tag==='weak'?'bad':'warn'}">${e.tag}</span> <span class="hint">${esc(e.text)}</span>${e.est&&e.tag!=='weak'?`<div class="hint">A full ${esc(ind.loc)} here: about ${fmtMoney(e.est)} a month in sales.</div>`:''}`}</td></tr>`).join('');
+  const logTbl=logRows?`<h4 style="margin:12px 0 6px">Past pop-ups</h4><div class="tbl-scroll"><table class="compact"><thead><tr><th>Where</th><th class="n">Sales</th><th class="n">${T('Profit','After setup, rent, staff and overhead.')}</th><th>${T('Verdict','What the run says about the city. The estimate strips out the pop-up buzz and the season.')}</th></tr></thead><tbody>${logRows}</tbody></table></div>`:'';
+  if (!spots){   // national brands without stores: pop-up events
+    const evs=BE.POPUP_EVENTS[ind.id]||[]; if (!evs.length) return '';
+    if (!evs.some(e=>e[0]===popForm.kind)) popForm.kind=evs[0][0];
+    const months=clamp(popForm.months||2,1,4), q=BE.popupEventQuote(S,popForm.city,popForm.kind,months), why=BE.popupEventWhy(S,popForm.city,popForm.kind,months,1);
+    const active=(Pp.events||[]).map(e=>`<tr><td><b>${esc(BE.CITY[e.cityId].name)}</b> <span class="dim">${esc(e.name)}</span></td><td class="n">month ${Math.min(e.months,e.run+1)} of ${e.months}</td><td class="n">${fmtPct((p.brand[e.cityId]||{aw:0}).aw,0)} <span class="dim">from ${fmtPct(e.aw0,0)}</span></td></tr>`).join('');
+    return `<div class="card"><h3>Pop-up events<span class="r">${(Pp.events||[]).length}/${slots} running</span></h3>
+      <p class="hint" style="margin-top:0">Put your brand in front of people in one city: awareness there climbs each month the event runs, and buyers there lean your way. A cheap way to warm up a city before a marketing push.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">${citySel}<div class="seg">${evs.map(e=>`<button class="${popForm.kind===e[0]?'on':''}" data-popf="kind" data-v="${e[0]}" data-tip="${esc(e[2])}">${esc(e[1])}</button>`).join('')}</div>
+        <div class="seg">${[1,2,3,4].map(n=>`<button class="${months===n?'on':''}" data-popf="months" data-v="${n}">${n} mo</button>`).join('')}</div></div>
+      ${popSeasonStrip(0,months)}
+      <div class="row between" style="align-items:center;margin-top:8px"><span class="hint">${q?`${esc(q.desc)} ${fmtMoney(q.perMonth)} a month, ${fmtMoney(q.cost)} in all, paid now.`:''}${why?` <b class="warn">${esc(why)}.</b>`:''}</span>
+        <button class="btn primary" data-pop="event" ${why?`disabled data-tip="${esc(why)}"`:''}>Run it · ${q?fmtMoney(q.cost):''}</button></div>
+      ${active?`<h4 style="margin:12px 0 6px">Running</h4><table class="compact"><thead><tr><th>Where</th><th class="n">Progress</th><th class="n">Awareness</th></tr></thead><tbody>${active}</tbody></table>`:''}
+      ${logTbl}</div>`;
+  }
+  if (!spots.some(x=>x[0]===popForm.kind)) popForm.kind=spots[0][0];
+  const sp=BE.popupSpot(S,popForm.kind), months=clamp(popForm.months||sp.months[0],sp.months[0],sp.months[1]), delay=clamp(popForm.delay||1,1,4);
+  const q=BE.popupQuote(S,popForm.city,popForm.kind,months), why=BE.popupWhy(S,popForm.city,popForm.kind,months,delay);
+  const mopts=[]; for (let n=sp.months[0];n<=sp.months[1];n++) mopts.push(n);
+  const act=BE.activePopups(p).map(l=>{ const pu=l.popup, L=l.last||{};
+    return `<tr data-locsel="${l.id}" style="cursor:pointer"><td><b>${esc(BE.CITY[l.cityId].name)}</b> <span class="dim">${esc(pu.name)}</span>${pu.newCity?' <span class="pill">new city</span>':''}</td>
+      <td class="n">${l.status==='open'?`month ${pu.run+1} of ${pu.months}`:`opens in ${l.buildLeft} mo`}</td><td class="n mono">${fmtMoney(pu.rev)}</td><td class="n mono ${pu.profit<0?'neg':''}">${fmtMoney(pu.profit)}</td>
+      <td class="n ${L.util>1.02?'bad':''}">${l.status==='open'&&L.util!=null?fmtPct(L.util,0):'—'}</td></tr>`; }).join('');
+  return `<div class="card"><h3>Seasonal pop-ups<span class="r">${BE.activePopups(p).length}/${slots} running</span></h3>
+    <p class="hint" style="margin-top:0">A temporary ${esc(ind.loc)} for a busy season: cheap fixtures, a short lease and seasonal staff, gone after a few months. Time it for the peak, or use one to test a city before you build there. When it closes you get a verdict on the city.${ind.kind==='brand'?' For a brand it is as much advertising as a store: awareness in the city climbs while it is open.':''} You can run ${slots} at once at your size.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">${citySel}<div class="seg">${spots.map(x=>`<button class="${popForm.kind===x[0]?'on':''}" data-popf="kind" data-v="${x[0]}" data-tip="${esc(x[3])}">${esc(x[1])}</button>`).join('')}</div></div>
+    <div class="row" style="gap:14px;flex-wrap:wrap;align-items:center;margin-top:8px"><span class="hint">Opens</span><div class="seg">${[1,2,3,4].map(n=>`<button class="${delay===n?'on':''}" data-popf="delay" data-v="${n}">${n===1?'next month':'in '+n+' mo'}</button>`).join('')}</div>
+      <span class="hint">for</span><div class="seg">${mopts.map(n=>`<button class="${months===n?'on':''}" data-popf="months" data-v="${n}">${n} mo</button>`).join('')}</div></div>
+    ${popSeasonStrip(delay,months)}
+    ${q?`<div class="kv" style="margin-top:8px"><div class="k">Setup</div><div class="v">${fmtMoney(q.setup)} <span class="hint">paid now, gone when it closes</span></div>
+      <div class="k">${T('Rent','A short lease on a small space, from the month it opens.')}</div><div class="v">${fmtMoney(q.rent)} a month</div>
+      <div class="k">Seasonal staff</div><div class="v">${q.fte} FTE · about ${fmtMoney(q.wages)} a month <span class="hint">no manager needed: a seasonal lead runs it</span></div>
+      <div class="k">${T('Space','Capacity vs. a full location at the same kind of site. Pop-ups draw extra curious customers while they last.')}</div><div class="v">${fmtPct(sp.cap,0)} of a full ${esc(ind.loc)}${sp.buzz>1.05?` · +${Math.round((sp.buzz-1)*100)}% buzz`:''}</div></div>`:''}
+    <div class="row between" style="align-items:center;margin-top:8px"><span class="hint">${esc(sp.desc)}${why?` <b class="warn">${esc(why)}.</b>`:''}</span><button class="btn primary" data-pop="open" ${why?`disabled data-tip="${esc(why)}"`:''}>Open pop-up · ${q?fmtMoney(q.setup):''}</button></div>
+    ${act?`<h4 style="margin:12px 0 6px">Running now <span class="hint" style="font-weight:400">click a row to keep it or close it</span></h4><table class="compact hover"><thead><tr><th>Where</th><th class="n">Progress</th><th class="n">Sales so far</th><th class="n">Profit so far</th><th class="n">Utilization</th></tr></thead><tbody>${act}</tbody></table>`:''}
+    ${logTbl}</div>`;
+}
+function popAction(d){
+  const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+  if (d.pop==='open') return r(BE.openPopup(S,popForm.city,popForm.kind,popForm.months||BE.popupSpot(S,popForm.kind).months[0],popForm.delay||1));
+  if (d.pop==='event') return r(BE.runPopupEvent(S,popForm.city,popForm.kind,popForm.months||2,1));
+  if (d.pop==='keep') return r(BE.keepPopup(S,d.id));
+  if (d.pop==='end') return askConfirm('Close the pop-up?','It closes now and you get the verdict on the city. Nothing more to pay.',()=>r(BE.endPopupEarly(S,d.id)),'Close it');
+}
 /* ------------------------------ GOVERNMENT CONTRACTS --------------- */
 function govCard(){
   const p=P(), why=BE.govWhy(S);
@@ -10254,7 +10466,7 @@ function renderPeople(){
   // view, sort and filter for the managers list (remembered between visits)
   const mView = UIP.mgrView || (locs.length>6?'compact':'full'), mSort=UIP.mgrSort||'loc', mShow=UIP.mgrShow||'all';
   const avgR = m=>BE.RATING_KEYS.reduce((t,k)=>t+m.r[k],0)/BE.RATING_KEYS.length;
-  const needs = l=>{ const m=l.manager; return (!m && l.status==='open' && p.founderLoc!==l.id) || (m && (m.morale<50 || avgR(m)<50)) || l.morale<45; };
+  const needs = l=>{ const m=l.manager; return (!m && !l.popup && l.status==='open' && p.founderLoc!==l.id) || (m && (m.morale<50 || avgR(m)<50)) || l.morale<45; };
   const attnN = locs.filter(needs).length;
   let mLocs = mShow==='attn' ? locs.filter(needs) : locs.slice();
   if (mSort==='weak') mLocs.sort((a,b)=>(a.manager?avgR(a.manager):0)-(b.manager?avgR(b.manager):0));
@@ -10269,16 +10481,16 @@ function renderPeople(){
   const mgrRowC = l=>{ const m=l.manager, mkt=m?BE.mgrMarketSalary(S,BE.avgR(m),l.cityId):0;
     const tip = m ? `${plain(fxSummary(BE.mgrFx(S,p,l),noMgrFx(p,l)))} vs. no manager` : '';
     return `<tr><td><span class="ellip" title="${esc(locName(l))}">${esc(locName(l))}</span>${l.union?' <span class="pill warn">union</span>':''}${l.strike?' <span class="pill bad">strike</span>':''}</td>
-      <td>${m?`<b data-tip="${esc(tip)}">${esc(m.name)}</b>, ${m.age} ${traitPill(m.trait)}`:(p.founderLoc===l.id?'<span class="warn">You run it</span>':'<span class="bad">No manager</span>')}</td>
-      ${BE.RATING_KEYS.map(k=>`<td class="n">${m?rn(m.r[k]):`<span class="dim mono">${p.founderLoc===l.id?45:30}</span>`}</td>`).join('')}
+      <td>${m?`<b data-tip="${esc(tip)}">${esc(m.name)}</b>, ${m.age} ${traitPill(m.trait)}`:(p.founderLoc===l.id?'<span class="warn">You run it</span>':l.popup?'<span class="dim">Pop-up · seasonal lead</span>':'<span class="bad">No manager</span>')}</td>
+      ${BE.RATING_KEYS.map(k=>`<td class="n">${m?rn(m.r[k]):`<span class="dim mono">${p.founderLoc===l.id?45:l.popup?42:30}</span>`}</td>`).join('')}
       <td class="n">${moralePill(l.morale)}</td>
       <td class="n">${m?`<span data-tip="Market rate: ${fmtFull(mkt)}/mo">${fmtMoney(m.salary)} <span class="dim">${Math.round(m.salary/mkt*100)}%</span></span>`:'—'}</td>
       <td class="n">${m?moralePill(m.morale):'—'}</td>
       <td class="n">${m?`<button class="btn sm" data-pp="raise" data-id="${m.id}" data-pct="0.05">+5%</button> <button class="btn sm danger" data-pp="firemgr" data-loc="${l.id}" data-tip="Two months' salary as severance.">Fire</button>`:''}</td></tr>`; };
   const mgrTableC = `<div class="tbl-scroll"><table class="compact"><thead><tr><th>Location</th><th>Manager</th><th class="n">${T('Ops','Operations: throughput and speed of service.')}</th><th class="n">${T('Ppl','People: frontline morale, turnover and culture.')}</th><th class="n">${T('Sales','Upselling and local hustle: more customers choose you.')}</th><th class="n">${T('Cost','Cost control: waste, overtime, supplies.')}</th><th class="n">${T('Staff','Frontline staff morale at this location.')}</th><th class="n">Salary</th><th class="n">${T('Mgr','The manager\'s own morale. Under 40 and they may quit.')}</th><th></th></tr></thead><tbody>${mLocs.map(mgrRowC).join('')||'<tr><td colspan="10" class="muted">Nothing needs attention.</td></tr>'}</tbody></table></div>`;
   const mgrRows = mLocs.map(l=>{ const m=l.manager, fx=BE.mgrFx(S,p,l), base=noMgrFx(p,l);
-    const who = m? `<b>${esc(m.name)}</b>, ${m.age} ${traitPill(m.trait)}` : (p.founderLoc===l.id?'<span class="warn">No manager · you run it yourself</span>':'<span class="bad">No manager · shift leads cover</span>');
-    const ratings = BE.RATING_KEYS.map(k=>`<td>${m?rbar(m.r[k],null,true):`<span class="dim mono">${p.founderLoc===l.id?45:30}</span>`}</td>`).join('');
+    const who = m? `<b>${esc(m.name)}</b>, ${m.age} ${traitPill(m.trait)}` : (p.founderLoc===l.id?'<span class="warn">No manager · you run it yourself</span>':l.popup?'<span class="dim">Pop-up · a seasonal lead runs it</span>':'<span class="bad">No manager · shift leads cover</span>');
+    const ratings = BE.RATING_KEYS.map(k=>`<td>${m?rbar(m.r[k],null,true):`<span class="dim mono">${p.founderLoc===l.id?45:l.popup?42:30}</span>`}</td>`).join('');
     const mkt = m? BE.mgrMarketSalary(S,BE.avgR(m),l.cityId):0;
     return `<tr><td>${esc(locName(l))}<div class="hint">${fmtNum(l.staff.fte)} FTE · skill ${Math.round((l.skill??0.5)*100)} · morale ${Math.round(l.morale)}${l.union?' · <span class="warn">union</span>':''}</div></td>
       <td>${who}${m?`<div class="hint">${fxSummary(fx,base)} vs. no manager</div>`:''}</td>${ratings}
@@ -10286,7 +10498,7 @@ function renderPeople(){
       <td class="n">${m?`<span data-tip="Ambition ${m.ambition}. Ambitious managers expect a raise every year or so.">${moralePill(m.morale)}</span>`:'—'}</td>
       <td class="n" style="white-space:nowrap">${m?`<button class="btn sm" data-pp="raise" data-id="${m.id}" data-pct="0.05">+5%</button> <button class="btn sm danger" data-pp="firemgr" data-loc="${l.id}" data-tip="Two months' salary as severance.">Fire</button>`:''}</td></tr>`; }).join('');
   // hiring pool
-  const tgt = locs.find(l=>!l.manager && l.status==='open' && p.founderLoc!==l.id) || locs.find(l=>!l.manager) || locs.slice().sort((a,b)=>avgR(a.manager)-avgR(b.manager))[0];
+  const tgt = locs.find(l=>!l.manager && !l.popup && l.status==='open' && p.founderLoc!==l.id) || locs.find(l=>!l.manager && !l.popup) || locs.slice().sort((a,b)=>avgR(a.manager)-avgR(b.manager))[0];
   const oneCity = locs.every(l=>l.cityId===locs[0].cityId), locOpts = locs.map(l=>`<option value="${l.id}"${tgt&&l.id===tgt.id?' selected':''}>${esc(oneCity?IND().sites[l.site].name:locName(l))}${l.manager?' (replaces '+esc(l.manager.name.split(' ')[0])+')':''}</option>`).join('');
   const mgrs = S.pool.filter(x=>x.kind==='manager'), execs=S.pool.filter(x=>x.kind==='exec');
   const pView = UIP.poolView || (S.pool.filter(x=>x.kind==='manager').length>4?'compact':'full');
@@ -11755,7 +11967,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -11768,6 +11980,8 @@ document.addEventListener('click', e=>{
   if (d.lab){ laborAction(d); return; }
   if (d.legal){ legalAction(d); return; }
   if (d.gov){ govAction(d); return; }
+  if (d.pop){ popAction(d); return; }
+  if (d.popf && t.tagName!=='SELECT'){ popForm[d.popf]=+d.v; renderScreen(); return; }
   if (d.loy){ loyaltyAction(d); return; }
   if (d.esop){ esopAction(d); return; }
   if (d.merge){ mergeAction(d); return; }
@@ -11960,6 +12174,7 @@ document.addEventListener('change', e=>{
   if (t.dataset.locauto!=null){ P().credit.auto=t.checked; }
   if (t.dataset.opsloc!=null){ opsLoc=t.value; renderScreen(); }
   if (t.dataset.relocsite!=null){ relocSite=t.value; renderScreen(); }
+  if (t.dataset.popf==='city'){ popForm.city=t.value; renderScreen(); return; }
   if (t.dataset.campaign!=null){ campaignOn=t.checked; renderScreen(); }
   if (t.dataset.frOn!=null){ P().franchise.on=t.checked; renderScreen(); }
   if (t.dataset.backup!=null){ BE.setBackup(S,t.checked); softSave(); renderScreen(); toast(t.checked?'Backup supplier on standby.':'Backup supplier dropped.'); }

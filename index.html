@@ -105,7 +105,8 @@ select option{background:var(--panel2);color:var(--text)}
 .tech .leads{color:var(--dim)} .tech .lockwhy{color:#e0b46a}
 .techtree .tech{min-width:0;overflow-wrap:anywhere}
 .tech{border:1px solid var(--line2);border-radius:8px;padding:9px 11px;margin-bottom:8px;background:var(--panel2)}
-.tech.compact{padding:6px 10px;margin-bottom:6px} .tech.compact b{font-size:13px;cursor:help}
+.tech.compact{padding:6px 10px;margin-bottom:6px}
+.wxhaz{display:inline-block;font-size:12px;padding:1px 7px;border-radius:10px;border:1px solid var(--line2);margin:1px 2px 1px 0;white-space:nowrap} .wxhaz.l3{border-color:#8a3b3b;color:#f2a0a0} .wxhaz.l2{border-color:#7a6326;color:#f0cf7a} .tech.compact b{font-size:13px;cursor:help}
 .tech.done{border-color:#1f5134;background:#10241a} .tech.locked{opacity:.55} .tech.active{border-color:#6b5a1f}
 tr.selrow td{background:var(--panel3)}
 table.hover tbody tr:hover td{background:var(--panel2)}
@@ -2757,6 +2758,7 @@ function bookMonth(s,c,m){
   if (c.isPlayer && c.legal) b.overhead+=legalMonthly(s,c);   // lawyers, case fees and liability insurance
   if (c.isPlayer && c.gov) bookGov(s,c,b);   // government contracts and the bid team
   if (c.isPlayer && c.recalls && c.recalls.qa) b.overhead+=qaCost(s,c);   // the quality program
+  if (c.isPlayer && c.wx && c.wx.ins) b.overhead+=wxPremium(s,c);   // storm insurance
   if (c.loyalty) bookLoyalty(s,c,b);   // rewards given away, running costs, membership fees
   // one-off revenue (catering etc.)
   if (b.extraRevenue){ b.revenue+=b.extraRevenue; b.revByProduct.other=(b.revByProduct.other||0)+b.extraRevenue; b.cogs+=b.extraCogs; }
@@ -5610,7 +5612,7 @@ const EVENTS = [
    {label:'Rebuild fast', desc:'Pay for a rush job; closed half a month.', cost:s=>E$(s,9000), resolve:(s,d)=>{ addMod(s,{kind:'capacity',locId:d.loc,mult:0.5,months:1,label:'Fire repairs'}); return 'Reopened in two weeks.'; }},
    {label:'Wait for insurance', desc:'Cheaper, but two slow months.', cost:s=>E$(s,1500), resolve:(s,d)=>{ addMod(s,{kind:'capacity',locId:d.loc,mult:0.4,months:2,label:'Fire repairs'}); return 'The adjuster takes his time.'; }},
   ]},
- {id:'region_storm', cat:'Problem', choice:false, weight:()=>0.2,
+ {id:'region_storm', cat:'Problem', choice:false, weight:()=>0,   // retired: weather now has its own system
   apply:s=>{ const reg=pick(s,[...new Set(CITIES.map(c=>c.region))]); for (const c of CITIES) if (c.region===reg) addMod(s,{kind:'demand',cityId:c.id,mult:0.85,months:1,label:'Severe weather'});
     return say(s,'ev_rstorm',['Severe weather shuts down much of the {r} for days.','Storms batter the {r}; businesses close as roads flood.'],{r:reg}); }},
  {id:'power_out', cat:'Problem', choice:false, kinds:['store'], weight:s=>pLoc(s)?0.2:0,
@@ -5623,6 +5625,21 @@ const EVENTS = [
   ]},
  {id:'burglary_again', cat:'Problem', choice:false, followUp:true, weight:()=>0,
   apply:(s,ctx,d)=>{ payNow(player(s),E$(s,5000),'other','Second break-in'); return `Thieves hit ${player(s).name} again. This time they took more.`; }},
+ {id:'wx_warn', cat:'Problem', choice:true, weight:()=>0,
+  title:'Storm warning',
+  text:(s,d)=>`Forecasters expect a ${WX_SEV[d.sev].name} ${WX_KINDS[d.k].name.toLowerCase()} to reach ${CITY[d.city].name} next month. You have ${d.n} ${d.n===1?IND(s).loc:IND(s).locs} there.${WX_INS[wxOf(player(s)).ins].rate?` You carry ${WX_INS[wxOf(player(s)).ins].name.toLowerCase()}.`:' You have no storm insurance.'}`,
+  options:[
+   {label:'Board up and prepare', desc:'Shutters, sandbags and stock moved to safety. Damage is cut by more than half and you reopen sooner.', cost:(s,d)=>d.cost, resolve:(s,d)=>{ const w=wxState(s).warn.find(x=>x.id===d.ev); if (w) w.prep=true; return 'Plywood goes up across town. You are as ready as you can be.'; }},
+   {label:'Ride it out', desc:'Save the money and hope it turns or weakens.', cost:()=>0, resolve:(s,d)=>{ const w=wxState(s).warn.find(x=>x.id===d.ev); if (w && chance(s,0.25)){ w.sev=Math.max(0,w.sev-1); } return 'You keep the doors open and watch the forecast.'; }},
+  ]},
+ {id:'wx_relief', cat:'Opportunity', choice:true, weight:()=>0,
+  title:'A city starts to rebuild',
+  text:(s,d)=>`The ${WX_KINDS[d.k].name.toLowerCase()} left families in ${CITY[d.city].name} without homes or power. Local businesses are pitching in.`,
+  options:[
+   {label:'Donate to the relief fund', desc:'Money and supplies, matched by staff volunteering. A reputation boost and goodwill in the city.', cost:(s,d)=>d.cost, resolve:(s,d)=>{ const p=player(s); p.rep=clamp(p.rep+2,0,100); const b=p.brand[d.city] ||= {aw:0.01}; b.aw=clamp(b.aw+(1-b.aw)*0.04,0,0.98); return `Your ${IND(s).locs} become drop-off points for donations. People remember.`; }},
+   {label:'Discount for affected families', desc:'Half price for families who lost their homes, for two months. Cheaper than a donation, and it brings people in.', cost:(s,d)=>Math.round(d.cost*0.35/100)*100, resolve:(s,d)=>{ addMod(s,{kind:'attract', cityId:d.city, companyId:player(s).id, mult:1.08, months:2, label:'Relief discount'}); return 'Signs go up in every window.'; }},
+   {label:'Focus on reopening', desc:'Your own repairs come first.', cost:()=>0, resolve:()=>'You get back to business.'},
+  ]},
  {id:'night_robbery', cat:'Problem', choice:true, kinds:['store'], cd:12, weight:s=>{ const n=openLocs(player(s)).filter(l=>['late','h24'].includes(hoursKey(s,l))).length; return n? Math.min(0.3,0.06+0.03*n) : 0; },
   title:'Robbery on the night shift', text:(s,d)=>`Two people held up the night crew at your ${CITY[d.city].name} ${IND(s).loc} just before closing. Nobody was hurt, but the staff are shaken and they took the cash drawer.`,
   data:s=>{ const l=pick(s,openLocs(player(s)).filter(x=>['late','h24'].includes(hoursKey(s,x)))); return {loc:l.id, city:l.cityId}; }, options:[
@@ -5930,7 +5947,7 @@ function leavePerson(s,pid){
   if (f.loc){ f.loc.manager=null; f.loc.mgrGoneT=s.t; } else if (f.region) fireDirector(s,p,f.region,true); else fireExec(s,p,f.role,true);
 }
 function findLoc(s,id){ for (const c of s.companies) for (const l of c.locations) if (l.id===id) return l; return null; }
-function addMod(s,m){ if (m.months>0) s.modifiers.push(Object.assign({cityId:null,companyId:null,locId:null},m)); }
+function addMod(s,m){ if (m.months>0) s.modifiers.push(Object.assign({cityId:null,companyId:null,locId:null},m, s._closing?{fresh:true}:{})); }   // added after the books close: it starts counting next month
 function schedule(s,id,inMonths,data){ s.scheduled.push({id, t:s.t+inMonths, data}); }
 
 function eventFits(s,e){ const ind=IND(s); if (e.months && !e.months.includes((s.t+1)%12)) return false; if (e.size){ const z=sizeTier(s); if (z<e.size[0] || z>(e.size[1]??4)) return false; }
@@ -7822,6 +7839,113 @@ function hoursAdvice(s,c){ if (!hoursOn(s)) return null; const out=[];
     if ((r.util||0)>1.05 && k!=='h24' && k!=='late'){ const nk=k==='extended'?'late':'extended'; if (!hoursWhy(s,l,nk)){ const pv=hoursPreview(s,l,nk); if (pv && pv.dProfit>0) out.push({loc:l, k:nk, gain:pv.dProfit, why:'turning customers away'}); } }
     else if ((r.util||0)<0.5 && k!=='short'){ const pv=hoursPreview(s,l,'short'); if (pv && pv.dProfit>0) out.push({loc:l, k:'short', gain:pv.dProfit, why:'quiet most of the day'}); } }
   return out.sort((a,b)=>b.gain-a.gain); }
+/* ------------------------------ WEATHER AND DISASTERS --------------- */
+// Every city has its own risks and seasons. Storms close stores (yours and your rivals'), keep customers home and can
+// damage buildings. Insurance pays for repairs, and the full policy also covers part of the lost profit. Hurricanes
+// come with a month's warning, so there is time to board up. Some businesses do well out of bad weather.
+const WX_KINDS = {
+  hurricane:{name:'Hurricane',   icon:'🌀', months:[7,8,9],      base:0.035, warn:true, closure:[0.35,0.75], demand:[0.70,0.85], dmonths:2, cond:[0.10,0.35], repair:[0.06,0.22], whole:true,
+             after:{cars:1.18, hotels:1.12, grocery:1.06}},
+  flood:    {name:'Flood',       icon:'🌊', months:[2,3,4,5],    base:0.020, closure:[0.45,0.85], demand:[0.80,0.92], dmonths:1, cond:[0.05,0.25], repair:[0.04,0.16], share:0.5, after:{cars:1.12}},
+  blizzard: {name:'Blizzard',    icon:'❄️', months:[11,0,1],     base:0.045, closure:[0.65,0.88], demand:[0.80,0.92], dmonths:1, cond:[0.00,0.05], repair:[0.00,0.02], whole:true,
+             ind:{grocery:1.12, hotels:0.9, food:0.85}},
+  tornado:  {name:'Tornado',     icon:'🌪️', months:[3,4,5],      base:0.030, closure:[0.30,0.70], demand:[0.93,0.98], dmonths:1, cond:[0.20,0.55], repair:[0.10,0.40], one:true, after:{cars:1.06}},
+  wildfire: {name:'Wildfire',    icon:'🔥', months:[6,7,8,9],    base:0.030, closure:[0.75,0.92], demand:[0.82,0.92], dmonths:1, cond:[0.00,0.40], repair:[0.00,0.30], share:0.25,
+             ind:{gym:0.85, hotels:0.85, food:0.9}},
+  quake:    {name:'Earthquake',  icon:'🫨', months:null,         base:0.004, closure:[0.30,0.70], demand:[0.80,0.92], dmonths:2, cond:[0.10,0.40], repair:[0.08,0.30], whole:true, after:{cars:1.08, hotels:1.08}},
+  heat:     {name:'Heat wave',   icon:'🌡️', months:[5,6,7],      base:0.060, closure:[0.95,1.00], demand:[0.96,0.99], dmonths:1, cond:[0,0], repair:[0,0], whole:true,
+             ind:{drinks:1.18, grocery:1.03, hotels:1.04, gym:0.97, food:0.96, coffee:1.0, apps:1.02}},
+  ice:      {name:'Ice storm',   icon:'🧊', months:[0,1],        base:0.035, closure:[0.70,0.90], demand:[0.85,0.93], dmonths:1, cond:[0.00,0.06], repair:[0.00,0.03], whole:true, ind:{grocery:1.06}},
+};
+// risk level 1-3 per city and hazard
+const CITY_HAZARD = {
+  nyc:{blizzard:2, hurricane:1, flood:1, heat:1}, dc:{blizzard:1, heat:2, flood:1}, phl:{blizzard:2, flood:1, heat:1}, bos:{blizzard:3, hurricane:1}, bal:{blizzard:1, flood:1, heat:1},
+  la:{wildfire:3, quake:2, heat:1}, phx:{heat:3, wildfire:1, flood:1}, sf:{quake:3, wildfire:1}, sea:{quake:2, ice:1}, sd:{wildfire:2, quake:1}, den:{blizzard:2, wildfire:1}, pdx:{wildfire:2, ice:2, quake:1},
+  chi:{blizzard:3, heat:1, tornado:1}, det:{blizzard:2, flood:1}, msp:{blizzard:3, ice:1, tornado:1}, stl:{tornado:2, flood:2, heat:1},
+  dfw:{tornado:2, heat:2, ice:1}, hou:{hurricane:2, flood:3, heat:2}, mia:{hurricane:3, flood:2, heat:1}, atl:{tornado:1, ice:2, heat:1}, tpa:{hurricane:3, flood:1, heat:1},
+  clt:{hurricane:1, ice:1, tornado:1}, orl:{hurricane:2, heat:1, tornado:1}, aus:{flood:2, heat:3}, bna:{tornado:3, flood:2, ice:1},
+};
+const WX_INS = [
+  {name:'No insurance',      rate:0,      cover:0,    bi:0,   desc:'Pay for every repair yourself.'},
+  {name:'Property cover',    rate:0.00012, cover:0.65, bi:0,   desc:'Pays 65% of storm repairs above the deductible.'},
+  {name:'Full cover',        rate:0.00028, cover:0.90, bi:0.5, desc:'Pays 90% of repairs and half the profit lost while you are closed.'},
+];
+const WX_SEV = [{name:'minor', w:0.6, k:0.25}, {name:'major', w:0.3, k:0.6}, {name:'severe', w:0.1, k:1}];
+function wxState(s){ return s.weather ||= {log:[], warn:[], nid:1}; }
+// weather has its own random stream, so storms don't reshuffle every other roll in the game
+function wxR(s){ const W=wxState(s); if (!W.r) W.r=1+(hashSeed(String(s.seed||'wx')+':weather')%2147483645); W.r=(W.r*16807)%2147483647; return W.r/2147483647; }
+const wxChance=(s,p)=>wxR(s)<p, wxPick=(s,a)=>a[Math.floor(wxR(s)*a.length)];
+function wxOf(c){ return c.wx ||= {ins:0, plan:false, claims:0, paid:0, load:1, loadT:-99, hits:0, damage:0}; }
+function cityRisk(cityId){ const H=CITY_HAZARD[cityId]||{}; return Object.values(H).reduce((a,v)=>a+v,0); }
+function wxInsuredValue(s,c){ return sum(c.locations.filter(l=>!l.popup).map(l=>siteBuildCost(s,l.cityId,l.site,l.format,c))); }
+function wxPremium(s,c,k){ const W=wxOf(c), I=WX_INS[k==null?W.ins:k]; if (!I.rate) return 0; const ls=c.locations.filter(l=>!l.popup);
+  const risk=ls.length ? sum(ls.map(l=>cityRisk(l.cityId)))/ls.length : 2;
+  return Math.round(wxInsuredValue(s,c)*I.rate*(0.6+0.15*risk)*W.load/10)*10; }
+function wxPlanCost(s){ return Math.round(30000*priceLevel(s)*(1+0.5*sizeTier(s))/1000)*1000; }
+function setWxInsurance(s,k){ k=+k; const p=player(s), W=wxOf(p); if (!WX_INS[k]) return {ok:false, why:'Unknown policy'}; W.ins=k;
+  return {ok:true, msg:`${WX_INS[k].name}${k?`: ${fmtMoney(wxPremium(s,p))} a month`:''}.`}; }
+function buyWxPlan(s){ const p=player(s), W=wxOf(p); if (W.plan) return {ok:false, why:'You already have an emergency plan'};
+  const cost=wxPlanCost(s); if (p.cash<cost) return {ok:false, why:'Not enough cash'};
+  payNow(p,cost,'other','Emergency plan and generators'); W.plan=true;
+  return {ok:true, msg:`Backup generators, supply stockpiles and a phone tree in every ${IND(s).loc}: storms close you for less time.`}; }
+// which months carry which risks in a city, for the forecast
+function wxOutlook(s,cityId,n=3){ const H=CITY_HAZARD[cityId]||{}, out=[];
+  for (let i=1;i<=n;i++){ const mo=(s.t+i)%12; for (const k in H){ const K=WX_KINDS[k]; if (!K.months || K.months.includes(mo)) out.push({k, lvl:H[k], mo, i}); } }
+  return out; }
+// the month's weather: warned storms arrive, new ones form
+function weatherMonth(s,ctx){ const W=wxState(s); if (s.t%12===0) wxYear(s);
+  for (const w of W.warn.slice()) if (w.t<=s.t){ W.warn=W.warn.filter(x=>x!==w); wxStrike(s,ctx,w); }
+  const mo=(s.t+1)%12;
+  for (const cityId in CITY_HAZARD){ const H=CITY_HAZARD[cityId];
+    for (const k in H){ const K=WX_KINDS[k]; if (K.months && !K.months.includes(mo)) continue;
+      if (W.warn.some(w=>w.cityId===cityId)) continue;
+      if (!wxChance(s,0.55*K.base*H[k]*(K.months?12/K.months.length/4:1))) continue;   // in season, the yearly odds are spread over the season's months
+      let r=wxR(s), sev=0; for (let i=0;i<WX_SEV.length;i++){ r-=WX_SEV[i].w; if (r<=0){ sev=i; break; } }
+      if (H[k]>=3 && sev<2 && wxChance(s,0.25)) sev++;
+      const ev={id:W.nid++, k, cityId, sev, t:s.t+(K.warn?1:0)};
+      if (K.warn){ W.warn.push(ev); wxWarn(s,ctx,ev); } else wxStrike(s,ctx,ev); } } }
+function wxMine(s,cityId){ return player(s).locations.filter(l=>l.cityId===cityId && l.status!=='closed'); }
+function wxWarn(s,ctx,ev){ const K=WX_KINDS[ev.k], city=CITY[ev.cityId], mine=wxMine(s,ev.cityId).filter(l=>l.status==='open');
+  const text=`${K.name} warning: forecasters expect a ${WX_SEV[ev.sev].name} storm to hit ${city.name} next month.`;
+  addNews(s,text,mine.length?'player':'market',mine.length>0);
+  if (mine.length && player(s).alive && !s.pendingDecisions.some(d=>d.id==='wx_warn' && d.data.ev===ev.id))
+    s.pendingDecisions.push({id:'wx_warn', t:s.t, data:{ev:ev.id, k:ev.k, city:ev.cityId, sev:ev.sev, n:mine.length, cost:Math.round(2500*priceLevel(s)*mine.length*(1+ev.sev)/100)*100}});
+  else if (mine.length) ctx.headlines.push({text, kind:'player', w:3}); }
+function wxStrike(s,ctx,ev){ const K=WX_KINDS[ev.k], city=CITY[ev.cityId], S0=WX_SEV[ev.sev], k=S0.k, W=wxState(s), lerp=(a,f)=>a[0]+(a[1]-a[0])*f;
+  const sevF=clamp(k*(0.8+0.4*wxR(s)),0,1), closure=1-(1-lerp([K.closure[1],K.closure[0]],sevF))*0.5, dem=(1-(1-lerp([K.demand[1],K.demand[0]],sevF))*0.6)*((K.ind||{})[s.industry]||1);   // most storms cost a few days, not a month
+  addMod(s,{kind:'demand', cityId:ev.cityId, mult:dem, months:K.dmonths, label:`${K.name} in ${city.name}`});
+  if (K.after && K.after[s.industry]) addMod(s,{kind:'demand', cityId:ev.cityId, mult:K.after[s.industry], months:K.dmonths+2, label:`Rebuilding after the ${K.name.toLowerCase()}`});
+  const entry={id:ev.id, t:s.t, k:ev.k, cityId:ev.cityId, sev:ev.sev, mine:0, damage:0, paid:0, bi:0, prep:!!ev.prep};
+  for (const c of s.companies) if (c.alive){
+    const ls=c.locations.filter(l=>l.cityId===ev.cityId && l.status==='open'); if (!ls.length) continue;
+    const hit = K.one ? [wxPick(s,ls)] : K.share ? ls.filter(()=>wxChance(s,K.share+0.4*sevF)) : ls;
+    const plan=c.isPlayer && wxOf(c).plan, prep=c.isPlayer && ev.prep;
+    for (const l of ls){ let cm=closure; if (plan) cm=1-(1-cm)*0.7; if (prep) cm=1-(1-cm)*0.85; if (!hit.includes(l)) cm=1-(1-cm)*0.4;
+      if (cm<0.99) addMod(s, IND(s).model==='members' ? {kind:'churn', locId:l.id, mult:1+(1-cm)*0.6, months:1, label:`${K.name} closures`} : {kind:'capacity', locId:l.id, mult:cm, months:1, label:`${K.name} closures`}); }   // a closed gym keeps its members, but some give up
+    for (const l of hit){ const f=sevF*(prep?0.45:1);
+      const dc=lerp(K.cond,f)*0.6*(IND(s).model==='members'?0.5:1); if (dc>0) l.condition=Math.max(0.5,l.condition-dc);   // a gym's room for members follows its condition: go easy
+      if (!c.isPlayer) continue;
+      const dmg=Math.round(siteBuildCost(s,l.cityId,l.site,l.format,c)*lerp(K.repair,f)*0.6/100)*100; if (dmg>0) entry.damage+=dmg;
+      const r=l.last; if (r && !r.building && WX_INS[wxOf(c).ins].bi){ const lostShare=1-closure, gross=Math.max(0,(r.revenue||0)-(r.cogs||0)); entry.bi+=Math.round(gross*lostShare*WX_INS[wxOf(c).ins].bi/100)*100; }
+      entry.mine++; }
+    if (c.isPlayer && entry.mine){ const Wp=wxOf(c), I=WX_INS[Wp.ins], ded=Math.round(10000*priceLevel(s)/100)*100;
+      entry.paid=Math.round(Math.max(0,entry.damage-ded)*I.cover/100)*100;
+      if (entry.damage) payNow(c,entry.damage,'other',`${K.name} repairs`);
+      const back=entry.paid+entry.bi; if (back>0){ c.cash+=back; c.books.paidNow-=back; c.books.other-=back; c.books.otherNotes.push('Insurance payout'); }
+      Wp.hits++; Wp.damage+=entry.damage; if (back>0){ Wp.claims++; Wp.paid+=back; Wp.load=Math.min(1.6,Wp.load*1.12); Wp.loadT=s.t; }
+      for (const l of hit) l.morale=clamp(l.morale-3*k,0,100); } }
+  W.log.unshift(entry); W.log=W.log.slice(0,16);
+  const mine=entry.mine>0, text=mine
+    ? `${K.icon} A ${S0.name} ${K.name.toLowerCase()} hits ${city.name}: ${entry.mine} of your ${entry.mine===1?IND(s).loc:IND(s).locs} damaged${entry.damage?`, ${fmtMoney(entry.damage)} of repairs${entry.paid+entry.bi?` (insurance pays ${fmtMoney(entry.paid+entry.bi)})`:' and no insurance to cover it'}`:''}.`
+    : `${K.icon} A ${S0.name} ${K.name.toLowerCase()} hits ${city.name}.${wxMine(s,ev.cityId).length?' Your customers stay home for a while.':''}`;
+  addNews(s,text.replace(/^\S+ /,''),mine?'player':'market',mine || ev.sev>=2);
+  if (mine || wxMine(s,ev.cityId).length) ctx.headlines.push({text, kind:'player', w:mine?4:2});
+  // a bad one in a city you serve: give to the relief effort?
+  if (ev.sev>=1 && WX_KINDS[ev.k].cond[1]>0 && wxMine(s,ev.cityId).length && player(s).alive && !s.pendingDecisions.some(d=>d.id==='wx_relief'))
+    s.pendingDecisions.push({id:'wx_relief', t:s.t, data:{k:ev.k, city:ev.cityId, cost:Math.round(15000*priceLevel(s)*(1+ev.sev)*(1+0.5*sizeTier(s))/1000)*1000}});
+  return entry; }
+// the insurer forgives a claim after two quiet years
+function wxYear(s){ const p=player(s), W=p.wx; if (W && W.load>1 && s.t-W.loadT>=24){ W.load=Math.max(1,W.load/1.12); W.loadT=s.t; } }
 /* ------------------------------ BOARD OF DIRECTORS ------------------ */
 // Outside investors or a stock listing bring a board. It meets every quarter, asks for promises and remembers them.
 const BOARD_AGENDAS = {
@@ -8486,6 +8610,7 @@ function endMonth(s){
   const checks = {month:s.t, bsGap: bs.check, cashGap: (rec.cashStart+rec.netCF)-rec.cash, nan: hasBadNumber(s)};
   if (Math.abs(checks.bsGap)>1 || Math.abs(checks.cashGap)>1 || checks.nan) s.debugLog.push(checks);
   // the month is closed: anything from here on (event costs, rival build-outs) lands in next month's books
+  s._closing=true;   // and modifiers added from here on take effect next month
   for (const c of s.companies) if (c.alive){ c.books = newBooks(c); for (const l of c.locations) l.fteStart=l.staff.fte; }
   for (const c of s.companies) if (c.alive) industryOps(s,c);
   if (p.alive) runDelegation(s,ctx);   // executives' delegated jobs land in next month's books
@@ -8499,6 +8624,7 @@ function endMonth(s){
   if (p.alive) succMonth(s,ctx);   // the successor trains; the new CEO's first two years are judged
   if (p.alive) recallMonth(s,ctx);   // hidden defects may come out; new ones may turn up
   if (p.alive) showMonth(s,ctx);   // trade shows booked for this month happen
+  weatherMonth(s,ctx);   // storms form, warned ones arrive, insurers pay out
   loyaltyMonth(s,ctx);   // programs fill up with members; rivals copy yours
   if (p.alive) subBrandMonth(s);   // merged brands fade into yours
   if (p.alive) esopMonth(s,ctx);   // option grants vest; leavers return unvested options; the rich may cash out
@@ -8534,8 +8660,8 @@ function endMonth(s){
   makePaper(s,ctx);
   if (p.alive) updateCreditLine(s,p);
   // advance modifiers and the clock
-  for (const md of s.modifiers) md.months--;
-  s.modifiers = s.modifiers.filter(md=>md.months>0);
+  for (const md of s.modifiers){ if (md.fresh) delete md.fresh; else md.months--; }
+  s.modifiers = s.modifiers.filter(md=>md.months>0); s._closing=false;
   const review = buildReview(s,prevRec,rec,ctx,m);
   s.t++;
   receiveOrders(s);
@@ -8984,6 +9110,7 @@ const BOTS = {
   balanced:(s)=>{ const p=player(s); if(s.t===0){ p.quality=2; setCompanyPrices(s,p,1.05,p.home); }
     else if (isBrand(s) && s.t%12===0) setCompanyPrices(s,p,1.05,p.home);   // brands re-price once a year to keep up with costs
     if (s.crisis && p.cash<0){ if (!takeEmergency(s,p) && p.cash<0) takeRescue(s,p); }   // a sensible founder uses the lifelines
+    if (!s.crisis && s.t%6===3){ const W=wxOf(p); if (!W.ins && openLocs(p).length>=2 && p.cash>wxPremium(s,p,1)*12) W.ins=1; if (!W.plan && openLocs(p).length>=3 && p.cash>wxPlanCost(s)*8) buyWxPlan(s); }   // and insures against storms once there is something to lose
     const L0=pLoc(s); if (!isBrand(s) && L0 && L0.last && L0.last.util!=null){ const pi=companyPriceIndex(s,p,p.home);
       const k = L0.last.util>1.0 && pi<(IND(s).botPriceCap||1.4) ? 1.03 : (L0.last.util<0.85 && pi>0.95 ? 0.98 : (pi<1.0?1.01:1));
       if (k!==1) for (const id in p.prices) p.prices[id]=round2(p.prices[id]*k); }
@@ -9227,6 +9354,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   DEFECTS, RECALL_SEV, QA_TIERS, RECALL_CHOICES, recallState, qaWhy, qaCost, setQA, defectOdds, newDefect, recallOf, recallChoose, comeClean, recallRisk, recallMonth,
   SUCC_PROGRAMS, SUCC_STEPS, succWhy, succSearchFee, succCandidates, succProgramWhy, nameSuccessor, setSuccProgram, succNextWhy, promoteSuccessor, dropSuccessor, completeSuccession, succMonth,
   POPUP_SPOTS, POPUP_KINDS, POPUP_EVENTS, popState, popupSpots, popupSlots, activePopups, popupSpot, popupQuote, popupWhy, openPopup, popupVerdict, popupKeepCost, popupKeepWhy, keepPopup, endPopupEarly, popupEventQuote, popupEventWhy, runPopupEvent,
+  WX_KINDS, CITY_HAZARD, WX_INS, WX_SEV, wxState, wxOf, cityRisk, wxPremium, wxPlanCost, setWxInsurance, buyWxPlan, wxOutlook, weatherMonth, wxStrike,
   HOURS, HOURS_IDS, HOURS_DRAW, hoursOn, hoursFixed, hoursWhy, hoursKey, hoursFx, setHours, hoursPreview, hoursAdvice,
   rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, MERGE_PREMIUMS, rivalWorth, playerWorth, rivalDebt, mergeWhy, mergeTerms, proposeMerger, completeMerger, resolveCulture, absorbRival, ESOP_MGR_PCT, ESOP_SWAP, esopState, esopVal, vestFrac, grantsFor, personEquity, esopBoost, swapPayWhy, swapPay, refreshWhy, refreshPct, refreshGrant, setMgrPlan, staffGrantWhy, staffGrant, esopMonth, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
@@ -9921,7 +10049,7 @@ function renderOps(){
   </div>
   <div class="sp"></div>${delegNote('cfo','suppliers','supplier contracts')}${supplyCard()}
   <div class="sp"></div>${govCard()}
-  <div class="sp"></div>${recallCard()}`;
+  <div class="sp"></div>${recallCard()}${wxCard()}`;
 }
 /* ---- industry signature panels ---- */
 function renderSignature(){
@@ -10996,6 +11124,39 @@ function hoursCard(){
     <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span class="hint" style="margin:0">Set every ${esc(ind.loc)}:</span><div class="seg">${seg}</div></div>
     ${adv.length?`<div class="note" style="margin-bottom:10px">${adv.length} ${adv.length===1?ind.loc:ind.locs} could earn more on different hours. Best bet: <b>${esc(BE.CITY[adv[0].loc.cityId].name)}</b> on ${esc(BE.HOURS[adv[0].k].name.toLowerCase())}, about ${fmtMoney(adv[0].gain)} a month (${esc(adv[0].why)}).</div>`:''}
     ${rows?`<div class="tbl-scroll"><table class="compact"><thead><tr><th>${esc(ind.loc[0].toUpperCase()+ind.loc.slice(1))}</th><th class="n">${T('Busy','Demand as a share of what it can serve. Over 100% means customers are turned away.')}</th><th class="n">Wages</th><th>${T('Hours','Each option shows a rough estimate of the change in monthly profit, from last month\'s numbers.')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="muted">No locations yet.</p>'}</div>`; }
+/* ------------------------------ WEATHER AND DISASTERS --------------- */
+function wxLevel(n){ return n>=3?'<span class="pill bad">high</span>':n===2?'<span class="pill warn">medium</span>':'<span class="pill">low</span>'; }
+function wxCard(){
+  const p=P(), ind=IND(), W=p.wx||{ins:0,plan:false,claims:0,paid:0,hits:0,damage:0,load:1}, G=S.weather||{log:[],warn:[]};
+  const myCities=[...new Set(p.locations.filter(l=>l.status!=='closed').map(l=>l.cityId))];
+  const brand=!myCities.length, cities=brand ? Object.keys(BE.CITY_HAZARD).filter(id=>BE.CITY[id]).sort((a,b)=>BE.cityRisk(b)-BE.cityRisk(a)).slice(0,8) : myCities.sort((a,b)=>BE.cityRisk(b)-BE.cityRisk(a));
+  const insSeg=BE.WX_INS.map((I,k)=>`<button class="${W.ins===k?'on':''}" data-wx="ins" data-v="${k}" data-tip="${esc(I.desc+(k?' About '+fmtMoney(BE.wxPremium(S,p,k))+' a month for your locations.':''))}">${esc(I.name)}</button>`).join('');
+  const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const rows=cities.map(id=>{ const H=BE.CITY_HAZARD[id]||{}, n=p.locations.filter(l=>l.cityId===id && l.status!=='closed').length;
+    const haz=Object.entries(H).sort((a,b)=>b[1]-a[1]).map(([k,v])=>{ const K=BE.WX_KINDS[k]; return `<span class="wxhaz l${v}" data-tip="${esc(K.name+': '+(v>=3?'high':v===2?'medium':'low')+' risk'+(K.months?', '+K.months.map(m=>MON[m]).join('–'):', any time of year')+'.')}">${K.icon} ${esc(K.name)}</span>`; }).join(' ');
+    const soon=BE.wxOutlook(S,id,3), top=soon.reduce((a,x)=>Math.max(a,x.lvl),0), warn=(G.warn||[]).find(w=>w.cityId===id);
+    return `<tr><td><b>${esc(BE.CITY[id].name)}</b>${n?` <span class="dim">${n} ${n===1?ind.loc:ind.locs}</span>`:''}</td><td>${haz||'<span class="dim">quiet</span>'}</td>
+      <td>${warn?`<span class="pill bad">${BE.WX_KINDS[warn.k].icon} ${esc(BE.WX_KINDS[warn.k].name)} next month${warn.prep?' · prepared':''}</span>`:top?`${wxLevel(top)} <span class="hint">${esc([...new Set(soon.map(x=>BE.WX_KINDS[x.k].name.toLowerCase()))].join(', '))}</span>`:'<span class="dim">calm</span>'}</td></tr>`; }).join('');
+  const log=(G.log||[]).slice(0,8).map(e=>{ const K=BE.WX_KINDS[e.k];
+    return `<tr><td>${K.icon} <b>${esc(BE.CITY[e.cityId].name)}</b> <span class="dim">${esc(BE.WX_SEV[e.sev].name)} ${esc(K.name.toLowerCase())}</span>${e.mine?' <span class="pill warn">hit you</span>':''}</td><td class="hint">${esc(dateLabel(S,e.t))}</td>
+      <td class="n mono">${e.mine&&e.damage?fmtMoney(e.damage):'—'}</td><td class="n mono">${e.mine&&(e.paid+e.bi)?fmtMoney(e.paid+e.bi):'—'}</td></tr>`; }).join('');
+  const planCost=BE.wxPlanCost(S);
+  return `<div class="sp"></div><div class="card"><h3>Weather and disasters<span class="r">${W.hits?`${W.hits} storm${W.hits===1?'':'s'} so far · ${fmtMoney(W.damage)} damage · ${fmtMoney(W.paid)} paid by insurers`:'no storms yet'}</span></h3>
+    <p class="hint" style="margin-top:0">Every city has its own risks and seasons: hurricanes on the Gulf in late summer, blizzards up north in winter, wildfires and earthquakes out west. Storms close ${esc(ind.locs)} (yours and your rivals'), keep customers home and can damage buildings. Hurricanes give a month's warning. Some businesses gain from bad weather: car dealers replace flooded cars, grocers sell out before a blizzard, drinks fly off the shelf in a heat wave.</p>
+    <div class="grid g2" style="gap:14px;margin-bottom:10px">
+      <div><h4 style="margin:0 0 6px">${T('Storm insurance','Premiums follow the build value of your locations and how risky their cities are. Each claim raises the premium; two quiet years bring it back down.')}</h4>
+        <div class="seg" style="margin-bottom:6px">${insSeg}</div>
+        <div class="kv"><div class="k">Premium</div><div class="v">${W.ins?fmtMoney(BE.wxPremium(S,p))+' a month':'—'}${W.load>1.001?` <span class="warn">(+${fmtPct(W.load-1,0)} after claims)</span>`:''}</div>
+</div><p class="hint" style="margin:6px 0 0">${esc(BE.WX_INS[W.ins].desc)}</p></div>
+      <div><h4 style="margin:0 0 6px">${T('Emergency plan','Backup generators, stockpiles and a phone tree. A one-time cost: every storm closes you for less time.')}</h4>
+        ${W.plan?'<p class="hint" style="margin:0"><span class="pill good">in place</span> Storm closures are about 30% shorter.</p>':`<p class="hint" style="margin:0 0 6px">Cuts storm closures by about 30%, for good.</p><button class="btn sm primary" data-wx="plan" ${p.cash<planCost?'disabled data-tip="Not enough cash"':''}>Put a plan in place · ${fmtMoney(planCost)}</button>`}</div></div>
+    <h4 style="margin:6px 0 6px">${brand?'Riskiest markets':'Your cities'} <span class="hint" style="font-weight:400">risk over the next three months</span></h4>
+    <div class="tbl-scroll"><table class="compact"><thead><tr><th>City</th><th>Hazards</th><th>Next 3 months</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${log?`<h4 style="margin:12px 0 6px">Recent storms</h4><div class="tbl-scroll"><table class="compact"><thead><tr><th>Where</th><th>When</th><th class="n">Damage</th><th class="n">Insurance paid</th></tr></thead><tbody>${log}</tbody></table></div>`:''}</div>`; }
+function wxAction(d){ let r;
+  if (d.wx==='ins') r=BE.setWxInsurance(S,+d.v);
+  else if (d.wx==='plan') r=BE.buyWxPlan(S);
+  if (r) afterAction(r.ok?r.msg:r.why); }
 /* ------------------------------ GOVERNMENT CONTRACTS --------------- */
 function govCard(){
   const p=P(), why=BE.govWhy(S);
@@ -12658,7 +12819,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-hrsall]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-wx],[data-hrsall]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -12674,6 +12835,7 @@ document.addEventListener('click', e=>{
   if (d.succ){ succAction(d); return; }
   if (d.rc){ recallAction(d); return; }
   if (d.ts){ tsAction(d); return; }
+  if (d.wx){ wxAction(d); return; }
   if (d.hrsall){ const r=BE.setHours(S,'all',d.hrsall); afterAction(r.ok?r.msg:r.why); return; }
   if (d.pop){ popAction(d); return; }
   if (d.popf && t.tagName!=='SELECT'){ popForm[d.popf]=+d.v; renderScreen(); return; }

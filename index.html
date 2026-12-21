@@ -5359,7 +5359,7 @@ const EVENTS = [
     resolve:(s,d)=>{ if (chance(s,0.5)){ gain(s,d.amt); return `Approved: ${fmtMoney(d.amt)} lands this month.`; } return 'Rejected this round.'; }},
    {label:'Skip it', desc:'', cost:()=>0, resolve:()=>'You skip it.'},
   ]},
- {id:'trade_show', cat:'Opportunity', choice:true, weight:s=>IND(s).kind==='brand'?0.35:0.15,
+ {id:'trade_show', cat:'Opportunity', choice:true, weight:()=>0,   // replaced by the trade show calendar; kept for old saves
   title:'Trade show season', text:s=>`The industry's biggest trade show is next month. A booth is not cheap.`,
   data:s=>({rev:E$(s,6000)}), options:[
    {label:'Big booth', desc:'National awareness, and maybe a distribution deal.', cost:s=>E$(s,12000),
@@ -7497,6 +7497,83 @@ function recallMonth(s,ctx){ const c=player(s); if (!c.alive) return; const R=c.
     if (k.status==='wait' && k.sev==='dangerous' && chance(s,0.12)){ k.heat+=0.3; newCase(s,c,!isBrand(s)?'injury':'product',ctx); recallLog(R,s.t,`${k.title}: a customer is hurt and sues.`); }
     if (k.months>=6){ endRecall(s,c,k,'blew over'); } }
   if (s.t>=6 && !s.pendingDecisions.some(d=>d.id==='recall_found') && chance(s,defectOdds(s,c))) newDefect(s,c,ctx); }
+/* ------------------------------ TRADE SHOWS ------------------------- */
+// Every industry has its calendar of shows. Book a table, a booth or a pavilion, pick what you are there for,
+// and the show happens in its month: buyers sign deals, the press covers launches, and you see what rivals are up to.
+const TRADE_SHOWS = {
+  coffee:  [['Regional Café Expo',3,'sea',0],['National Coffee Expo',4,'chi',1],['World Coffee Summit',9,'nyc',2]],
+  food:    [['Street Food Trade Day',5,'aus',0],['National Restaurant Show',4,'chi',1],['Global Food Innovation Expo',10,'la',2]],
+  gym:     [['Fitness Business Meetup',0,'den',0],['Club Industry Show',9,'chi',1],['World Fitness Expo',2,'la',2]],
+  cars:    [['Regional Dealer Day',1,'dfw',0],['National Auto Dealers Convention',0,'nyc',1],['International Auto Show',10,'det',2]],
+  grocery: [['Regional Grocers Fair',2,'atl',0],['National Grocers Show',5,'chi',1],['Global Food Retail Expo',9,'nyc',2]],
+  hotels:  [['Regional Hospitality Forum',2,'orl',0],['National Hotel Investment Conference',5,'nyc',1],['World Travel Market',10,'la',2]],
+  sneakers:[['Sneaker Con',7,'atl',0],['National Footwear Show',1,'nyc',1],['Global Sporting Goods Expo',8,'la',2]],
+  clothing:[['Regional Apparel Market',2,'dfw',0],['National Fashion Trade Show',1,'nyc',1],['International Fashion Week',8,'nyc',2]],
+  apps:    [['Startup Demo Day',3,'aus',0],['National App Developers Conference',5,'sf',1],['Global Tech Summit',0,'la',2]],
+  drinks:  [['Regional Beverage Buyers Day',3,'phx',0],['National Beverage Expo',5,'chi',1],['World Drinks Summit',10,'mia',2]],
+};
+const SHOW_TIERS = [
+  {name:'Regional', lvl:0, cost:1,   reach:0.5, buyers:0.6},
+  {name:'National', lvl:1, cost:2.5, reach:1,   buyers:1},
+  {name:'Major',    lvl:2, cost:6,   reach:1.8, buyers:1.7},
+];
+const BOOTHS = {
+  table:   {name:'Table',    cost:2500,  k:0.45, desc:'A folding table and a banner. Cheap, easy to miss.'},
+  booth:   {name:'Booth',    cost:8000,  k:1,    desc:'A proper stand with samples and a team to staff it.'},
+  pavilion:{name:'Pavilion', cost:22000, k:1.9,  desc:'A big branded space on the main aisle, with a stage and a party. Everyone sees you.'},
+};
+const SHOW_GOALS = {
+  buyers:{name:'Meet buyers',          desc:'Your team works the aisles for business customers. A good show ends with a supply deal that pays for months.'},
+  launch:{name:'Launch with the press', desc:'Unveil what is new in front of the trade press. Awareness rises everywhere for a while, more if you have something new to show.'},
+  scout: {name:'Scout the competition', desc:'Walk the rivals\' booths and buy their people drinks. You see rivals\' finances and plans for months, and meet people worth hiring.'},
+};
+const SHOW_DEALS = {coffee:'office coffee contract', food:'catering contract', gym:'corporate wellness contract', cars:'fleet sales deal', grocery:'wholesale supply deal', hotels:'corporate booking deal', sneakers:'wholesale order', clothing:'wholesale order', apps:'partnership deal', drinks:'distribution deal'};
+function showState(c){ return c.shows ||= {booked:[], log:[], attended:0, deals:0, awards:0}; }
+function showsFor(s){ return (TRADE_SHOWS[s.industry]||TRADE_SHOWS.coffee).map(([name,month,cityId,tier],i)=>({key:s.industry+i, name, month, cityId, tier})); }
+function upcomingShows(s,n=12){ const out=[];
+  for (const sh of showsFor(s)){ let t=s.t+1; while (t%12!==sh.month) t++; if (t-s.t<=n) out.push(Object.assign({t},sh)); }
+  return out.sort((a,b)=>a.t-b.t); }
+function showCost(s,sh,booth){ return Math.round(BOOTHS[booth].cost*SHOW_TIERS[sh.tier].cost*priceLevel(s)/100)*100; }
+function showWhy(s,sh,booth){ const p=player(s), Sx=showState(p);
+  if (!sh) return 'No such show'; if (!BOOTHS[booth]) return 'Pick a booth';
+  if (stageReached(s)<SHOW_TIERS[sh.tier].lvl) return `Exhibitors here are at least a ${SIZE_STAGES[SHOW_TIERS[sh.tier].lvl].name.toLowerCase()}`;
+  if (Sx.booked.some(b=>b.key===sh.key && b.t===sh.t)) return 'Already booked';
+  if (sh.t-s.t<1) return 'Booking has closed';
+  if (p.cash<showCost(s,sh,booth)) return 'Not enough cash';
+  return null; }
+function bookShow(s,key,booth,goal){ const p=player(s), sh=upcomingShows(s).find(x=>x.key===key), why=showWhy(s,sh,booth); if (why) return {ok:false, why};
+  if (!SHOW_GOALS[goal]) goal='buyers';
+  const cost=showCost(s,sh,booth); payNow(p,cost,'marketing','Trade show booth');
+  showState(p).booked.push({key, t:sh.t, name:sh.name, cityId:sh.cityId, tier:sh.tier, booth, goal, cost});
+  return {ok:true, msg:`${BOOTHS[booth].name} booked at ${sh.name} (${CITY[sh.cityId].name}, ${dateLabel(s,sh.t)}): ${fmtMoney(cost)}. Focus: ${SHOW_GOALS[goal].name.toLowerCase()}.`}; }
+function setShowGoal(s,key,goal){ const b=showState(player(s)).booked.find(x=>x.key===key); if (!b || !SHOW_GOALS[goal]) return {ok:false, why:'Not booked'}; b.goal=goal; return {ok:true, msg:`Focus at ${b.name}: ${SHOW_GOALS[goal].name.toLowerCase()}.`}; }
+function cancelShow(s,key){ const p=player(s), Sx=showState(p), b=Sx.booked.find(x=>x.key===key); if (!b) return {ok:false, why:'Not booked'};
+  const back=b.t-s.t>=2 ? Math.round(b.cost*0.5/100)*100 : 0; Sx.booked=Sx.booked.filter(x=>x!==b);
+  if (back){ p.cash+=back; p.books.paidNow-=back; p.books.marketing-=back; }
+  return {ok:true, msg:back?`Cancelled. The organizers refund half: ${fmtMoney(back)}.`:'Cancelled. This close to the show there is no refund.'}; }
+function runShow(s,c,b,ctx){ const Sx=showState(c), B=BOOTHS[b.booth], TR=SHOW_TIERS[b.tier], k=B.k, pl=priceLevel(s), out=[];
+  const fresh = s.t-(c.freshT??-99)<=4 || Object.values(c.launched||{}).some(t=>s.t-t<=4);
+  for (const id in c.brand) c.brand[id].aw=clamp(c.brand[id].aw+(1-c.brand[id].aw)*0.004*k*TR.reach,0,0.98);   // being there at all
+  if (b.goal==='buyers'){ const p0=clamp(0.4*k*TR.buyers*(0.6+c.rep/100),0.08,0.92);
+    if (chance(s,p0)){ const rev=Math.round(Math.max(4000*pl, ttmRev(s,c)/12*(0.03+rnd(s)*0.04))*k*TR.buyers/500)*500, months=rint(s,6,12);
+      addMod(s,{kind:'contract', companyId:c.id, rev:rev/pl, months, label:'Trade show deal'}); Sx.deals++;
+      out.push(`signed a ${months}-month ${SHOW_DEALS[s.industry]||'supply deal'} worth ${fmtMoney(rev)} a month`); }
+    else out.push(`collected ${rint(s,8,30)*Math.round(k*2)} leads but no deal yet`); }
+  if (b.goal==='launch'){ const g=0.016*k*TR.reach*(fresh?1.6:1);
+    for (const id in c.brand) c.brand[id].aw=clamp(c.brand[id].aw+(1-c.brand[id].aw)*g,0,0.98);
+    addMod(s,{kind:'attract', companyId:c.id, mult:1+0.03*k*TR.reach*(fresh?1.5:1), months:3, label:'Trade show buzz'}); c.rep=clamp(c.rep+0.5*k,0,100);
+    out.push(fresh?'unveiled your new products to a packed press row':'got some press, though there was not much new to show'); }
+  if (b.goal==='scout'){ const m=Math.round(3+3*k); c.scoutUntil=Math.max(c.scoutUntil||0,s.t+m);
+    out.push(`saw what rivals are up to: their numbers and plans for ${m} months`);
+    if (chance(s,clamp(0.5*k,0.2,0.95))){ s.pool.push(Object.assign(makeManager(s,poolQuality(s,c)+12,c.home),{expires:s.t+3, tag:'met at '+b.name})); out.push('met a strong manager who wants to talk'); }
+    if (chance(s,0.2*k)){ const open=EXEC_IDS.filter(r=>!c.execs[r]); if (open.length){ s.pool.push(Object.assign(makeExec(s,pick(s,open),poolQuality(s,c)+10),{expires:s.t+3})); out.push('and an executive looking for a change'); } } }
+  let award=false; if (chance(s,clamp(0.05*k*(0.6+tierQ(s,c)*0.4)*(b.goal==='launch'?1.6:1),0,0.3))){ award=true; Sx.awards++; c.rep=clamp(c.rep+2,0,100); out.push('and won Best in Show'); }
+  Sx.attended++; const text=`At ${b.name} in ${CITY[b.cityId].name}, ${c.name} ${out.join('; ')}.`;
+  Sx.log.unshift({t:s.t, name:b.name, booth:b.booth, goal:b.goal, text, award}); Sx.log=Sx.log.slice(0,10);
+  addNews(s,text,'player',award||b.tier>=2); if (ctx && (award||b.tier>=1)) ctx.headlines.push({text,kind:'player',w:award?4:2}); }
+function showMonth(s,ctx){ const c=player(s); if (!c.alive || !c.shows) return; const Sx=c.shows;
+  for (const b of Sx.booked.slice()) if (b.t<=s.t){ Sx.booked=Sx.booked.filter(x=>x!==b); runShow(s,c,b,ctx); } }
+function scouting(c,t){ return (c.scoutUntil||-1)>t; }
 /* ------------------------------ BOARD OF DIRECTORS ------------------ */
 // Outside investors or a stock listing bring a board. It meets every quarter, asks for promises and remembers them.
 const BOARD_AGENDAS = {
@@ -8173,6 +8250,7 @@ function endMonth(s){
   if (p.alive) popupMonth(s,ctx);   // pop-ups count their months and close when the season ends
   if (p.alive) succMonth(s,ctx);   // the successor trains; the new CEO's first two years are judged
   if (p.alive) recallMonth(s,ctx);   // hidden defects may come out; new ones may turn up
+  if (p.alive) showMonth(s,ctx);   // trade shows booked for this month happen
   loyaltyMonth(s,ctx);   // programs fill up with members; rivals copy yours
   if (p.alive) subBrandMonth(s);   // merged brands fade into yours
   if (p.alive) esopMonth(s,ctx);   // option grants vest; leavers return unvested options; the rich may cash out
@@ -8889,6 +8967,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
+  TRADE_SHOWS, SHOW_TIERS, BOOTHS, SHOW_GOALS, showState, showsFor, upcomingShows, showCost, showWhy, bookShow, setShowGoal, cancelShow, showMonth, scouting,
   DEFECTS, RECALL_SEV, QA_TIERS, RECALL_CHOICES, recallState, qaWhy, qaCost, setQA, defectOdds, newDefect, recallOf, recallChoose, comeClean, recallRisk, recallMonth,
   SUCC_PROGRAMS, SUCC_STEPS, succWhy, succSearchFee, succCandidates, succProgramWhy, nameSuccessor, setSuccProgram, succNextWhy, promoteSuccessor, dropSuccessor, completeSuccession, succMonth,
   POPUP_SPOTS, POPUP_KINDS, POPUP_EVENTS, popState, popupSpots, popupSlots, activePopups, popupSpot, popupQuote, popupWhy, openPopup, popupVerdict, popupKeepCost, popupKeepWhy, keepPopup, endPopupEarly, popupEventQuote, popupEventWhy, runPopupEvent,
@@ -9826,6 +9905,7 @@ function renderMkt(){
       </tbody></table></div>
   </div>
   <div class="sp"></div>${loyaltyCard()}
+  <div class="sp"></div>${showCard()}
   <div class="sp"></div>${segmentCard()}
   <div class="sp"></div>${identityCard()}`;
 }
@@ -10604,6 +10684,32 @@ function recallAction(d){
   if (d.rc==='qa') return r(BE.setQA(S,+d.v));
   if (d.rc==='clean') return askConfirm('Announce a recall?','You pay for a full recall now and take a smaller hit to your reputation than if someone else finds it.',()=>r(BE.comeClean(S,d.id)),'Announce it');
 }
+/* ------------------------------ TRADE SHOWS ------------------------- */
+let tsGoal='buyers';
+function showCard(){
+  const p=P(), Sx=p.shows||{booked:[],log:[],attended:0,deals:0,awards:0}, ups=BE.upcomingShows(S,12);
+  const tierPill=k=>`<span class="pill ${k===2?'good':k===1?'warn':''}">${BE.SHOW_TIERS[k].name}</span>`;
+  const goals=Object.entries(BE.SHOW_GOALS).map(([k,G])=>`<button class="${tsGoal===k?'on':''}" data-ts="goal" data-v="${k}" data-tip="${esc(G.desc)}">${esc(G.name)}</button>`).join('');
+  const rows=ups.map(sh=>{ const b=Sx.booked.find(x=>x.key===sh.key && x.t===sh.t), left=sh.t-S.t;
+    const act = b ? `<div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap;align-items:center"><span class="pill good">${esc(BE.BOOTHS[b.booth].name)} booked</span><select data-tsgoal="${b.key}">${Object.entries(BE.SHOW_GOALS).map(([k,G])=>`<option value="${k}" ${b.goal===k?'selected':''}>${esc(G.name)}</option>`).join('')}</select><button class="btn sm" data-ts="cancel" data-id="${b.key}" data-tip="${left>=2?'Half the fee comes back.':'No refund this close to the show.'}">Cancel</button></div>`
+      : `<div class="row" style="gap:4px;justify-content:flex-end;flex-wrap:nowrap">${Object.entries(BE.BOOTHS).map(([k,B])=>{ const w=BE.showWhy(S,sh,k), c=BE.showCost(S,sh,k);
+          return `<button class="btn sm ${k==='booth'?'primary':''}" data-ts="book" data-id="${sh.key}" data-v="${k}" ${w?'disabled':''} data-tip="${esc(B.desc+(w?' '+w+'.':''))}">${esc(B.name)} · ${fmtMoney(c)}</button>`; }).join('')}</div>`;
+    const lock=!b && BE.showWhy(S,sh,'table'); const lockTxt=lock && /least/.test(lock) ? ` · <span class="warn">${esc(lock)}</span>` : '';
+    return `<tr><td><b>${esc(sh.name)}</b><div class="hint">${esc(BE.CITY[sh.cityId].name)} · ${esc(dateLabel(S,sh.t))}${lockTxt}</div></td><td>${tierPill(sh.tier)}</td><td class="n">${left} mo</td><td class="n">${act}</td></tr>`; }).join('');
+  const scout=BE.scouting(p,S.t);
+  return `<div class="card"><h3>Trade shows and conventions<span class="r">${Sx.attended?`${Sx.attended} attended · ${Sx.deals} deal${Sx.deals===1?'':'s'}${Sx.awards?` · ${Sx.awards} award${Sx.awards===1?'':'s'}`:''}`:'your industry\'s calendar'}</span></h3>
+    <div class="row between" style="align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px"><span>${T('Your focus','What your team does at the next show you book. You can change it for each booking until the show.')}</span><div class="seg">${goals}</div></div>
+    <p class="hint" style="margin-top:0">${esc(BE.SHOW_GOALS[tsGoal].desc)}${scout?` <b class="good">Scouting: you can see rivals' numbers on the Competition screen until ${esc(dateLabel(S,p.scoutUntil))}.</b>`:''}</p>
+    <div class="tbl-scroll"><table class="compact"><thead><tr><th>Show</th><th>Size</th><th class="n">In</th><th class="n">Book a space</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="hint" style="margin-bottom:0">Fees are paid when you book; the show happens in its month. Bigger spaces at bigger shows do more: more buyers, more press, more people to meet.</p>
+    ${Sx.log.length?`<h4 style="margin:12px 0 6px">Past shows</h4><ul class="dlglog">${Sx.log.slice(0,5).map(x=>`<li><span class="hint">${esc(dateLabel(S,x.t))}</span> · ${esc(x.text)}</li>`).join('')}</ul>`:''}</div>`;
+}
+function tsAction(d){
+  const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+  if (d.ts==='goal'){ tsGoal=d.v; renderScreen(); return; }
+  if (d.ts==='book') return r(BE.bookShow(S,d.id,d.v,tsGoal));
+  if (d.ts==='cancel') return r(BE.cancelShow(S,d.id));
+}
 /* ------------------------------ GOVERNMENT CONTRACTS --------------- */
 function govCard(){
   const p=P(), why=BE.govWhy(S);
@@ -11033,7 +11139,7 @@ function renderComp(){
   const shareSeries = cos.map(c=>({name:c.name, color:c.color, vals:h.map(x=>(x.shares[c.id]||0)*100), width:c.isPlayer?3:2}));
   shareSeries.push({name:'Independents', color:'#5d6b7d', vals:h.map(x=>x.indepShare*100), dash:true});
   const rivals = cos.filter(c=>!c.isPlayer).concat(others);
-  const intel=!!p.intel, ic=BE.intelCost(S), gc=BE.rivalGestureCost(S);
+  const intel=!!p.intel || BE.scouting(p,S.t), ic=BE.intelCost(S), gc=BE.rivalGestureCost(S);
   const intelRow=r=>{ if (!r.alive) return '';
     if (!intel) return `<div class="hint" style="margin-top:4px">Hire the research firm to see their cash, profit, cities and plans.</div>`;
     const L=r.hist[r.hist.length-1]||{}, cities=[...new Set(r.locations.map(l=>l.cityId))];
@@ -11047,7 +11153,7 @@ function renderComp(){
   return `
   <div class="pagehead"><div><h2>Competition</h2><p>${esc(BE.CITY[home].name)} market: ${cr?fmtNum(cr.T):'—'} café visits a month this month, including ${cr?fmtPct(cr.indepShare,0):'—'} at local independents.</p></div>${cityPick}</div>
   <div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between;gap:12px;flex-wrap:wrap">
-    <div><b>Market research firm</b> <span class="dim">· ${fmtMoney(ic)}/month</span><div class="hint">Estimates of every rival's cash, profit, valuation, footprint and next month's announced moves.</div></div>
+    <div><b>Market research firm</b> <span class="dim">· ${fmtMoney(ic)}/month</span><div class="hint">Estimates of every rival's cash, profit, valuation, footprint and next month's announced moves.${BE.scouting(p,S.t)&&!p.intel?` <b class="good">You scouted the rivals at a trade show: you see all this until ${esc(BE.dateLabel(S,p.scoutUntil))}.</b>`:''}</div></div>
     <button class="btn ${intel?'':'primary'}" data-intel="${intel?0:1}">${intel?'Cancel the contract':'Hire the firm'}</button></div></div>
   <div class="card"><h3>Market overview</h3>
     <table><thead><tr><th>Company</th><th>Personality</th><th class="n">Locations</th><th class="n">Revenue/mo</th><th class="n">${T('Share','Share of all café visits in the city, independents included. Projected for this month at current prices.')}</th><th class="n">${T('Prices vs. market','Average menu price compared with the typical local café.')}</th><th>Quality</th><th class="n">Awareness</th><th class="n">${T('Rep.','Reputation, 0 to 100.')}</th></tr></thead><tbody>${rows}</tbody></table>
@@ -12254,7 +12360,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -12269,6 +12375,7 @@ document.addEventListener('click', e=>{
   if (d.gov){ govAction(d); return; }
   if (d.succ){ succAction(d); return; }
   if (d.rc){ recallAction(d); return; }
+  if (d.ts){ tsAction(d); return; }
   if (d.pop){ popAction(d); return; }
   if (d.popf && t.tagName!=='SELECT'){ popForm[d.popf]=+d.v; renderScreen(); return; }
   if (d.loy){ loyaltyAction(d); return; }
@@ -12464,6 +12571,7 @@ document.addEventListener('change', e=>{
   if (t.dataset.opsloc!=null){ opsLoc=t.value; renderScreen(); }
   if (t.dataset.relocsite!=null){ relocSite=t.value; renderScreen(); }
   if (t.dataset.popf==='city'){ popForm.city=t.value; renderScreen(); return; }
+  if (t.dataset.tsgoal){ const r=BE.setShowGoal(S,t.dataset.tsgoal,t.value); afterAction(r.ok?r.msg:r.why); return; }
   if (t.dataset.campaign!=null){ campaignOn=t.checked; renderScreen(); }
   if (t.dataset.frOn!=null){ P().franchise.on=t.checked; renderScreen(); }
   if (t.dataset.backup!=null){ BE.setBackup(S,t.checked); softSave(); renderScreen(); toast(t.checked?'Backup supplier on standby.':'Backup supplier dropped.'); }

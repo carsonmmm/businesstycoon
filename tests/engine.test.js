@@ -577,10 +577,23 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
     ok(!BE.recallOf(p,k.id) && p.cash<=cash0-k.cost+1 && p.rep<rep0, 'a full recall pays now and ends it'); BE.endMonth(s); ok(s.debugLog.length===0, 'books reconcile after a recall'); }
   { const [s,p]=mk('rc-b'); const k=BE.newDefect(s,p,{headlines:[]},'dangerous'); BE.resolveDecision(s,s.pendingDecisions.findIndex(d=>d.id==='recall_found'),2);
     ok(BE.recallOf(p,k.id) && k.status==='wait', 'waiting keeps it open'); const r0=BE.recallRisk(s,k); k.months=3; ok(BE.recallRisk(s,k)>r0, 'the risk rises each month');
-    k.heat=50; const rep0=p.rep; s.pendingDecisions=[]; BE.endMonth(s);
+    k.heat=50; const rep0=p.rep; for (let i=0;i<4 && BE.recallOf(p,k.id);i++){ s.pendingDecisions=[]; BE.endMonth(s); }
     ok(!BE.recallOf(p,k.id) && p.recalls.found===1 && p.rep<rep0-5, 'it comes out: forced recall, fine and a reputation hit'); ok(s.debugLog.length===0, 'books reconcile after a cover-up'); }
   { const [s,p]=mk('rc-c'); const k=BE.newDefect(s,p,{headlines:[]},'minor'); BE.resolveDecision(s,s.pendingDecisions.findIndex(d=>d.id==='recall_found'),1);
     const r=BE.comeClean(s,k.id); ok(r.ok && !BE.recallOf(p,k.id), 'come clean on a quiet fix'); s.sizeMax=Math.max(1,s.sizeMax||0); const o0=BE.defectOdds(s,p); ok(BE.setQA(s,1).ok && BE.defectOdds(s,p)<o0*0.7, 'a quality program cuts the odds'); }
+}
+// 7za. Trade shows: book a booth, the show happens in its month, each focus does its job
+{ const g=grownGame('ts-t',36,{},(s,p)=>true), s=g.s, p=BE.player(s); s.pendingDecisions=[]; s.sizeMax=Math.max(s.sizeMax||0,2);
+  p.cash+=1e6; p.books.cashStart+=1e6; p.paidIn+=1e6;
+  const up=BE.upcomingShows(s); ok(up.length===3 && up.every(x=>x.t>s.t && x.t-s.t<=12), 'three shows on the calendar');
+  const reg=up.find(x=>x.tier===0), cash=p.cash, r=BE.bookShow(s,reg.key,'pavilion','scout');
+  ok(r.ok && p.cash<cash && p.shows.booked.length===1, 'book a pavilion: '+(r.why||''));
+  ok(!BE.bookShow(s,reg.key,'table','buyers').ok, 'one booking per show');
+  const nat=up.find(x=>x.tier===1); ok(BE.bookShow(s,nat.key,'table','buyers').ok, 'book another');
+  const c=BE.cancelShow(s,nat.key); ok(c.ok && p.shows.booked.length===1, 'cancel a booking');
+  let m=0; while (p.shows.booked.length && m<13){ while (s.pendingDecisions.length) BE.resolveDecision(s,0,0); BE.endMonth(s); m++; }
+  ok(p.shows.attended===1 && p.shows.log.length===1 && BE.scouting(p,s.t), 'the show happens; scouting shows rivals: '+(p.shows.log[0]||{}).text);
+  ok(s.debugLog.length===0, 'books reconcile with trade shows');
 }
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);

@@ -1597,6 +1597,7 @@ function updateStaffPeople(s,c,ctx){
     const m=loc.manager; if (!m) continue;
     const mkt=mgrMarketSalary(s,avgR(m),loc.cityId);
     let target = 62 + (m.salary/mkt-1)*150 + (c.people.culture-50)/4 + dirBoost(dirForLoc(c,loc)).morale;
+    const eb=esopBoost(s,c,m.id,m.salary); target+=eb.morale;
     if (m.ambition>65 && s.t-(m.lastRaiseT ?? m.hiredT ?? 0) > 15) target -= 12;
     if (m.trait==='loyal') target=Math.max(target,50);
     m.morale = clamp(m.morale + (target-m.morale)*(m.trait==='steady'?0.12:0.25), 0, 100);
@@ -1604,7 +1605,7 @@ function updateStaffPeople(s,c,ctx){
     for (const k of RATING_KEYS) m.r[k] = Math.min(96, m.r[k] + g*(0.5+rnd(s)));
     if (s.t%12===11) m.age++;
     if (m.trait==='hype' && loc.status==='open'){ const br=c.brand[loc.cityId]; if (br) br.aw=clamp(br.aw+0.004,0,0.98); }
-    if (m.morale<30 && chance(s, m.trait==='loyal'?0.03:0.15)){
+    if (m.morale<30 && chance(s, (m.trait==='loyal'?0.03:0.15)*eb.quit)){
       loc.manager=null; loc.mgrGoneT=s.t;
       if (c.isPlayer){ c.mgrQuits=(c.mgrQuits||0)+1; const text=say(s,'mgr_quit',['{n}, manager of your {city} {loc}, quits.','Unhappy manager {n} walks out of {co}.'],{n:m.name,city:CITY[loc.cityId].name,loc:IND(s).loc,co:c.name});
         addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:4}); }
@@ -1613,10 +1614,11 @@ function updateStaffPeople(s,c,ctx){
   for (const role of EXEC_IDS){
     const x=c.execs[role]; if (!x) continue;
     const mkt=execMarketSalary(s,role,x.skill);
-    const target = 64 + (x.salary/mkt-1)*150 + (c.people.culture-50)/5 - (x.ambition>70 && s.t-(x.lastRaiseT??x.hiredT??0)>15 ? 10:0);
+    const eb=esopBoost(s,c,x.id,x.salary);
+    const target = 64 + (x.salary/mkt-1)*150 + (c.people.culture-50)/5 - (x.ambition>70 && s.t-(x.lastRaiseT??x.hiredT??0)>15 ? 10:0) + eb.morale;
     x.morale = clamp(x.morale+(target-x.morale)*0.2,0,100);
     if (s.t%12===11) x.age++;
-    if (x.morale<28 && chance(s,0.12)){
+    if (x.morale<28 && chance(s,0.12*eb.quit)){
       fireExec(s,c,role,true);
       if (c.isPlayer){ const text=`${x.name} resigns as ${EXEC_ROLES[role].name} of ${c.name}.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:4}); }
     }
@@ -1625,11 +1627,12 @@ function updateStaffPeople(s,c,ctx){
   if (c.regions) for (const reg in c.regions){
     const d=c.regions[reg]; if (!d) continue;
     const mkt=dirMarketSalary(s,d.skill);
-    const target = 64 + (d.salary/mkt-1)*150 + (c.people.culture-50)/5 - (d.ambition>70 && s.t-(d.lastRaiseT??d.hiredT??0)>15 ? 10:0) + (d.trait==='loyal'?6:0);
+    const eb=esopBoost(s,c,d.id,d.salary);
+    const target = 64 + (d.salary/mkt-1)*150 + (c.people.culture-50)/5 - (d.ambition>70 && s.t-(d.lastRaiseT??d.hiredT??0)>15 ? 10:0) + (d.trait==='loyal'?6:0) + eb.morale;
     d.morale = clamp(d.morale+(target-d.morale)*0.2,0,100);
     if (s.t%12===11) d.age++;
     if (s.t%12===11 && d.skill<92 && chance(s,0.5)) d.skill++;   // a year running a region teaches something
-    if (d.morale<28 && chance(s,d.trait==='loyal'?0.04:0.12)){
+    if (d.morale<28 && chance(s,(d.trait==='loyal'?0.04:0.12)*eb.quit)){
       fireDirector(s,c,reg,true);
       if (c.isPlayer){ const text=`${d.name} resigns as ${reg} regional director of ${c.name}.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:4}); }
     }
@@ -1684,6 +1687,7 @@ function hireExec(s,candId){
   s.pool.splice(i,1); delete x.expires; x.hiredT=s.t; x.known=true; p.execs[x.role]=x; (p.reviewSnap ||= {})[x.role]=reviewSnap(s,p);
   { const pf=((p.delegate ||= {}).perf ||= {})[x.role] ||= {acts:0}; pf.atReview=pf.acts; }
   const g=x.options/100; const take=Math.min(g,p.cap.founder*0.5); p.cap.founder-=take; p.cap.options+=take; x.optGranted=take;
+  if (take>0){ const E=esopState(p); E.grants.push({id:'og'+(E.nid++), pid:x.id, name:x.name, kind:'exec', pct:take, t:s.t, strike:esopVal(s,p), why:'hiring grant', legacy:true}); }
   payNow(p,Math.round(x.salary*0.5),'hiring');
   addNews(s,`${p.name} names ${x.name} its new ${EXEC_ROLES[x.role].name}.`,'player',true);
   return true;
@@ -6794,6 +6798,67 @@ function legalMonth(s,ctx){
     newCase(s,c,types[i],ctx);
   }
 }
+/* ------------------------------ STOCK OPTIONS ----------------------- */
+// Grants are priced at the company's value on the day they are made, vest over four years after a one-year cliff,
+// and come out of the founder's stake. Unvested options are golden handcuffs: people with a lot still to vest are
+// happier and much less likely to leave. Once the stock is liquid (an IPO, or the company has tripled since the
+// grant), people sitting on a fortune may cash out and go.
+const ESOP_MGR_PCT=0.0003, ESOP_SWAP=0.2;
+function esopState(c){ return c.esop ||= {mgrPlan:false, grants:[], log:[], staffT:-99, cashouts:0, ipoNoted:false, nid:1}; }
+function esopVal(s,c){ return Math.max(c.valuation||0, 1e6*priceLevel(s)); }
+function vestFrac(s,g){ const m=s.t-g.t; return m<12 ? 0 : clamp(m/48,0,1); }
+function grantsFor(c,pid){ return c.esop ? c.esop.grants.filter(g=>g.pid===pid && !g.gone) : []; }
+function personEquity(s,c,pid){ const V=esopVal(s,c); let pct=0, vested=0, gain=0, ungain=0, hold=0;
+  for (const g of grantsFor(c,pid)){ const v=vestFrac(s,g), gn=g.pct*Math.max(0,V-g.strike); pct+=g.pct; vested+=g.pct*v; gain+=gn*v; ungain+=gn*(1-v); hold+=(gn+0.3*g.pct*V)*(1-v); }
+  return {pct, vested, gain, ungain, hold, value:pct*V}; }   // hold: what leaving now would cost them, counting the options' time value
+function addGrant(s,c,f,pct,why){ const E=esopState(c), take=Math.min(pct, c.cap.founder*0.5); if (take<=0) return null;
+  c.cap.founder-=take; c.cap.options+=take;
+  const g={id:'og'+(E.nid++), pid:f.p.id, name:f.p.name, kind:f.loc?'mgr':f.region?'dir':'exec', pct:take, t:s.t, strike:esopVal(s,c), why};
+  E.grants.push(g); return g; }
+// what equity does to someone's mood: unvested gains tie them down
+function esopBoost(s,c,pid,salary){ if (!c.esop) return {morale:0, quit:1}; const q=personEquity(s,c,pid); if (!q.pct) return {morale:0, quit:1};
+  const h=q.hold/Math.max(1,salary*12);
+  return {morale:2+Math.min(10,h*6)+(c.esop.mgrPlan&&grantsFor(c,pid).some(g=>g.kind==='mgr')?2:0), quit:h>0.5?0.4:h>0.15?0.7:0.9}; }
+function swapPayWhy(s,role){ const p=player(s), x=p.execs[role]; if (!x) return 'No one in that job';
+  if (s.t-(x.swapT??-99)<12) return 'Once a year per executive'; if (p.cap.founder<0.05) return 'You have too little of the company left to give'; return null; }
+function swapPay(s,role){ const p=player(s), why=swapPayWhy(s,role); if (why) return {ok:false, why}; const x=p.execs[role];
+  const cut=Math.round(x.salary*ESOP_SWAP/50)*50, pct=Math.min(cut*48*1.5/esopVal(s,p), (x.options||1)/100*1.5, 0.03);
+  const g=addGrant(s,p,{p:x, role},pct,'pay swap'); if (!g) return {ok:false, why:'Nothing left to grant'};
+  x.salary-=cut; x.swapT=s.t; x.morale=clamp(x.morale+4,0,100);
+  return {ok:true, msg:`${x.name} takes ${fmtMoney(cut)} a month less in cash for ${fmtPct(g.pct,2)} of the company in options.`}; }
+function refreshWhy(s,pid){ const p=player(s), f=findPerson(p,pid); if (!f) return 'No such person'; if (f.loc) return 'Managers get options through the manager plan';
+  const last=Math.max(-99,...grantsFor(p,pid).map(g=>g.t)); if (s.t-last<24) return 'At most one grant every two years'; if (p.cap.founder<0.05) return 'You have too little of the company left to give'; return null; }
+function refreshPct(s,f){ return f.region ? 0.002 : round2((f.p.options||1)*0.6)/100; }
+function refreshGrant(s,pid){ const p=player(s), why=refreshWhy(s,pid); if (why) return {ok:false, why}; const f=findPerson(p,pid);
+  const g=addGrant(s,p,f,refreshPct(s,f),'retention grant'); if (!g) return {ok:false, why:'Nothing left to grant'}; f.p.morale=clamp(f.p.morale+6,0,100);
+  return {ok:true, msg:`${f.p.name} receives ${fmtPct(g.pct,2)} of the company in new options, vesting over four years.`}; }
+function setMgrPlan(s,on){ const p=player(s), E=esopState(p); E.mgrPlan=!!on; if (on) esopGrantManagers(s,p);
+  return {ok:true, msg:on?'Every location manager now gets stock options.':'New managers no longer get options. Existing grants keep vesting.'}; }
+function esopGrantManagers(s,c){ let n=0; for (const l of c.locations) if (l.manager && !grantsFor(c,l.manager.id).length){ if (addGrant(s,c,{p:l.manager, loc:l},ESOP_MGR_PCT,'manager plan')) n++; } return n; }
+function staffGrantWhy(s){ const p=player(s), E=esopState(p); const last=Math.max(E.staffT, p.pub?p.pub.optionsT??-99:-99); if (s.t-last<12) return 'Once a year'; return null; }
+function staffGrant(s){ const p=player(s), why=staffGrantWhy(s); if (why) return {ok:false, why};
+  if (p.pub){ const r=grantOptions(s); if (r.ok) esopState(p).staffT=s.t; return r; }
+  const k=0.98; p.cap.founder*=k; for (const iv of p.cap.investors) iv.pct*=k; p.cap.options=p.cap.options*k+0.02; esopState(p).staffT=s.t;
+  for (const l of p.locations) l.morale=clamp(l.morale+6,0,100); p.people.culture=clamp(p.people.culture+5,0,100);
+  return {ok:true, msg:'Every employee gets stock options. Morale and culture jump; every owner, you included, is diluted 2%.'}; }
+function esopMonth(s,ctx){
+  const c=player(s); if (!c.alive || !c.esop) return; const E=c.esop, V=esopVal(s,c);
+  // people who left: unvested options go back to the founder, vested ones stay out
+  for (const g of E.grants){ if (g.gone || findPerson(c,g.pid)) continue; g.gone=true;
+    if (g.legacy && s.t-g.t<12){ g.pct=0; continue; }   // fireExec already returned a hiring grant inside its first year
+    const back=Math.min(g.pct*(1-vestFrac(s,g)), c.cap.options); c.cap.options-=back; c.cap.founder+=back; g.pct-=back; }
+  if (E.mgrPlan) esopGrantManagers(s,c);
+  // the IPO turns paper into money
+  if (c.pub && !E.ipoNoted){ E.ipoNoted=true; const rich=new Set(E.grants.filter(g=>!g.gone && g.pct*Math.max(0,V-g.strike)>=1e6).map(g=>g.pid)).size;
+    if (rich){ const text=`${rich} ${c.name} employee${rich===1?' is':'s are'} now millionaire${rich===1?'':'s'} on paper.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:4}); } }
+  // cashing out: rich, vested and the stock is liquid
+  for (const role of EXEC_IDS){ const x=c.execs[role]; if (!x) continue; const q=personEquity(s,c,x.id); if (!q.gain) continue;
+    const liquid = !!c.pub || grantsFor(c,x.id).some(g=>V>=g.strike*3);
+    if (liquid && q.gain>x.salary*48 && q.ungain<q.gain*0.5 && chance(s,0.02*(x.ambition>70?2:1)*(x.age>55?1.5:1))){
+      const gain=q.gain; fireExec(s,c,role,true); E.cashouts++;
+      const text=`${x.name} cashes out ${fmtMoney(gain)} of stock options and leaves ${c.name}.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:4});
+      E.log.unshift({t:s.t, text:`${x.name} (${EXEC_ROLES[role].name}) cashed out ${fmtMoney(gain)} and left.`}); E.log=E.log.slice(0,8); } }
+}
 /* ------------------------------ LOYALTY PROGRAMS -------------------- */
 // Rewards bring regulars back more often and keep them happier, but every reward is margin you give away.
 // A program takes about ten months to fill up with members. Rivals notice, and copy it: when everyone has one,
@@ -7650,6 +7715,7 @@ function endMonth(s){
   if (p.alive) legalMonth(s,ctx);   // lawsuits arrive, offers move, trials end
   if (p.alive) govMonth(s,ctx);   // tenders are decided, contracts run, audits and renewals
   loyaltyMonth(s,ctx);   // programs fill up with members; rivals copy yours
+  if (p.alive) esopMonth(s,ctx);   // option grants vest; leavers return unvested options; the rich may cash out
   if (p.alive && s.t%12===11) startExecReview(s,ctx);   // December closes the year: time for executive reviews
   if (p.alive) boardMonth(s,ctx);   // the board meets at the end of each quarter
   // 7. rival AI turns
@@ -8363,7 +8429,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
-  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
+  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, ESOP_MGR_PCT, ESOP_SWAP, esopState, esopVal, vestFrac, grantsFor, personEquity, esopBoost, swapPayWhy, swapPay, refreshWhy, refreshPct, refreshGrant, setMgrPlan, staffGrantWhy, staffGrant, esopMonth, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
@@ -9860,6 +9926,39 @@ function legalAction(d){
   if (d.legal==='counter') return r(BE.counterCase(S,d.id));
   if (d.legal==='prep') return r(BE.prepCase(S,d.id));
 }
+/* ------------------------------ STOCK OPTIONS ----------------------- */
+function esopCard(){
+  const p=P(), E=p.esop||{mgrPlan:false, grants:[], log:[], cashouts:0}, V=BE.esopVal(S,p);
+  const people=[]; for (const r of BE.EXEC_IDS) if (p.execs[r]) people.push({p:p.execs[r], role:r, title:BE.EXEC_ROLES[r].name});
+  if (p.regions) for (const reg in p.regions) if (p.regions[reg]) people.push({p:p.regions[reg], region:reg, title:reg+' director'});
+  const rows=people.map(f=>{ const q=BE.personEquity(S,p,f.p.id), gs=BE.grantsFor(p,f.p.id), sw=f.role?BE.swapPayWhy(S,f.role):'Only executives can swap pay', rw=BE.refreshWhy(S,f.p.id);
+    const vest=q.pct?q.vested/q.pct:0, h=q.hold/Math.max(1,f.p.salary*12);
+    return `<tr><td><b>${esc(f.p.name)}</b><div class="hint">${esc(f.title)} · ${fmtMoney(f.p.salary)}/mo</div></td>
+      <td class="n mono">${q.pct?fmtPct(q.pct,2):'—'}</td><td class="n mono">${q.pct?fmtMoney(q.value):'—'}</td>
+      <td class="n">${q.pct?Math.round(vest*100)+'%':'—'}</td>
+      <td class="n mono ${h>0.5?'good':''}" data-tip="What they would give up by leaving now: unvested gains plus the options' time value. Worth more than half a year of pay, and people rarely quit.">${q.hold>=1?fmtMoney(q.hold):'—'}</td>
+      <td class="n"><div class="row" style="gap:4px;justify-content:flex-end;flex-wrap:nowrap">
+        ${f.role?`<button class="btn sm" data-esop="swap" data-v="${f.role}" ${sw?'disabled':''} data-tip="${esc((sw?sw+'. ':'')+`Cut cash pay by ${Math.round(BE.ESOP_SWAP*100)}% (${fmtMoney(f.p.salary*BE.ESOP_SWAP)} a month) for options worth about 1.5 times that over four years.`)}">Swap pay</button>`:''}
+        <button class="btn sm" data-esop="refresh" data-v="${f.p.id}" ${rw?'disabled':''} data-tip="${esc((rw?rw+'. ':'')+`A new grant of ${fmtPct(BE.refreshPct(S,f),2)} vesting over four years. Ties them down for longer.`)}">Grant · ${fmtPct(BE.refreshPct(S,f),2)}</button></div></td></tr>`; }).join('');
+  const mgrN=BE.openLocs(p).filter(l=>l.manager).length, mgrG=E.grants.filter(g=>g.kind==='mgr'&&!g.gone).length, sg=BE.staffGrantWhy(S);
+  const founderTake=E.grants.filter(g=>!g.gone).reduce((a,g)=>a+g.pct,0);
+  return `<div class="card"><h3>Stock options<span class="r">${fmtPct(p.cap.options,1)} of the company · ${fmtMoney(p.cap.options*V)}</span></h3>
+    <p class="hint" style="margin-top:0">Options are priced at today's company value, vest over four years after a one-year cliff, and come out of your own stake. People with a lot left to vest are happier and rarely quit. Once the stock is liquid (after an IPO, or once the company has tripled in value since the grant), the richest may cash out and leave.</p>
+    ${rows?`<div class="tbl-scroll"><table class="compact"><thead><tr><th>Leader</th><th class="n">Owns</th><th class="n">Worth</th><th class="n">Vested</th><th class="n">${T('Still to vest','What they would give up by leaving now.')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="hint">Hire executives or regional directors to grant them options.</p>'}
+    <div class="row between" style="align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap"><span>${T('Manager option plan',`Every location manager gets ${fmtPct(BE.ESOP_MGR_PCT,2)} of the company, vesting over four years. Happier managers who quit less often.`)} <span class="hint">${E.mgrPlan?`${mgrG} of ${mgrN} managers hold options`:`would cost about ${fmtPct(mgrN*BE.ESOP_MGR_PCT,2)} of the company`}</span></span>
+      <button class="btn sm ${E.mgrPlan?'primary':''}" data-esop="mgr" data-v="${E.mgrPlan?0:1}">${E.mgrPlan?'On · turn off':'Start the plan'}</button></div>
+    <div class="row between" style="align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap"><span>${T('Options for all staff','A broad grant to every employee: staff morale +6 and culture +5. Dilutes every owner by 2%. Once a year.')}</span>
+      <button class="btn sm" data-esop="staff" ${sg?'disabled':''} data-tip="${esc(sg||'Dilutes every owner by 2%.')}">Grant to everyone</button></div>
+    <p class="hint" style="margin-bottom:0">Leaders and managers hold ${fmtPct(founderTake,2)} of the company${E.cashouts?` · ${E.cashouts} cashed out and left`:''}.</p>
+    ${E.log.length?`<ul class="dlglog" style="margin-top:8px">${E.log.slice(0,4).map(x=>`<li><span class="hint">${esc(dateLabel(S,x.t))}</span> · ${esc(x.text)}</li>`).join('')}</ul>`:''}</div>`;
+}
+function esopAction(d){
+  const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+  if (d.esop==='swap') return r(BE.swapPay(S,d.v));
+  if (d.esop==='refresh') return r(BE.refreshGrant(S,d.v));
+  if (d.esop==='mgr') return r(BE.setMgrPlan(S,d.v==='1'));
+  if (d.esop==='staff') return r(BE.staffGrant(S));
+}
 /* ------------------------------ LOYALTY ----------------------------- */
 function loyaltyCard(){
   const p=P(), L=p.loyalty||{tier:0, gen:'standard', mat:0, log:[]}, pl=BE.priceLevel(S), n=BE.openLocs(p).length, sc=Math.max(1,Math.sqrt(n/10));
@@ -10136,7 +10235,7 @@ function renderPeople(){
     <p class="hint" style="margin-bottom:0">Executives cost real money and stock options from your own stake. Worth it once you run several ${esc(ind.loc)}s; a stretch with one.</p></div>
   ${BE.regionsOn(S)?`<div class="sp"></div>${directorsCard()}`:''}
   <div class="sp"></div>
-  ${delegationCard()}<div class="sp"></div>${execReviewCard()}<div class="sp"></div>${laborCard()}<div class="sp"></div>${boardCard()}
+  ${delegationCard()}<div class="sp"></div>${execReviewCard()}<div class="sp"></div>${esopCard()}<div class="sp"></div>${laborCard()}<div class="sp"></div>${boardCard()}
   <div class="sp"></div>
   <div class="card"><h3>Hiring pool<span class="r"><button class="btn sm" data-pp="recruit" data-tip="Three strong manager candidates with narrow, reliable rating estimates.">Recruiting firm · ${fmtMoney(6000*pl)}</button></span></h3>
     ${mgrs.length?`<div class="row between" style="margin:2px 0 6px"><h4 style="margin:0">Manager candidates</h4>${mgrs.length>1?`<div class="seg">${[['compact','Compact'],['full','Detailed']].map(([v,l])=>`<button class="${pView===v?'on':''}" data-mgrv="poolView:${v}">${l}</button>`).join('')}</div>`:''}</div><div class="tbl-scroll"><table class="${pView==='compact'?'compact':''}"><thead><tr><th>Candidate</th><th>Ops</th><th>People</th><th>Sales</th><th>Cost</th><th class="n">Asks</th><th class="n">Available</th><th></th></tr></thead><tbody>${mgrs.map(candRow).join('')}</tbody></table></div>`:'<p class="muted">No manager candidates right now. New people apply every month; better culture attracts better ones.</p>'}
@@ -11233,6 +11332,7 @@ const PATCH_NOTES = [
   {v:'1.15', title:'Government contracts, loyalty programs, stock options, mergers and a cleaner screen layout', tag:'new', items:[
     'Government contracts: cities, states and federal agencies put work out to tender. Bid low, fair or high, hire a bid team, and keep your service good enough to avoid warnings, cancellations and audits. Good work earns renewals.',
     'Loyalty programs on the Marketing screen: a punch card, a rewards app or a paid club, each named for your industry. Members visit more often and are happier, rewards cost a slice of each sale, and rivals may copy you.',
+    'Stock options on the People screen: swap executive pay for options, give retention grants, start a manager option plan or grant options to all staff. Unvested options keep people from quitting; after an IPO the richest may cash out and leave.',
     'Every card can now be folded away with the arrow next to its title, and screens with several cards get Collapse all and Expand all. The game remembers what you folded.',
     'Location managers: a compact view with one row per location, sorting (opening order, name, weakest manager, unhappiest) and a Needs attention filter. Big companies start in the compact view.',
     'The hiring pool picks the first location without a manager for you, and has its own compact view.',
@@ -11305,9 +11405,9 @@ const PATCH_NOTES = [
   {v:'0.1', title:'The core loop', items:['Open one location, set prices and staff, and play month by month.']},
 ];
 const PATCH_PLANNED = [
-  ['Employee stock options', 'Grant options to managers and executives: pay less cash, keep your best people, and watch them cash out at the IPO.'],
   ['Mergers with rivals', 'Merge with a rival as equals: combine the companies, share the board, and fight over whose culture wins.'],
   ['Seasonal pop-ups', 'Open temporary locations for the holidays or summer in busy spots: quick to set up, gone in a few months, and a cheap way to test a new city.'],
+  ['Succession planning', 'Groom an heir or a successor CEO: train them for years, hand over the company step by step, and see whether they keep your empire together.'],
   ['Trade shows and conventions', 'Book a booth at industry shows: meet buyers, launch products in front of the press and scout what rivals are planning.'],
 ];
 function patchNotesHTML(){
@@ -11540,7 +11640,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -11554,6 +11654,7 @@ document.addEventListener('click', e=>{
   if (d.legal){ legalAction(d); return; }
   if (d.gov){ govAction(d); return; }
   if (d.loy){ loyaltyAction(d); return; }
+  if (d.esop){ esopAction(d); return; }
   if (d.spin){ spinAction(d); return; }
   if (d.screen){ if (d.locstabGo) locsTab=d.locstabGo; go(d.screen); return; }
   if (d.setup){ if (d.setup==='start'){ startNew(); return; }
@@ -11927,6 +12028,7 @@ const GUIDE = [
   ['Labor unions','Staff at a location with months of low morale or below-market pay may start a union drive (People screen). You have three months before the vote: hold listening sessions, bring in consultants (risky) or recognize the union. Union locations share one contract, renegotiated every three years: the raise comes on top of market pay, sets a wage floor, and doubles severance. Turn the union down and they may strike, cutting those locations to skeleton crews. Pick a labor stance: neutral, cooperative (costs money, calmer talks) or hard line (fewer drives, worse mood).'],
   ['Lawsuits','Customers, staff, suppliers and patent holders sue, more often as you grow. Each case shows the claim, an offer to settle and your odds at trial. Settle, counter (up to twice), hire expert witnesses, or let it go to trial. A law firm, general counsel or in-house team (Finance screen) costs money every month but cuts fees, improves your odds and prevents some suits. Liability insurance pays injury and product claims above a deductible.'],
   ['Spin-offs','A division that has run for a year and is worth about $15M or more can list on the exchange (Holdings screen). Sell 20%, half or all of it to the public, then keep the rest as an investment or give it to the owners, including you. Shares your company owns count toward its value.'],
+  ['Stock options','On the People screen. Executives get options when hired; you can also swap 20% of an executive\'s cash pay for options, give leaders a new grant every two years, start a manager option plan, or grant options to every employee once a year. Options are priced at the company\'s value on the day, vest over four years after a one-year cliff and come out of your own stake (a staff grant dilutes every owner). People with a lot still to vest are happier and rarely quit; someone who leaves early hands back what has not vested. Once the stock is liquid, after an IPO or once the company has tripled in value since the grant, executives sitting on a fortune may cash out and leave.'],
   ['Loyalty programs','On the Marketing screen: a punch card (or your industry\'s version), a rewards app once you are a small business, or a paid club once you are a growing company. A program fills up with members over about ten months. Members come back more often, rate you higher and, for gyms and apps, cancel less. Rewards cost a slice of every sale and the program has a monthly running cost; a club also earns membership fees. Extra visits only become sales where you have room, so keep staffing up. Rivals may copy your program, which cancels part of your edge. Ending a program annoys the people in it.'],
   ['Government contracts','Once you are a small business, cities put work out to tender on the Operations screen; states follow when you are a growing company, and federal agencies when you are national. Each tender shows its monthly value, term, expected margin and rivals. Bid low (better odds, less money), fair or high; preparing a bid costs money. A bid team (contracts manager, government affairs office or lobbying firm) raises your odds, handles more contracts at once and helps you pass audits. Contracts pay a fixed amount, so inflation slowly eats the margin. The agency rates your performance from customer satisfaction, staff morale and reputation: below 40 brings a warning, and three warnings cancel the contract. Good work earns a renewal at today\'s prices and builds your track record.'],
   ['Sandbox','A sandbox game uses your own rules instead of a difficulty: starting cash, zero to six rivals and how fierce they are, the economy, how many random events, how hard bad luck hits, and whether you can go bankrupt. Sandbox games go into the Hall of Fame marked as sandbox; achievements earned there are not kept.'],

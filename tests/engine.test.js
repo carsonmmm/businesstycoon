@@ -476,6 +476,34 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   const sat0=BE.openLocs(p)[0].sat; BE.setLoyalty(s,0); ok(p.loyalty.tier===0 && BE.openLocs(p)[0].sat<sat0, 'ending a program annoys members');
   ok(!BE.setLoyalty(s,3).ok || BE.stageReached(s)>=2, 'the club needs a growing company');
 }
+// 7v. Stock options: swaps, grants, vesting, leavers, cash-outs, cap table stays whole
+{ const g=grownGame('es-t',36,{},(s,p)=>BE.openLocs(p).length>=2), s=g.s, p=BE.player(s); s.pendingDecisions=[];
+  for (let i=0;i<30 && !BE.EXEC_IDS.some(r=>p.execs[r]);i++){ const x=s.pool.find(c=>c.kind==='exec'); if (x) BE.hireExec(s,x.id); else { s.pendingDecisions=[]; BE.endMonth(s); } }
+  const role=BE.EXEC_IDS.find(r=>p.execs[r]), x=role&&p.execs[role]; ok(!!x, 'an executive to work with');
+  const capSum=()=>p.cap.founder+p.cap.options+p.cap.investors.reduce((a,v)=>a+v.pct,0);
+  ok(BE.grantsFor(p,x.id).length===1 && BE.grantsFor(p,x.id)[0].why==='hiring grant', 'the hiring grant is on record');
+  const sal=x.salary, f0=p.cap.founder, r=BE.swapPay(s,role);
+  ok(r.ok && x.salary<sal && p.cap.founder<f0 && BE.grantsFor(p,x.id).length===2, 'swap pay for options: '+(r.why||''));
+  ok(BE.personEquity(s,p,x.id).pct<=0.03+((x.options||1)/100), 'a swap grant is capped');
+  ok(!BE.swapPay(s,role).ok, 'once a year');
+  ok(Math.abs(capSum()-1)<1e-9, 'the cap table stays whole');
+  ok(BE.personEquity(s,p,x.id).vested===0, 'nothing vests before the cliff');
+  s.t+=24; ok(Math.abs(BE.personEquity(s,p,x.id).vested/BE.personEquity(s,p,x.id).pct-0.5)<0.01, 'half vested after two years'); s.t-=24;
+  ok(BE.esopBoost(s,p,x.id,x.salary).quit<1, 'unvested options make quitting less likely');
+  const nm=BE.openLocs(p).filter(l=>l.manager).length, o0=p.cap.options; BE.setMgrPlan(s,true);
+  ok(p.esop.grants.filter(g=>g.kind==='mgr').length===nm && (nm===0 || p.cap.options>o0), 'every manager gets options');
+  const o1=p.cap.options, st=BE.staffGrant(s); ok(st.ok && p.cap.options>o1 && Math.abs(capSum()-1)<1e-9 && !BE.staffGrant(s).ok, 'staff grant dilutes everyone, once a year');
+  // leaving early returns unvested options
+  const f1=p.cap.founder; s.t+=13; BE.fireExec(s,p,role,true); BE.esopMonth(s,{headlines:[]});
+  ok(p.cap.founder>f1 && BE.grantsFor(p,x.id).length===0 && Math.abs(capSum()-1)<1e-9, 'a leaver hands back unvested options');
+  s.t-=13;
+  // a rich, vested executive cashes out once the stock is liquid
+  let y=null; for (let i=0;i<30 && !y;i++){ const c=s.pool.find(q=>q.kind==='exec'); if (c){ BE.hireExec(s,c.id); y=p.execs[c.role]; } else { s.pendingDecisions=[]; BE.endMonth(s); } }
+  if (y){ for (const gr of BE.grantsFor(p,y.id)){ gr.t=s.t-60; gr.strike=1; gr.pct=0.05; } y.ambition=90; const n0=p.esop.cashouts, v0=p.valuation; p.valuation=5e8;
+    for (let i=0;i<200 && p.esop.cashouts===n0;i++) BE.esopMonth(s,{headlines:[]}); p.valuation=v0;
+    ok(p.esop.cashouts===n0+1 && !BE.EXEC_IDS.some(r=>p.execs[r]===y), 'a rich executive cashes out and leaves'); }
+  for (let i=0;i<3;i++){ s.pendingDecisions=[]; BE.endMonth(s); } ok(s.debugLog.length===0, 'books reconcile with stock options');
+}
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

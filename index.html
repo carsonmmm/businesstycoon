@@ -2578,6 +2578,7 @@ function bookMonth(s,c,m){
   if (c.isPlayer && c.board) b.overhead+=boardFeesMonthly(c);   // independent directors' retainers
   if (c.isPlayer && c.labor) b.overhead+=laborFees(s,c);   // labor-management committees
   if (c.isPlayer && c.legal) b.overhead+=legalMonthly(s,c);   // lawyers, case fees and liability insurance
+  if (c.isPlayer && c.gov) bookGov(s,c,b);   // government contracts and the bid team
   // one-off revenue (catering etc.)
   if (b.extraRevenue){ b.revenue+=b.extraRevenue; b.revByProduct.other=(b.revByProduct.other||0)+b.extraRevenue; b.cogs+=b.extraCogs; }
   b.marketing += marketingSpend(c);
@@ -4625,6 +4626,24 @@ const EVENTS = [
    {label:'Offer a license', desc:(s,d)=>`They pay about ${fmtMoney(d.dmg*0.3)} now and the matter is closed.`, cost:()=>0,
     resolve:(s,d)=>{ const p=player(s), r=company(s,d.rid); if (!r||!r.alive) return 'They are gone.'; const amt=Math.round(Math.min(d.dmg*0.3,Math.max(0,r.cash))); r.cash-=amt; p.cash+=amt; p.books.divIncome+=amt; p.books.paidNow-=amt; return `${r.name} takes a license for ${fmtMoney(amt)}.`; }},
    {label:'Let it go', desc:'Not worth the fight.', cost:()=>0, resolve:()=>'You let it slide.'},
+  ]},
+ // ---- government contracts ----
+ {id:'gov_renew', cat:'Opportunity', choice:true, weight:()=>0,
+  title:'A government contract is up for renewal',
+  text:(s,d)=>`${d.agency} is happy with your work on ${d.name.toLowerCase()}. It offers another ${d.months/12} years at ${fmtMoney(d.monthly)} a month, repriced for today's costs.`,
+  data:()=>({}), options:[
+   {label:'Renew', desc:'Steady revenue for years more, and your track record improves.', cost:()=>0, resolve:(s,d)=>renewContract(s,d.id,true)},
+   {label:'Let it run out', desc:'Free up your bid team for other work.', cost:()=>0, resolve:(s,d)=>renewContract(s,d.id,false)},
+  ]},
+ {id:'gov_scope', cat:'Opportunity', choice:true, weight:()=>0,
+  title:'The agency wants more',
+  text:(s,d)=>`${d.agency} asks you to expand ${d.name.toLowerCase()}: more sites and longer hours, about ${fmtMoney(d.add)} a month of extra work at the same rates. Your people say the extra work runs at a thinner margin.`,
+  data:()=>({}), options:[
+   {label:'Take it on', desc:'More revenue, a little less margin per dollar. The agency remembers who said yes.', cost:()=>0,
+    resolve:(s,d)=>{ const c=player(s), k=contractOf(c,d.id); if (!k) return 'The contract is gone.'; const add=d.add/k.mult; k.cost=round2((k.cost*k.monthly+(k.cost+0.08)*add)/(k.monthly+add)); k.monthly+=add; govState(c).record=clamp(govState(c).record+5,0,100); return `The contract grows to ${fmtMoney(k.monthly*k.mult)} a month.`; }},
+   {label:'Ask for better rates', desc:'About half the time they agree to pay properly; otherwise they are annoyed and drop the idea.', cost:()=>0,
+    resolve:(s,d)=>{ const c=player(s), k=contractOf(c,d.id), G=govState(c); if (!k) return 'The contract is gone.'; if (chance(s,0.5)){ k.monthly+=d.add/k.mult; return `They agree. The contract grows to ${fmtMoney(k.monthly*k.mult)} a month at your normal margin.`; } G.record=clamp(G.record-4,0,100); return 'They find someone else for the extra work, and make a note of it.'; }},
+   {label:'Decline', desc:'Keep the contract as it is.', cost:()=>0, resolve:(s,d)=>{ const G=govState(player(s)); G.record=clamp(G.record-2,0,100); return 'You stick to the original scope.'; }},
   ]},
  // ---- labor unions ----
  {id:'labor_talks', cat:'People', choice:true, weight:()=>0,
@@ -6773,6 +6792,130 @@ function legalMonth(s,ctx){
     newCase(s,c,types[i],ctx);
   }
 }
+/* ------------------------------ GOVERNMENT CONTRACTS --------------- */
+// Cities, states and the federal government put work out to tender. Bid low, fair or high; win on price,
+// reputation and your track record. Contracts pay a fixed monthly amount for years, but inflation eats the
+// margin, agencies watch your performance, and audits find sloppy paperwork.
+const GOV_PROGRAMS = {
+  coffee:  ['Hospital coffee bars','University dining kiosks','Federal building cafés','Military base cafés','Courthouse coffee carts','Airport authority cafés'],
+  food:    ['School lunch program','Hospital cafeteria','Military dining hall','Senior meals delivery','Prison kitchen services','Disaster relief meals'],
+  gym:     ['Police and fire fitness program','Veterans wellness centers','City recreation centers','Public school PE program','Military base gyms','City employee wellness plan'],
+  hotels:  ['Government travel lodging','Disaster housing standby','Military family housing','Jury and witness housing','Visiting officials block','Emergency shelter overflow'],
+  cars:    ['Municipal vehicle fleet','State police cruisers','Postal service vans','School district fleet','Parks department trucks','Transit authority support cars'],
+  grocery: ['School breakfast supply','Food bank supply','Military commissary supply','Senior center groceries','Hospital kitchen supply','Disaster relief food boxes'],
+  sneakers:['Military training shoes','Police patrol footwear','School athletics program','Postal carrier shoes','Firefighter station shoes','Corrections officer boots'],
+  clothing:['Police uniforms','Transit worker uniforms','Military dress shirts','Park ranger outfits','Postal carrier uniforms','School district uniforms'],
+  apps:    ['City permits portal','State benefits app','Transit ticketing app','Public health records system','311 service request app','Unemployment claims portal'],
+  drinks:  ['School vending (healthy line)','Military field drinks','City stadium concessions','Hospital vending','State park concessions','Disaster relief water supply'],
+};
+const GOV_LEVELS = {
+  city:   {name:'City',    share:[0.04,0.12], term:[24,36], stage:1, scrutiny:0.3},
+  state:  {name:'State',   share:[0.08,0.20], term:[36,48], stage:2, scrutiny:0.5},
+  federal:{name:'Federal', share:[0.15,0.35], term:[48,60], stage:3, scrutiny:0.8},
+};
+const GOV_TEAMS = [
+  {name:'No bid team',              cost:0,     odds:1.0,  audit:0,    slots:2, lvl:1, desc:'You write bids yourself, at night. Fine for a city job or two.'},
+  {name:'Contracts manager',        cost:6000,  odds:1.25, audit:0.15, slots:3, lvl:1, desc:'Someone who reads the fine print, files on time and keeps the paperwork clean.'},
+  {name:'Government affairs office',cost:20000, odds:1.5,  audit:0.3,  slots:5, lvl:2, desc:'A small team that tracks every tender, knows the agencies and keeps compliance tight.'},
+  {name:'Lobbying firm',            cost:55000, odds:1.8,  audit:0.25, slots:7, lvl:3, desc:'Friends in the capital. The best odds on big contracts, but reporters notice, and audits come more often.'},
+];
+const GOV_BIDS = {low:{name:'Low bid', mult:0.9, odds:1.6}, fair:{name:'Fair bid', mult:1.0, odds:1.0}, high:{name:'High bid', mult:1.12, odds:0.55}};
+function govState(c){ return c.gov ||= {team:0, tenders:[], active:[], log:[], record:50, nid:1, won:0, lost:0, done:0, fired:0, nextT:0}; }
+function govWhy(s){ return stageReached(s)<1 ? `Government work opens once you are a ${SIZE_STAGES[1].name.toLowerCase()}` : null; }
+function govTeamWhy(s,k){ const T0=GOV_TEAMS[k]; if (!T0) return 'Unknown'; if (stageReached(s)<T0.lvl) return `Opens once you are a ${SIZE_STAGES[T0.lvl].name.toLowerCase()}`; return null; }
+function setGovTeam(s,k){ k=+k; const why=govTeamWhy(s,k); if (why) return {ok:false, why}; const G=govState(player(s));
+  if (G.active.length>GOV_TEAMS[k].slots) return {ok:false, why:`You hold ${G.active.length} contracts; that team can only manage ${GOV_TEAMS[k].slots}`};
+  G.team=k; return {ok:true, msg:`Government bids: ${GOV_TEAMS[k].name}${GOV_TEAMS[k].cost?`, ${fmtMoney(GOV_TEAMS[k].cost*priceLevel(s))} a month`:''}.`}; }
+function govTeamCost(s,c){ const G=c.gov; return G ? GOV_TEAMS[G.team].cost*priceLevel(s) : 0; }
+function govOdds(s,tn,bid){ const p=player(s), G=govState(p), B=GOV_BIDS[bid]||GOV_BIDS.fair;
+  const w = B.odds * GOV_TEAMS[G.team].odds * clamp(p.rep/60,0.4,1.6) * (0.6+G.record/100*0.8) * (tn.level==='federal'&&G.team<2?0.6:1);
+  return clamp(w/(w+tn.rivals),0.04,0.88); }
+function govPrepCost(s,tn){ return Math.round(Math.max(2500*priceLevel(s), tn.monthly*0.25)/100)*100; }
+function govQuality(s,c){   // what an agency sees: service at your locations, staff morale and the company name
+  const L=openLocs(c).filter(l=>!l.hq||isBrand(s)); if (!L.length) return c.rep;
+  const sat=sum(L.map(l=>l.sat))/L.length, mor=sum(L.map(l=>l.morale))/L.length;
+  return sat*0.45+mor*0.3+c.rep*0.25 - (c.labor&&c.labor.strike?15:0); }
+function newTender(s,c){
+  const G=govState(c), z=stageReached(s), lv=Object.keys(GOV_LEVELS).filter(k=>GOV_LEVELS[k].stage<=z);
+  const level=lv[Math.min(lv.length-1, Math.floor(rnd(s)*rnd(s)*lv.length*1.6))] || 'city', LV=GOV_LEVELS[level];
+  const names=GOV_PROGRAMS[s.industry]||GOV_PROGRAMS.coffee, used=new Set([...G.tenders,...G.active].map(x=>x.name));
+  const FED=/Military|Federal|Veterans|Postal|Commissary|Defense/;
+  let free=names.filter(n=>!used.has(n) && (level==='federal' || !FED.test(n)) && (level!=='city' || !/^State /.test(n)));
+  if (level==='federal' && free.some(n=>FED.test(n))) free=free.filter(n=>FED.test(n));
+  if (!free.length) return null;
+  const cityIds=[...new Set(c.locations.map(l=>l.cityId))], cid=cityIds.length?pick(s,cityIds):'nyc', city=CITY[cid]?CITY[cid].name:'New York';
+  const name=pick(s,free);
+  const agency = level==='city' ? `City of ${city}` : level==='state' ? `State of ${CITY[cid]?CITY[cid].st:'NY'}` : (/Military|Defense|Commissary/.test(name) ? 'Department of Defense' : /Veterans/.test(name) ? 'Department of Veterans Affairs' : /Postal/.test(name) ? 'U.S. Postal Service' : pick(s,['General Services Administration','Department of Health and Human Services']));
+  const ttm=Math.max(ttmRev(s,c), 300e3*priceLevel(s));
+  const monthly=Math.round(Math.max(8000*priceLevel(s), ttm/12*(LV.share[0]+rnd(s)*(LV.share[1]-LV.share[0])))/500)*500;
+  const tn={id:'gv'+(G.nid++), name, agency, level, cityId:cid, monthly, months:rint(s,LV.term[0]/6,LV.term[1]/6)*6,
+    cost:round2(0.58+rnd(s)*0.14), rivals:rint(s,2,level==='federal'?6:4), t:s.t, bidBy:s.t+rint(s,2,3), bid:null, minRep:level==='federal'?55:level==='state'?45:0};
+  G.tenders.push(tn); return tn;
+}
+function tenderOf(c,id){ return c.gov ? c.gov.tenders.find(x=>x.id===id) : null; }
+function contractOf(c,id){ return c.gov ? c.gov.active.find(x=>x.id===id) : null; }
+function bidWhy(s,tn,bid){ const p=player(s), G=govState(p);
+  if (!tn) return 'No such tender'; if (tn.bid) return 'You already bid'; if (!GOV_BIDS[bid]) return 'Unknown bid';
+  if (p.rep<tn.minRep) return `This agency wants a reputation of ${tn.minRep} or better`;
+  if (G.active.length+G.tenders.filter(x=>x.bid).length>=GOV_TEAMS[G.team].slots) return `Your bid team can manage ${GOV_TEAMS[G.team].slots} contracts and bids at once`;
+  if (p.cash<govPrepCost(s,tn)) return 'Not enough cash to prepare the bid';
+  return null; }
+function bidTender(s,id,bid){ const p=player(s), tn=tenderOf(p,id), why=bidWhy(s,tn,bid); if (why) return {ok:false, why};
+  const cost=govPrepCost(s,tn); payNow(p,cost,'other','Government bid preparation'); tn.bid=bid; tn.prep=cost;
+  return {ok:true, msg:`${GOV_BIDS[bid].name} filed for ${tn.name} (${fmtMoney(cost)} to prepare). The agency decides by ${dateLabel(s,tn.bidBy)}.`}; }
+function govMonthlyRev(c){ return c.gov ? sum(c.gov.active.map(k=>k.monthly*k.mult)) : 0; }
+function bookGov(s,c,b){ const G=c.gov, pl=priceLevel(s); let rev=0, cogs=0;
+  for (const k of G.active){ const r=k.monthly*k.mult; rev+=r; cogs+=k.monthly*k.cost*(pl/k.pl); k.lastRev=r; k.lastCogs=k.monthly*k.cost*(pl/k.pl); }
+  if (rev){ b.revenue+=rev; b.cogs+=cogs; b.revByProduct.gov=(b.revByProduct.gov||0)+rev; }
+  const team=govTeamCost(s,c); if (team){ b.overhead+=team; } }
+function govLog(G,t,text){ G.log.unshift({t,text}); G.log=G.log.slice(0,12); }
+function endContract(s,c,k,how,ctx){ const G=govState(c); G.active=G.active.filter(x=>x!==k);
+  if (how==='fired'){ G.fired++; G.record=clamp(G.record-20,0,100); c.rep=clamp(c.rep-3,0,100);
+    const text=`${k.agency} cancels its ${k.name.toLowerCase()} contract with ${c.name}, citing poor performance.`; addNews(s,text,'player',true); if (ctx) ctx.headlines.push({text,kind:'player',w:5});
+    govLog(G,s.t,`${k.name} (${k.agency}) cancelled for poor performance.`); }
+  else { G.done++; G.record=clamp(G.record+(k.perf>=70?8:k.perf>=55?3:-4),0,100); govLog(G,s.t,`${k.name} (${k.agency}) completed${how==='walked'?'; you did not renew':''}. Performance ${Math.round(k.perf)}.`); }
+}
+function govMonth(s,ctx){
+  const c=player(s); if (!c.alive) return; if (govWhy(s) && !c.gov) return; const G=govState(c);
+  // bids are decided
+  for (const tn of G.tenders.slice()){ if (s.t<tn.bidBy) continue; G.tenders=G.tenders.filter(x=>x!==tn);
+    if (!tn.bid) continue;
+    if (chance(s,govOdds(s,tn,tn.bid))){ const k=Object.assign({}, tn, {mult:GOV_BIDS[tn.bid].mult, start:s.t+1, ends:s.t+1+tn.months, perf:62, warn:0, pl:priceLevel(s)});
+      G.active.push(k); G.won++;
+      const text=`${c.name} wins a contract from ${tn.agency}: ${tn.name.toLowerCase()}, ${fmtMoney(tn.monthly*k.mult)} a month for ${tn.months/12} years.`;
+      addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:4}); govLog(G,s.t,`Won ${tn.name} (${tn.agency}) with a ${GOV_BIDS[tn.bid].name.toLowerCase()}.`); }
+    else { G.lost++; const rv=s.companies.filter(x=>x.alive&&!x.isPlayer), who=rv.length&&chance(s,0.5)?pick(s,rv).name:'another bidder';
+      govLog(G,s.t,`Lost ${tn.name} (${tn.agency}) to ${who}.`); }
+  }
+  // contracts run: performance follows how well you run the business
+  const q=govQuality(s,c);
+  for (const k of G.active.slice()){
+    k.perf=clamp(k.perf+(q-k.perf)*0.25+gauss(s)*3,0,100);
+    if (k.perf<40){ k.warn++; govLog(G,s.t,`${k.agency} warns you about ${k.name.toLowerCase()} (performance ${Math.round(k.perf)}). Warning ${k.warn} of 3.`);
+      if (k.warn>=3){ endContract(s,c,k,'fired',ctx); continue; } }
+    else if (k.perf>=50 && k.warn>0 && chance(s,0.25)) k.warn--;
+    // audits: public money means public paperwork
+    const sc=GOV_LEVELS[k.level].scrutiny*(G.team===3?1.4:1);
+    if (chance(s,0.025*sc)){ const T0=GOV_TEAMS[G.team];
+      if (chance(s,clamp(0.45-T0.audit-(k.perf-50)/200,0.05,0.8))){ const fine=Math.round(k.monthly*k.mult*rnd(s)*0.6/1000)*1000+Math.round(5000*priceLevel(s));
+        payNow(c,fine,'other','Government audit settlement'); G.record=clamp(G.record-8,0,100); c.rep=clamp(c.rep-1,0,100);
+        const text=`Auditors fault ${c.name}'s billing on a ${k.agency} contract. ${c.name} repays ${fmtMoney(fine)}.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:3}); govLog(G,s.t,`Audit of ${k.name}: ${fmtMoney(fine)} repaid.`); }
+      else { G.record=clamp(G.record+3,0,100); govLog(G,s.t,`Audit of ${k.name}: clean.`); } }
+    // scope changes
+    if (!k.scoped && s.t-k.start>=6 && s.t<k.ends-6 && chance(s,0.02) && !s.pendingDecisions.some(d=>d.id==='gov_scope')){ k.scoped=true; s.pendingDecisions.push({id:'gov_scope', t:s.t, data:{id:k.id, name:k.name, agency:k.agency, add:Math.round(k.monthly*0.3/500)*500}}); }
+    // the term ends: good work earns a renewal offer
+    if (s.t>=k.ends){ if (k.perf>=60 && !k.renewAsked && !s.pendingDecisions.some(d=>d.id==='gov_renew')){ k.renewAsked=true; s.pendingDecisions.push({id:'gov_renew', t:s.t, data:{id:k.id, name:k.name, agency:k.agency, monthly:Math.round(k.monthly*k.mult*1.04/500)*500, months:k.months, pl0:k.pl}}); }
+      else if (!k.renewAsked || s.t>k.ends+1) endContract(s,c,k,'done',ctx); }
+  }
+  G.record+=(50-G.record)*0.015;   // old history fades
+  if (G.team && G.active.length && q>65) c.rep=clamp(c.rep+0.05,0,100);   // steady public work polishes the name a little
+  // new tenders: bigger companies hear about more of them
+  if (!govWhy(s) && s.t>=G.nextT && G.tenders.length<4 && chance(s,0.18+0.05*stageReached(s)+(G.team?0.08:0))){ if (newTender(s,c)) G.nextT=s.t+1; }
+}
+function renewContract(s,id,yes){ const c=player(s), G=govState(c), k=contractOf(c,id); if (!k) return 'The contract is gone.';
+  if (!yes){ endContract(s,c,k,'walked'); return 'You let the contract run out.'; }
+  k.monthly=Math.round(k.monthly*k.mult*1.04/500)*500; k.mult=1; k.start=s.t+1; k.ends=s.t+1+k.months; k.pl=priceLevel(s); k.renewAsked=false; k.scoped=false; k.warn=0; G.record=clamp(G.record+5,0,100);
+  govLog(G,s.t,`Renewed ${k.name} (${k.agency}) at ${fmtMoney(k.monthly)} a month.`); return `Renewed for ${k.months/12} more years at ${fmtMoney(k.monthly)} a month, repriced for today's costs.`; }
 /* ------------------------------ BOARD OF DIRECTORS ------------------ */
 // Outside investors or a stock listing bring a board. It meets every quarter, asks for promises and remembers them.
 const BOARD_AGENDAS = {
@@ -7445,6 +7588,7 @@ function endMonth(s){
   if (p.alive) supplyMonth(s,ctx);   // contracts expire; a vendor may miss next month's deliveries
   if (p.alive) laborMonth(s,ctx);   // union drives, votes, contract talks and strikes
   if (p.alive) legalMonth(s,ctx);   // lawsuits arrive, offers move, trials end
+  if (p.alive) govMonth(s,ctx);   // tenders are decided, contracts run, audits and renewals
   if (p.alive && s.t%12===11) startExecReview(s,ctx);   // December closes the year: time for executive reviews
   if (p.alive) boardMonth(s,ctx);   // the board meets at the end of each quarter
   // 7. rival AI turns
@@ -8158,7 +8302,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
-  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
+  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
@@ -8589,6 +8733,8 @@ function alerts(){
   const recentRival = S.news.filter(n=>n.kind==='rival' && n.t===S.t-1).slice(0,2);
   for (const n of recentRival) out.push({cls:'info', go:'comp', text:n.text});
   if (!out.length) out.push({cls:'good', text:'All quiet. Tweak prices or marketing, then end the month.'});
+  if (p.gov){ for (const k of p.gov.active) if (k.warn) out.push({cls:'bad', go:'ops', text:`${k.agency} has warned you ${k.warn} time${k.warn===1?'':'s'} about ${k.name.toLowerCase()} (performance ${Math.round(k.perf)}). Three warnings and it cancels the contract. Lift customer satisfaction and staff morale.`});
+    const open=p.gov.tenders.filter(x=>!x.bid && x.bidBy-S.t<=1); if (open.length) out.push({cls:'info', go:'ops', text:`${open.length===1?`A government tender (${open[0].name}) closes`:`${open.length} government tenders close`} at the end of this month. Bid on Operations.`}); }
   return groupAlerts(out);
 }
 // Many locations with the same problem become one line that names them all.
@@ -8847,7 +8993,8 @@ function renderOps(){
     </div>
     <div class="card"><h3>Location health</h3><div id="loc-health"></div></div>
   </div>
-  <div class="sp"></div>${delegNote('cfo','suppliers','supplier contracts')}${supplyCard()}`;
+  <div class="sp"></div>${delegNote('cfo','suppliers','supplier contracts')}${supplyCard()}
+  <div class="sp"></div>${govCard()}`;
 }
 /* ---- industry signature panels ---- */
 function renderSignature(){
@@ -9651,6 +9798,40 @@ function legalAction(d){
   if (d.legal==='counter') return r(BE.counterCase(S,d.id));
   if (d.legal==='prep') return r(BE.prepCase(S,d.id));
 }
+/* ------------------------------ GOVERNMENT CONTRACTS --------------- */
+function govCard(){
+  const p=P(), why=BE.govWhy(S);
+  if (why && !p.gov) return `<div class="card"><h3>Government contracts<span class="r">locked</span></h3><p class="hint" style="margin:0">${esc(why)}. Cities, then states and finally federal agencies put work out to tender: steady revenue for years, with strict rules.</p></div>`;
+  const G=BE.govState(p), pl=BE.priceLevel(S), TM=BE.GOV_TEAMS[G.team];
+  const teams=BE.GOV_TEAMS.map((X,k)=>{ const w=BE.govTeamWhy(S,k);
+    return `<button class="${G.team===k?'on':''}" data-gov="team" data-v="${k}" ${w?'disabled':''} data-tip="${esc(X.desc+' Handles '+X.slots+' contracts and bids at once.'+(w?' '+w+'.':'')+(X.cost?' '+fmtMoney(X.cost*pl)+' a month.':''))}">${esc(X.name)}</button>`; }).join('');
+  const lvl=k=>`<span class="pill ${k==='federal'?'good':k==='state'?'warn':''}">${BE.GOV_LEVELS[k].name}</span>`;
+  const tenders=G.tenders.map(tn=>{ const left=tn.bidBy-S.t, prep=BE.govPrepCost(S,tn);
+    const btns=tn.bid ? `<span class="pill">${esc(BE.GOV_BIDS[tn.bid].name)} filed · ${Math.round(BE.govOdds(S,tn,tn.bid)*100)}%</span>`
+      : Object.entries(BE.GOV_BIDS).map(([b,B])=>{ const w=BE.bidWhy(S,tn,b);
+        return `<button class="btn sm ${b==='fair'?'primary':''}" data-gov="bid" data-id="${tn.id}" data-v="${b}" ${w?'disabled':''} data-tip="${esc((w?w+'. ':'')+`Bid ${b==='low'?'10% under':b==='high'?'12% over':'at'} the agency's estimate: ${fmtMoney(tn.monthly*B.mult)} a month. Costs ${fmtMoney(prep)} to prepare.`)}">${esc(B.name.split(' ')[0])} · ${Math.round(BE.govOdds(S,tn,b)*100)}%</button>`; }).join('');
+    return `<tr><td><b>${esc(tn.name)}</b><div class="hint">${esc(tn.agency)} · ${tn.rivals} other bidders${tn.bid?'':` · ${fmtMoney(prep)} to bid`}${tn.minRep?` · needs reputation ${tn.minRep}`:''}</div></td><td>${lvl(tn.level)}</td>
+      <td class="n mono">${fmtMoney(tn.monthly)}</td><td class="n">${tn.months/12} yr</td><td class="n mono">${Math.round((1-tn.cost)*100)}%</td><td class="n">${left<=0?'now':left+' mo'}</td>
+      <td class="n"><div class="row" style="gap:4px;justify-content:flex-end;flex-wrap:nowrap">${btns}</div></td></tr>`; }).join('');
+  const active=G.active.map(k=>{ const pf=Math.round(k.perf), left=Math.max(0,k.ends-S.t), mg=k.lastRev?1-k.lastCogs/k.lastRev:1-k.cost/k.mult;
+    return `<tr><td><b>${esc(k.name)}</b><div class="hint">${esc(k.agency)}${k.warn?` · <span class="bad">${k.warn} warning${k.warn===1?'':'s'} of 3</span>`:''}</div></td><td>${lvl(k.level)}</td>
+      <td class="n mono">${fmtMoney(k.monthly*k.mult)}</td><td class="n mono ${mg<0.15?'bad':''}">${Math.round(mg*100)}%</td><td class="n">${left} mo</td>
+      <td style="min-width:130px"><div class="row" style="gap:8px;align-items:center"><div class="meter ${pf<40?'bad':pf<55?'warn':'good'}" style="flex:1"><i style="width:${pf}%"></i></div><span class="mono">${pf}</span></div></td></tr>`; }).join('');
+  const q=Math.round(BE.govQuality(S,p)), rec=Math.round(G.record);
+  return `<div class="card"><h3>Government contracts<span class="r">${G.active.length} active · ${fmtMoney(BE.govMonthlyRev(p))} a month</span></h3>
+    <div class="row between" style="align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px"><span>${T('Bid team','Who writes your bids and keeps the paperwork straight. Better teams win more often, manage more contracts at once and pass audits.')}</span><div class="seg">${teams}</div></div>
+    <p class="hint" style="margin-top:0">${esc(TM.desc)}${TM.cost?` ${fmtMoney(TM.cost*pl)} a month.`:''} Track record <b class="${rec<35?'bad':rec>=65?'good':''}">${rec}</b> · service score <b class="${q<40?'bad':q<55?'warn':'good'}">${q}</b> · won ${G.won}, lost ${G.lost}${G.fired?`, cancelled ${G.fired}`:''}</p>
+    ${tenders?`<h4 style="margin:10px 0 6px">Open tenders</h4><div class="tbl-scroll"><table class="compact"><thead><tr><th>Contract</th><th>Level</th><th class="n">Est. / mo</th><th class="n">Term</th><th class="n">${T('Margin','Expected gross margin at a fair bid. Contract prices are fixed, so inflation shrinks it over the years.')}</th><th class="n">Decided</th><th class="n">Bid · win chance</th></tr></thead><tbody>${tenders}</tbody></table></div>`
+      :`<p class="hint">No open tenders right now. New ones turn up every few months${G.team?'':', more often with a bid team'}.</p>`}
+    ${active?`<h4 style="margin:12px 0 6px">Active contracts</h4><div class="tbl-scroll"><table class="compact"><thead><tr><th>Contract</th><th>Level</th><th class="n">Revenue / mo</th><th class="n">Margin</th><th class="n">Left</th><th>${T('Performance','How the agency rates your work. It follows your service score: customer satisfaction, staff morale and reputation. Below 40 brings a warning; three warnings and the contract is cancelled.')}</th></tr></thead><tbody>${active}</tbody></table></div>`:''}
+    <p class="hint" style="margin-bottom:0">Win chance depends on your price, reputation, track record and bid team. Contracts pay a fixed amount every month; good work earns a renewal at today's prices. Auditors check the billing now and then.</p>
+    ${G.log.length?`<h4 style="margin:12px 0 6px">Recent</h4><ul class="dlglog">${G.log.slice(0,5).map(x=>`<li><span class="hint">${esc(dateLabel(S,x.t))}</span> · ${esc(x.text)}</li>`).join('')}</ul>`:''}</div>`;
+}
+function govAction(d){
+  const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+  if (d.gov==='team') return r(BE.setGovTeam(S,+d.v));
+  if (d.gov==='bid') return r(BE.bidTender(S,d.id,d.v));
+}
 /* ------------------------------ LABOR ------------------------------- */
 function laborCard(){
   const p=P(), L=p.labor, pl=BE.priceLevel(S), U=BE.unionLocs(p), n=BE.openLocs(p).length;
@@ -9936,7 +10117,7 @@ function periods(){
 }
 function renderFin(){
   const ps = periods(), ind=IND(), p=P();
-  const prodNames = Object.fromEntries(ind.products.map(x=>[x.id,x.name])); prodNames.other='Catering & contracts'; prodNames.franchise='Franchise fees & royalties'; prodNames.licensing='Patent licensing'; prodNames.intl='International';
+  const prodNames = Object.fromEntries(ind.products.map(x=>[x.id,x.name])); prodNames.other='Catering & contracts'; prodNames.franchise='Franchise fees & royalties'; prodNames.licensing='Patent licensing'; prodNames.gov='Government contracts'; prodNames.intl='International';
   const pids = Array.from(new Set(ps.flatMap(x=>Object.keys(x.revByProduct||{}))));
   const th = ps.map(x=>`<th class="n">${esc(x.label)}</th>`).join('');
   const line=(label,key,cls='',tipText)=>`<tr class="${cls}"><td>${tipText?T(label,tipText):label}</td>${ps.map(x=>moneyCell(key==='cogs'||key==='payroll'||key==='rent'||key==='marketing'||key==='rnd'||key==='overhead'||key==='other'||key==='dep'||key==='writeoff'||key==='interest'||key==='tax'||key==='opex' ? -(x[key]||0) : (x[key]||0))).join('')}</tr>`;
@@ -10955,6 +11136,7 @@ function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scena
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
   {v:'1.15', title:'Government contracts, loyalty programs, stock options, mergers and a cleaner screen layout', tag:'new', items:[
+    'Government contracts: cities, states and federal agencies put work out to tender. Bid low, fair or high, hire a bid team, and keep your service good enough to avoid warnings, cancellations and audits. Good work earns renewals.',
     'Every card can now be folded away with the arrow next to its title, and screens with several cards get Collapse all and Expand all. The game remembers what you folded.',
     'Location managers: a compact view with one row per location, sorting (opening order, name, weakest manager, unhappiest) and a Needs attention filter. Big companies start in the compact view.',
     'The hiring pool picks the first location without a manager for you, and has its own compact view.',
@@ -11027,10 +11209,10 @@ const PATCH_NOTES = [
   {v:'0.1', title:'The core loop', items:['Open one location, set prices and staff, and play month by month.']},
 ];
 const PATCH_PLANNED = [
-  ['Government contracts', 'Bid for school, hospital and city contracts: steady, long-term revenue with strict rules and public scrutiny.'],
   ['Customer loyalty programs', 'Points, memberships and app rewards that keep regulars coming back, at a cost to your margins.'],
   ['Employee stock options', 'Grant options to managers and executives: pay less cash, keep your best people, and watch them cash out at the IPO.'],
   ['Mergers with rivals', 'Merge with a rival as equals: combine the companies, share the board, and fight over whose culture wins.'],
+  ['Trade shows and conventions', 'Book a booth at industry shows: meet buyers, launch products in front of the press and scout what rivals are planning.'],
 ];
 function patchNotesHTML(){
   return `<div class="card" style="margin-bottom:14px"><h3>Coming next <span class="pill warn">planned</span></h3>
@@ -11262,7 +11444,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -11274,6 +11456,7 @@ document.addEventListener('click', e=>{
   if (d.bd){ boardAction(d); return; }
   if (d.lab){ laborAction(d); return; }
   if (d.legal){ legalAction(d); return; }
+  if (d.gov){ govAction(d); return; }
   if (d.spin){ spinAction(d); return; }
   if (d.screen){ if (d.locstabGo) locsTab=d.locstabGo; go(d.screen); return; }
   if (d.setup){ if (d.setup==='start'){ startNew(); return; }
@@ -11647,6 +11830,7 @@ const GUIDE = [
   ['Labor unions','Staff at a location with months of low morale or below-market pay may start a union drive (People screen). You have three months before the vote: hold listening sessions, bring in consultants (risky) or recognize the union. Union locations share one contract, renegotiated every three years: the raise comes on top of market pay, sets a wage floor, and doubles severance. Turn the union down and they may strike, cutting those locations to skeleton crews. Pick a labor stance: neutral, cooperative (costs money, calmer talks) or hard line (fewer drives, worse mood).'],
   ['Lawsuits','Customers, staff, suppliers and patent holders sue, more often as you grow. Each case shows the claim, an offer to settle and your odds at trial. Settle, counter (up to twice), hire expert witnesses, or let it go to trial. A law firm, general counsel or in-house team (Finance screen) costs money every month but cuts fees, improves your odds and prevents some suits. Liability insurance pays injury and product claims above a deductible.'],
   ['Spin-offs','A division that has run for a year and is worth about $15M or more can list on the exchange (Holdings screen). Sell 20%, half or all of it to the public, then keep the rest as an investment or give it to the owners, including you. Shares your company owns count toward its value.'],
+  ['Government contracts','Once you are a small business, cities put work out to tender on the Operations screen; states follow when you are a growing company, and federal agencies when you are national. Each tender shows its monthly value, term, expected margin and rivals. Bid low (better odds, less money), fair or high; preparing a bid costs money. A bid team (contracts manager, government affairs office or lobbying firm) raises your odds, handles more contracts at once and helps you pass audits. Contracts pay a fixed amount, so inflation slowly eats the margin. The agency rates your performance from customer satisfaction, staff morale and reputation: below 40 brings a warning, and three warnings cancel the contract. Good work earns a renewal at today\'s prices and builds your track record.'],
   ['Sandbox','A sandbox game uses your own rules instead of a difficulty: starting cash, zero to six rivals and how fierce they are, the economy, how many random events, how hard bad luck hits, and whether you can go bankrupt. Sandbox games go into the Hall of Fame marked as sandbox; achievements earned there are not kept.'],
   ['Franchising','Once franchising opens, choose who signs: let your quality standards screen applicants, or review each one yourself (more people apply, and a COO can screen for you). <b>Area developers</b> pay up front for several units in one region. Owners judge their profit against your own stores: support them with a training center, field consultants and an ad fund, and keep the royalty fair. Happy owners bring in more applicants and buy more units; unhappy ones walk away. You can also buy a franchise back, or sell one of your own locations to a franchisee.'],
   ['Growing up','Your company moves through five stages, from Startup to Corporation, by revenue (and, for chains, number of locations). Each stage brings different decisions: family loans and local awards early on; consultants, supplier deals and poached executives in the middle; arena deals, activist investors, regulators and senators at the top. The HQ shows your stage.'],

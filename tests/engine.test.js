@@ -276,7 +276,7 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   for (const e of ev){ let w=0; try { w=e.weight(s); } catch(x){ w=-1; } ok(w>=0, e.id+' weight works'); if (w>0){ const d=e.data(s); ok(typeof e.text(s,d)==='string', e.id+' text'); } }
 }
 // 7k. Investment firm: start, funds, fees, flows, your money, trading, venture, close, owner's draw, events
-{ const g=BE.runBotGame('balanced','fm-0',36,{}), s=g.s, p=BE.player(s), pl=BE.priceLevel(s);
+{ const g=grownGame('fm-',36,{},(s,p)=>p.cash>100e3), s=g.s, p=BE.player(s), pl=BE.priceLevel(s);
   ok(!BE.startFirm(s).ok, 'a firm needs personal cash');
   if (!p.pub){ p.cash+=1e6; const fc=s.founder.cash, r=BE.ownerDraw(s,400000); ok(r.ok && Math.abs(s.founder.cash-fc-400000*p.cap.founder)<1 && r.mine+r.others===400000, "owner's draw pays your share"); }
   s.founder.cash+=5e6; const nw0=BE.netWorth(s), fc0=s.founder.cash;
@@ -297,6 +297,7 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   ok(BE.gpRedeem(s,gF.id,50000).ok && Math.abs(s.founder.cash-(fc1-50000))<1, 'withdraw your own money');
   BE.setFund(s,gF.id,{mgmt:0.5}); ok(gF.mgmt===0.03, 'fees are capped');  BE.setFund(s,gF.id,{mgmt:0.01});
   BE.setFirm(s,'analysts',3); BE.setFirm(s,'ir',true); ok(F.analysts===3 && BE.firmPayroll(s).payroll>0, 'firm staff cost money');
+  p.cash+=3e6; p.books.cashStart+=3e6; p.paidIn+=3e6;   // keep the company alive: this test is about the firm
   let deals=0, invested=0;
   for (let i=0;i<30;i++){ for (const d of F.deals.slice()){ deals++; if (BE.investDeal(s,ids.venture,d.id,0.5).ok) invested++; }
     BE.autoDecide(s,'balanced'); BE.endMonth(s); }
@@ -430,6 +431,34 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   ok(s3.companies.length===7 && BE.diffOf(s3).rivalAggro===2 && BE.diffOf(s3).harsh===1.5 && s3.economy.phase==='recession', 'six ruthless rivals in a recession');
   const g=BE.runBotGame('balanced','sb-t4',36,{industry:'sneakers',mode:'sandbox',sandbox:{rivals:0,events:'high'}}); ok(g.s.debugLog.length===0 && g.months>0, 'a zero-rival sandbox game with many events runs clean');
   const s5=BE.newGame({seed:'sb-t5',industry:'coffee'}); ok(!s5.sandbox && BE.diffOf(s5)===BE.DIFFICULTY.normal, 'careers are unchanged');
+}
+// 7t. Government contracts: tenders, bids, booked revenue, warnings, renewal
+{ const g=grownGame('gov-t',48,{},(s,p)=>BE.stageReached(s)>=1), s=g.s, p=BE.player(s); s.pendingDecisions=[];
+  ok(BE.govWhy(s)===null, 'a small business can bid');
+  ok(!BE.setGovTeam(s,3).ok || BE.stageReached(s)>=3, 'the lobbying firm waits for a national company');
+  p.cash+=1e6; p.books.cashStart+=1e6; p.paidIn+=1e6;
+  const tn=BE.newTender(s,p); ok(tn && tn.level==='city' || BE.stageReached(s)>=2, 'a tender appears');
+  ok(BE.govOdds(s,tn,'low')>BE.govOdds(s,tn,'fair') && BE.govOdds(s,tn,'fair')>BE.govOdds(s,tn,'high'), 'a lower price wins more often');
+  const cash0=p.cash, r=BE.bidTender(s,tn.id,'fair'); ok(r.ok && p.cash<cash0 && tn.bid==='fair', 'bidding costs the preparation fee');
+  ok(!BE.bidTender(s,tn.id,'low').ok, 'one bid per tender');
+  // force a win
+  const G=BE.govState(p); G.record=100; G.team=1; tn.rivals=0.0001; tn.bidBy=s.t;
+  BE.endMonth(s); s.pendingDecisions=[];
+  ok(G.active.length===1 && G.won===1, 'the bid wins: '+JSON.stringify(G.log.slice(0,2)));
+  BE.endMonth(s); s.pendingDecisions=[];
+  const rec=s.history.months[s.history.months.length-1];
+  ok(p.books && G.active[0].lastRev>0, 'contract revenue is booked');
+  ok(s.debugLog.length===0, 'books reconcile with a government contract');
+  // poor service: three warnings cancel it
+  const k=G.active[0]; for (const l of BE.openLocs(p)){ l.sat=5; l.morale=5; } p.rep=5; k.perf=10;
+  for (let i=0;i<4 && G.active.length;i++){ for (const l of BE.openLocs(p)){ l.sat=5; l.morale=5; } p.rep=5; BE.endMonth(s); s.pendingDecisions=[]; }
+  ok(G.active.length===0 && G.fired===1, 'three warnings cancel the contract');
+  // renewal: a well-run contract reaching its end asks for a decision
+  for (let a=0;a<6 && !G.active.length;a++){ G.tenders=[]; const t2=BE.newTender(s,p); t2.bid='fair'; t2.rivals=0.0001; t2.bidBy=s.t; G.record=100; p.rep=80; BE.endMonth(s); s.pendingDecisions=[]; }
+  const k2=G.active[0]; ok(!!k2, 'second contract won');
+  if (k2){ k2.perf=90; k2.ends=s.t; for (const l of BE.openLocs(p)){ l.sat=90; l.morale=90; } BE.endMonth(s);
+    const d=s.pendingDecisions.findIndex(x=>x.id==='gov_renew'); ok(d>=0, 'a renewal offer arrives');
+    if (d>=0){ const ends=k2.ends; BE.resolveDecision(s,d,0); ok(k2.ends>ends && G.active.includes(k2), 'renewed for another term'); } }
 }
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);

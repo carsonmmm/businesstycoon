@@ -3281,6 +3281,40 @@ function sellDivision(s,id,price){ const p=player(s), d=divOf(s,id); if (!d) ret
   p.cash+=proceeds; p.books.acquisitions-=d.cost; p.divCost=Math.max(0,(p.divCost||0)-d.cost); p.books.divIncome=(p.books.divIncome||0)+gain; p.books.paidNow-=gain;
   p.divisions=p.divisions.filter(x=>x!==d);
   addNews(s,`${p.name} sells ${d.name} for ${fmtMoney(proceeds)}.`,'player',true); return {ok:true, proceeds, gain}; }
+// ---- spin-offs: list a division on the stock exchange ----
+const SPIN_FLOATS=[0.2,0.5,1];
+function spinWhy(s,d){ if (!d) return 'No such division';
+  if (s.t-d.since<12) return 'A division needs a year of results before it can list';
+  if (divValue(s,d)<15e6*priceLevel(s)) return `Too small to list: worth ${fmtMoney(divValue(s,d))}, exchanges want about ${fmtMoney(15e6*priceLevel(s))}`;
+  if (s.economy.phase==='recession' && s.market.mood<-0.15) return 'No one is buying new listings in this market';
+  return null; }
+function spinTerms(s,id,float,keep){
+  const p=player(s), d=divOf(s,id); if (!d) return null; float=SPIN_FLOATS.includes(+float)?+float:0.5;
+  const value=Math.round(divValue(s,d)*clamp(1+s.market.mood*0.4,0.8,1.2)), price=20, shares=Math.round(value/price);
+  const proceeds=Math.round(value*float*0.94), rest=1-float, restValue=Math.round(value*rest);
+  const mine = keep ? 0 : Math.round(shares*rest*p.cap.founder);
+  return {d, value, price, shares, float, proceeds, fees:Math.round(value*float*0.06), restShares:Math.round(shares*rest), restValue, keep:!!keep, mine, mineValue:mine*price, gain:proceeds-Math.round(d.cost*float)};
+}
+function spinOff(s,id,float,keep){
+  const p=player(s), d=divOf(s,id), why=spinWhy(s,d); if (why) return {ok:false, why};
+  const T=spinTerms(s,id,float,keep), M=s.market, I=INDUSTRIES[d.ind], E=DIV_ECON[d.ind];
+  const tk=tickerFor(d.name,allTickers(s));
+  const profit=Math.max(d.rev*12*E.m*0.8, d.rev*12*0.01), eps=Math.max(0.05,profit/T.shares), pe=clamp(T.price/eps,8,45);
+  const co={tk, name:d.name, sector:I.name, beta:round2(0.8+(I.cyclicality||1)*0.3), pe, eps, price:T.price, shares:T.shares, margin:E.m, revB:d.rev*12/1e9, hist:[T.price], vol:0.06, spun:{t:s.t, from:p.name}};
+  const sumBefore=sum(M.cos.map(c=>c.price*c.shares)); M.cos.push(co); M.divisor=(sumBefore+T.price*T.shares)/M.index;   // the index does not jump
+  // the books: the division leaves; the float is sold; the rest is kept as an investment or handed to the owners
+  const soldCost=Math.round(d.cost*T.float), restCost=d.cost-soldCost;
+  p.divisions=p.divisions.filter(x=>x!==d); p.divCost=Math.max(0,(p.divCost||0)-d.cost);
+  p.cash+=T.proceeds; p.books.acquisitions-=soldCost; const gain=T.proceeds-soldCost; p.books.divIncome=(p.books.divIncome||0)+gain; p.books.paidNow-=gain;
+  if (T.restShares>0){
+    if (T.keep){ (p.port ||= {})[tk]={sh:T.restShares, cost:restCost}; p.investCost=(p.investCost||0)+restCost; }
+    else { p.books.acquisitions-=restCost; p.books.equityIn-=restCost;   // shares go to the owners: equity out, no cash moves
+      if (T.mine>0){ const f=s.founder.port[tk] ||= {sh:0,cost:0}; f.sh+=T.mine; } }
+  }
+  (p.spinoffs ||= []).push({name:d.name, tk, t:s.t, float:T.float, proceeds:T.proceeds, keep:T.keep});
+  addNews(s,`${d.name} lists on the exchange as ${tk}, spun off from ${p.name}. ${fmtMoney(T.proceeds)} raised.`,'market',true);
+  return {ok:true, tk, msg:`${d.name} now trades as ${tk}. ${T.proceeds?`${fmtMoney(T.proceeds)} comes in for ${fmtPct(T.float,0)} of the shares. `:''}${T.restShares?(T.keep?`${p.name} keeps ${fmtNum(T.restShares)} shares.`:`The other shares go to ${p.name}'s owners${T.mine?`: ${fmtNum(T.mine)} of them to you`:''}.`):''}`};
+}
 // Each month: the division grows (or not), earns, sends cash up, or asks headquarters for money. Called from bookMonth.
 function bookDivisions(s,c,b){
   for (const d of c.divisions||[]){ const E=DIV_ECON[d.ind], st=DIV_STRATS[d.strategy]||DIV_STRATS.balanced, age=s.t-d.since, I=INDUSTRIES[d.ind];
@@ -5738,7 +5772,7 @@ function computeValuation(s,c){
   const ppe = sum(c.locations.map(l=>l.equipCost-l.accumDep));
   let op = Math.max(0.5*byRev+0.5*byEbitda, ppe*0.5);
   if (ind.valuation.perUser) op = Math.max(op, totalUsers(c)*ind.valuation.perUser*adj);
-  return Math.max(0, op + c.cash - debtTotal(c) + (c.divisions ? divisionsValue(s,c) : 0) + (c.re ? reValuation(s,c) : 0));
+  return Math.max(0, op + c.cash - debtTotal(c) + (c.divisions ? divisionsValue(s,c) : 0) + (c.re ? reValuation(s,c) : 0) + (c.isPlayer && c.port ? portfolioValue(s,c.port) : 0));
 }
 
 /* ------------------------------ REAL ESTATE ------------------------- */
@@ -7061,6 +7095,7 @@ function checkChallengeEnd(s,ctx){
 /* ------------------------------ ACHIEVEMENTS (stage 8) -------------- */
 const ttm=h=>sum(h.slice(-12).map(x=>x.rev));
 const ACHIEVEMENTS = [
+  {id:'spinoff', name:'Spin Doctor', desc:'Spin off a division as its own public company.', test:(s)=>!!(player(s).spinoffs&&player(s).spinoffs.length)},
   {id:'untouchable', name:'Untouchable', desc:'Win five lawsuits in court.', test:(s)=>!!(player(s).legal&&player(s).legal.won>=5)},
   {id:'commonground', name:'Common Ground', desc:'Sign three union contracts without a single strike.', test:(s)=>{ const L=player(s).labor; return !!(L&&L.signed>=3&&L.strikes===0); }},
   {id:'promises', name:'Promise Keeper', desc:'Keep six promises to your board in a row.', test:(s)=>!!(player(s).board&&player(s).board.streak>=6)},
@@ -8071,7 +8106,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
-  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
+  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
@@ -9132,7 +9167,7 @@ function renderHoldings(){
           <div class="k">Its cash</div><div class="v">${fmtMoney(d.cash)}</div></div>
         <div style="margin:10px 0">${pres}</div>
         <div class="row between" style="flex-wrap:wrap;gap:6px"><span class="seg">${Object.entries(BE.DIV_STRATS).map(([k,st])=>`<button class="${d.strategy===k?'on':''}" data-hold="strat" data-id="${d.id}" data-k="${k}" data-tip="${esc(st.desc)}">${st.name}</button>`).join('')}</span>
-          <span><button class="btn sm" data-hold="fund" data-id="${d.id}" data-tip="Put more cash into the division.">Invest ${fmtMoney(seed/5)}</button> <button class="btn sm danger" data-hold="sell" data-id="${d.id}">Sell</button></span></div></div>`; }).join('');
+          <span><button class="btn sm" data-hold="fund" data-id="${d.id}" data-tip="Put more cash into the division.">Invest ${fmtMoney(seed/5)}</button> ${(why=>`<button class="btn sm" data-spin="open" data-id="${d.id}" ${why?'disabled':''} data-tip="${esc(why||'List it on the stock exchange as its own company. Sell some or all of it to the public.')}">Spin off</button>`)(BE.spinWhy(S,d))} <button class="btn sm danger" data-hold="sell" data-id="${d.id}">Sell</button></span></div></div>`; }).join('');
     const taken=new Set(divs.map(d=>d.ind).concat([S.industry]));
     const starts=Object.keys(BE.INDUSTRIES).filter(id=>!taken.has(id)).map(id=>`<button class="btn sm" data-hold="start" data-dind="${id}">${indName(id)}</button>`).join(' ');
     const targets=BE.divTargets(S).map(t=>`<tr><td><b>${esc(t.name)}</b></td><td>${indName(t.ind)}</td><td class="n">${fmtMoney(t.rev)}/mo</td><td class="n">${fmtMoney(t.price)}</td><td class="n"><button class="btn sm primary" data-hold="buy" data-id="${t.id}">Buy</button></td></tr>`).join('');
@@ -9152,6 +9187,31 @@ function legacyCard(){
       <p class="hint" style="margin-bottom:0">You keep playing as the new CEO. Their skill and style nudge sales and costs across the company. An heir keeps your stake in the family (personal wealth pays 20% estate tax).</p>`
       :`<p class="hint" style="margin-bottom:0">Succession opens once the CEO is 55 or has led for 20 years. Past 75, the family insists.</p>`}
     ${dyn.length?`<h4 style="margin:12px 0 6px">The dynasty</h4><table><tbody>${dyn.map(g=>`<tr><td>Generation ${g.gen}</td><td>${esc(g.name)}</td><td class="dim">${esc(dateLabel(S,g.from))} to ${esc(dateLabel(S,g.to))}</td><td class="n">handed over at ${fmtMoney(g.valuation)}</td></tr>`).join('')}</tbody></table>`:''}</div>`;
+}
+let spinForm=null;
+function showSpin(){
+  const F=spinForm, Q=BE.spinTerms(S,F.id,F.float,F.keep); if (!Q){ closeModal(); return; }
+  const p=P(), rest=1-Q.float;
+  const fl=BE.SPIN_FLOATS.map(f=>`<button class="${Q.float===f?'on':''}" data-spin="float" data-v="${f}">${f===1?'Sell it all':fmtPct(f,0)+' to the public'}</button>`).join('');
+  const kp=rest>0?`<div class="row between" style="align-items:center;margin:10px 0"><span>The other ${fmtPct(rest,0)}</span><div class="seg"><button class="${Q.keep?'on':''}" data-spin="keep" data-v="1" data-tip="${esc(p.name)} holds the shares as an investment. Sell them later on the Markets screen.">${esc(p.name)} keeps them</button><button class="${!Q.keep?'on':''}" data-spin="keep" data-v="0" data-tip="Hand the shares to ${esc(p.name)}'s owners in proportion to what they own. You get your share personally.">Give them to the owners</button></div></div>`:'';
+  openModal(`<div class="hd"><div class="k">Spin-off</div><h2>List ${esc(Q.d.name)} on the exchange</h2></div>
+    <div class="bd"><p class="muted" style="margin-top:0">${esc(Q.d.name)} becomes its own public company with its own ticker. It leaves your books: its revenue, profit and value no longer count toward ${esc(p.name)}. Bankers take 6% of what the public buys.</p>
+      <div class="row between" style="align-items:center"><span>How much to sell</span><div class="seg">${fl}</div></div>
+      ${kp}
+      <div class="kv" style="margin-top:12px">
+        <div class="k">Listing value</div><div class="v">${fmtMoney(Q.value)} · ${fmtNum(Q.shares)} shares at ${fmtMoney(Q.price)}</div>
+        <div class="k">Cash to ${esc(p.name)}</div><div class="v">${fmtMoney(Q.proceeds)} <span class="hint">after ${fmtMoney(Q.fees)} in fees</span></div>
+        <div class="k">${T("Gain on the sale","Taxed like any other profit this month.")}</div><div class="v ${Q.gain>=0?'good':'bad'}">${fmtMoney(Q.gain)}</div>
+        ${rest>0?(Q.keep?`<div class="k">Shares ${esc(p.name)} keeps</div><div class="v">${fmtNum(Q.restShares)} (${fmtMoney(Q.restValue)})</div>`:`<div class="k">Your shares, personally</div><div class="v">${fmtNum(Q.mine)} (${fmtMoney(Q.mineValue)})</div>`):''}
+      </div></div>
+    <div class="ft"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-spin="go">List ${esc(Q.d.name)}</button></div>`,{closable:true});
+}
+function spinAction(d){
+  if (d.spin==='open'){ spinForm={id:d.id, float:0.5, keep:true}; showSpin(); return; }
+  if (!spinForm) return;
+  if (d.spin==='float'){ spinForm.float=+d.v; showSpin(); return; }
+  if (d.spin==='keep'){ spinForm.keep=d.v==='1'; showSpin(); return; }
+  if (d.spin==='go'){ const r=BE.spinOff(S,spinForm.id,spinForm.float,spinForm.keep); spinForm=null; closeModalSilently(); afterAction(r.ok?r.msg:r.why); }
 }
 function holdAction(d){
   const p=P(), x=d.id?BE.divOf(S,d.id):null;
@@ -10763,12 +10823,14 @@ function startCash(){ return BE.DIFFICULTY[setup.difficulty].cash*(BE.INDUSTRIES
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.14', title:'Labor unions and lawsuits', tag:'new', items:[
+  {v:'1.14', title:'Labor unions, lawsuits and spin-offs', tag:'new', items:[
     'Labor unions: unhappy, underpaid staff launch organizing drives. Hold listening sessions, bring in consultants or recognize the union, then watch the vote.',
     'A master union contract with wage floors, double severance and lower turnover. Negotiate every three years: accept, meet halfway or hold firm.',
     'Strikes: union locations run on skeleton crews until you settle, they give up, or mediators step in. Pick a labor stance: neutral, cooperative or hard line.',
     'Lawsuits: customer injuries, wrongful termination, wage class actions, product liability, contract disputes, patent claims and consumer class actions. Settle, counter, hire experts or go to trial.',
     'A legal team on the Finance screen, from a law firm on retainer to an in-house department, plus liability insurance. Sue rivals who copy your patents.',
+    'Spin-offs: list a grown-up division on the stock exchange. Sell 20%, half or all of it to the public, and keep the rest or hand it to the owners.',
+    'Stocks your company owns now count toward its valuation.',
   ]},
   {v:'1.13', title:'Real estate, more of the world, the board and your own life', items:[
     'Real estate: buy the buildings your locations rent, with cash or a mortgage. Owned buildings pay no rent and rise or fall with the property market. Sale and leaseback frees up cash.',
@@ -10821,10 +10883,10 @@ const PATCH_NOTES = [
   {v:'0.1', title:'The core loop', items:['Open one location, set prices and staff, and play month by month.']},
 ];
 const PATCH_PLANNED = [
-  ['Spin-offs', 'List one of your divisions as its own public company and keep a stake.'],
   ['Sandbox mode', 'Choose your starting cash, rivals, economy and events for a custom game.'],
   ['Government contracts', 'Bid for school, hospital and city contracts: steady, long-term revenue with strict rules and public scrutiny.'],
   ['Customer loyalty programs', 'Points, memberships and app rewards that keep regulars coming back, at a cost to your margins.'],
+  ['Mergers with rivals', 'Merge with a rival as equals: combine the companies, share the board, and fight over whose culture wins.'],
 ];
 function patchNotesHTML(){
   return `<div class="card" style="margin-bottom:14px"><h3>Coming next <span class="pill warn">planned</span></h3>
@@ -11052,7 +11114,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -11064,6 +11126,7 @@ document.addEventListener('click', e=>{
   if (d.bd){ boardAction(d); return; }
   if (d.lab){ laborAction(d); return; }
   if (d.legal){ legalAction(d); return; }
+  if (d.spin){ spinAction(d); return; }
   if (d.screen){ if (d.locstabGo) locsTab=d.locstabGo; go(d.screen); return; }
   if (d.setup){ if (d.setup==='start'){ startNew(); return; }
     if (d.setup==='challenge'){ setup.view='new'; setup.mode='challenge'; setup.step=1; showMenu(); return; }

@@ -1368,6 +1368,22 @@ const DIFFICULTY = {
   brutal:{name:'Brutal',cash:60000,  rivalAggro:1.5, harsh:1.5, econ:1.4, desc:'For people who enjoy pain.'},
 };
 
+// Sandbox: a custom game. Every setting has a plain-language label for the setup page.
+const SANDBOX = {
+  cash:{label:'Starting cash', def:150000, opts:[[25000,'$25K'],[60000,'$60K'],[150000,'$150K'],[500000,'$500K'],[2000000,'$2M'],[10000000,'$10M']]},
+  rivals:{label:'Rivals', def:4, opts:[[0,'None'],[1,'1'],[2,'2'],[3,'3'],[4,'4'],[5,'5'],[6,'6']]},
+  aggro:{label:'Rival aggression', def:'normal', opts:[['calm','Calm'],['normal','Normal'],['fierce','Fierce'],['ruthless','Ruthless']], val:{calm:0.5,normal:1,fierce:1.5,ruthless:2}},
+  economy:{label:'Economy', def:'cycle', opts:[['cycle','Normal cycle'],['boom','Endless boom'],['bust','Long recession'],['wild','Wild swings']]},
+  events:{label:'Random events', def:'normal', opts:[['off','Off'],['low','Few'],['normal','Normal'],['high','Many']]},
+  luck:{label:'Bad luck', def:'normal', opts:[['gentle','Gentle'],['normal','Normal'],['harsh','Harsh']], val:{gentle:0.6,normal:1,harsh:1.5}},
+  bankrupt:{label:'Bankruptcy', def:'on', opts:[['on','On'],['off','Off: the bank always waits']]},
+};
+function sandboxClean(o){ const out={}; o=o||{};
+  for (const k in SANDBOX){ const S=SANDBOX[k], v=o[k]; out[k] = S.opts.some(x=>x[0]===v) ? v : S.def; }
+  return out; }
+// difficulty numbers for this game: the chosen difficulty, or the sandbox settings on top of Normal
+function diffOf(s){ const d=DIFFICULTY[s.difficulty]||DIFFICULTY.normal; if (!s.sandbox) return d;
+  const sb=s.sandbox; return Object.assign({},d,{rivalAggro:SANDBOX.aggro.val[sb.aggro]??1, harsh:SANDBOX.luck.val[sb.luck]??1, econ:sb.economy==='bust'?1.5:1}); }
 const PHASES = {
   expansion:{name:'Expansion', target:1.03, len:[30,60], next:'peak',      infl:0.0022, rate:4.5},
   peak:     {name:'Peak',      target:1.05, len:[4,10],  next:'recession', infl:0.0035, rate:5.5},
@@ -1953,6 +1969,8 @@ function slotsInCity(s,cityId){
 function newGame(opts){
   if (opts.mode==='challenge' && SCEN[opts.scenario] && SCEN[opts.scenario].industry) opts=Object.assign({},opts,{industry:SCEN[opts.scenario].industry});
   const seedStr = String(opts.seed || ('BE-'+Date.now()));
+  const sandbox = opts.mode==='sandbox' ? sandboxClean(opts.sandbox) : null;
+  if (sandbox) opts=Object.assign({},opts,{difficulty:'normal'});
   const diff = DIFFICULTY[opts.difficulty||'normal'];
   const s = {
     version:5, seed:seedStr, rng:hashSeed(seedStr), t:0, startYear:2027,
@@ -1965,12 +1983,16 @@ function newGame(opts){
   };
   for (const c of CITIES) s.cityState[c.id] = {popMult:1, wageDrift:1};
   s.economy.monthsInPhase = rint(s,0,25); s.economy.phaseLen = rint(s,36,60);
+  if (sandbox){ s.sandbox=sandbox;
+    if (sandbox.economy==='boom') Object.assign(s.economy,{phase:'expansion', demandIndex:1.03});
+    if (sandbox.economy==='bust') Object.assign(s.economy,{phase:'recession', monthsInPhase:0, phaseLen:rint(s,30,42), demandIndex:0.95, confidence:38, rate:3.5});
+    if (sandbox.economy==='wild') s.economy.phaseLen = rint(s,14,24); }
   const ind = IND(s), home = s.home;
 
   // Player
   const bg = BACKGROUNDS[opts.bg] ? opts.bg : null; s.bg = bg;
   const age = FOUNDER_AGES[opts.age] ? +opts.age : null; s.founderAge=age; s.founderTrait = FOUNDER_TRAITS[opts.trait] ? opts.trait : null;
-  const cash0 = Math.round(diff.cash*(ind.cashMult||1)*(bg?BACKGROUNDS[bg].cash:1)*(age?FOUNDER_AGES[age].cash:1)/1000)*1000;
+  const cash0 = Math.round((sandbox?sandbox.cash:diff.cash)*(ind.cashMult||1)*(bg?BACKGROUNDS[bg].cash:1)*(age?FOUNDER_AGES[age].cash:1)/1000)*1000;
   const p = makeCompany(s,{id:'p', name:opts.name||NAME_HINTS[s.industry]||'Northside Co.', isPlayer:true, color:opts.color||COLORS[0],
     logo:normLogo(opts.logo||{shape:opts.shape}), founder:String(opts.founder||'').trim().slice(0,30)||'You', cash:cash0, home, tier:1, rep:50, bg});
   if (opts.tagline) p.tagline=String(opts.tagline).slice(0,60);
@@ -2054,7 +2076,7 @@ function newGame(opts){
   else addNews(s, say(s,'open',[
     '{co} opens for business in {city}. Founder promises {tag}',
     'A new {kind}, {co}, launches in {city} to take on {r1} and {r2}.',
-  ],{co:p.name, city:CITY[home].name, r1:(s.companies.find(c=>!c.isPlayer&&c.locations.some(l=>l.cityId===home))||s.companies[1]).name, r2:s.companies[2].name, tag:ind.words.tagline, kind:ind.short.toLowerCase()==='coffee'?'café':ind.name.toLowerCase().replace(/s$/,'')+' company'}), 'player', true);
+  ],{co:p.name, city:CITY[home].name, r1:(s.companies.find(c=>!c.isPlayer&&c.locations.some(l=>l.cityId===home))||s.companies[1]||{name:'the big chains'}).name, r2:(s.companies[2]||{name:'everyone else'}).name, tag:ind.words.tagline, kind:ind.short.toLowerCase()==='coffee'?'café':ind.name.toLowerCase().replace(/s$/,'')+' company'}), 'player', true);
   return s;
 }
 // ---- Rival roster (stage 5) ----
@@ -2067,10 +2089,11 @@ const RIVAL_SHAPE = {
   shark:     {min:2,max:14, aw:0.42, rep:48, morale:52, sat:58, skill:0.56, mgr:0,  rel:-15, brand:0.8},
 };
 function rivalRoster(s){
-  const n = {easy:3, normal:4, hard:5, brutal:5}[s.difficulty] || 4;
+  const n = s.sandbox ? s.sandbox.rivals : ({easy:3, normal:4, hard:5, brutal:5}[s.difficulty] || 4);
+  if (n<=0) return [];
   const extra = ['copycat','giant','scrappy','shark'];
-  const out = ['discounter','premium'];
-  while (out.length<n) out.push(extra.splice(Math.floor(rnd(s)*extra.length),1)[0]);
+  const out = ['discounter','premium'].slice(0,n);
+  while (out.length<n && extra.length) out.push(extra.splice(Math.floor(rnd(s)*extra.length),1)[0]);
   return out;
 }
 function bigCities(){ return CITIES.slice().sort((a,b)=>b.pop-a.pop); }
@@ -2876,12 +2899,15 @@ function estAwarenessGain(s,c,cityId,marketingOverride){
 
 /* ------------------------------ ECONOMY ----------------------------- */
 function updateEconomy(s,ctx){
-  const e=s.economy, diff=DIFFICULTY[s.difficulty];
+  const e=s.economy, diff=diffOf(s);
   e.monthsInPhase++;
+  const lock = s.sandbox && s.sandbox.economy==='boom';
+  if (lock && e.monthsInPhase >= e.phaseLen){ e.monthsInPhase=0; }
   if (e.monthsInPhase >= e.phaseLen){
     const ph = PHASES[e.phase].next; e.phase=ph; e.monthsInPhase=0;
     const L = PHASES[ph].len; e.phaseLen = rint(s,L[0],L[1]);
     if (ph==='recession') e.phaseLen = Math.round(e.phaseLen*diff.econ);
+    if (s.sandbox && s.sandbox.economy==='wild') e.phaseLen = Math.max(3, Math.round(e.phaseLen*0.45));
     const lines = {
       peak:['Economists warn the boom is peaking as hiring cools.','Consumer spending hits a record; analysts see a peak ahead.'],
       recession:['Recession: the economy shrinks for a second straight quarter.','Downturn arrives as layoffs spread and shoppers tighten belts.'],
@@ -2920,7 +2946,7 @@ function rivalStaffAndMarketing(s,r,m,initial){
 }
 
 function runRivals(s,m,ctx){
-  const diff = DIFFICULTY[s.difficulty], ind=IND(s), pc=player(s);
+  const diff = diffOf(s), ind=IND(s), pc=player(s);
   for (const r of s.companies){
     if (r.isPlayer || !r.alive) continue;
     const P = PERSONALITIES[r.personality], ai=r.ai;
@@ -3079,7 +3105,7 @@ function rivalSignature(s,r,ctx,monthlyCost){
     addNews(s,text,'rival',false,r.id); ctx.headlines.push({text,kind:'rival',w:2});
   }
   if (pers==='shark' && pc.alive && s.t>18 && !s.gameOver && !s.pendingDecisions.some(d=>d.id==='shark_offer') && s.t-(r.offerT??-99)>=12
-      && pc.valuation>500000 && r.cash>-1e9 && chance(s,0.015*DIFFICULTY[s.difficulty].rivalAggro)){
+      && pc.valuation>500000 && r.cash>-1e9 && chance(s,0.015*diffOf(s).rivalAggro)){
     r.offerT=s.t;
     s.pendingDecisions.push({id:'shark_offer', t:s.t, data:{rid:r.id, price:Math.round(pc.valuation*(1.25+rnd(s)*0.2)/10000)*10000}});
   }
@@ -3152,8 +3178,8 @@ function rivalLifecycle(s,ctx){
     addNews(s,text,'rival',true,buyer.id); ctx.headlines.push({text,kind:'rival',w:4});
   }
   // births: a newcomer fills the gap a dead rival leaves, or chases a hot economy
-  const nAlive=s.companies.filter(c=>!c.isPlayer&&c.alive).length, target={easy:3,normal:4,hard:5,brutal:5}[s.difficulty]||4;
-  const want = s.t>=12 && nAlive<6 && ((nAlive<target && chance(s,0.08)) || (s.economy.phase==='expansion' && s.economy.demandIndex>1.02 && chance(s,0.012)));
+  const nAlive=s.companies.filter(c=>!c.isPlayer&&c.alive).length, target=s.sandbox ? s.sandbox.rivals : ({easy:3,normal:4,hard:5,brutal:5}[s.difficulty]||4);
+  const want = s.t>=12 && nAlive<6 && target>0 && ((nAlive<target && chance(s,0.08)) || (!s.sandbox && s.economy.phase==='expansion' && s.economy.demandIndex>1.02 && chance(s,0.012)));
   if (!want) return;
   const pers=pick(s,['scrappy','scrappy','discounter','copycat','premium']);
   const id='r'+(s.companies.length);
@@ -5472,7 +5498,7 @@ const EVENTS = [
    {label:'Double down', desc:'Some people love edgy brands.', cost:()=>0, resolve:s=>{ if (chance(s,0.4)){ awA(s,0.02); return 'It works. You gain fans.'; } repA(s,-9); pMod(s,'attract',0.94,2,'Backlash'); return 'It gets much worse.'; }},
    {label:'Stay quiet', desc:'', cost:()=>0, resolve:s=>{ repA(s,-4); return 'It dies down after a few days.'; }},
   ]},
- {id:'smear', cat:'Scandal & PR', choice:true, weight:s=>{ const r=bitterRival(s); return r&&(r.rel??0)<-30?0.5:0.05; },
+ {id:'smear', cat:'Scandal & PR', choice:true, weight:s=>{ const r=bitterRival(s); return !r?0:(r.rel??0)<-30?0.5:0.05; },
   title:'A rival smear campaign', text:(s,d)=>`Anonymous posts are attacking ${player(s).name}, and they look like they come from ${company(s,d.rid).name}.`,
   data:s=>({rid:bitterRival(s).id}), options:[
    {label:'Sue for defamation', desc:'Legal fees. A win clears your name.', cost:s=>E$(s,8000), resolve:(s,d)=>{ if (chance(s,0.55)){ repA(s,3); const r=company(s,d.rid); if (r) r.rep=clamp(r.rep-6,0,100); return 'You win. Their reputation takes the hit.'; } repA(s,-2); return 'The case goes nowhere.'; }},
@@ -5616,7 +5642,7 @@ function sellCompany(s,price,buyer){
   if (s.mode==='challenge' && !s.score) s.score=challengeScore(s);
   s.pendingDecisions=[];
 }
-function harsh(s){ return DIFFICULTY[s.difficulty].harsh; }
+function harsh(s){ return diffOf(s).harsh; }
 // a raise demand only comes from ambitious people who have waited a year and are not already overpaid
 function starAsk(s,x){ const mkt = x.loc ? mgrMarketSalary(s,avgR(x.p),x.loc.cityId) : x.region ? dirMarketSalary(s,x.p.skill) : execMarketSalary(s,x.role,x.p.skill);
   return x.p.ambition>65 && s.t-(x.p.lastRaiseT??x.p.hiredT??0)>=12 && x.p.salary < mkt*1.2; }
@@ -5665,12 +5691,16 @@ function rollEvents(s,ctx){
   // scheduled follow-ups first (the past comes back)
   for (const sc of s.scheduled.filter(x=>x.t<=s.t)){ fired.push(triggerEvent(s,EVENT[sc.id],ctx,sc.data)); }
   s.scheduled = s.scheduled.filter(x=>x.t>s.t);
-  const n = 2 + (chance(s,0.45)?1:0) + (chance(s,0.15)?1:0);   // 2 to 4 events a month
+  let n = 2 + (chance(s,0.45)?1:0) + (chance(s,0.15)?1:0);   // 2 to 4 events a month
+  const evf = s.sandbox ? s.sandbox.events : 'normal';
+  if (evf==='off') return;
+  if (evf==='low') n = chance(s,0.6)?1:0;
+  if (evf==='high') n += 2;
   const wantChoice = true;                                       // at least one needs a decision
   const ind=IND(s), avail = EVENTS.filter(e=>!e.followUp && (s.eventCooldown[e.id]||-99) <= s.t-(e.cd||6) && eventFits(s,e));
   /* seasonal opportunities are tied to one month, so they get their own draw rather than competing with ~50 other events */
   let skip=0; const seas=avail.filter(e=>e.cat==='Season' && !fired.includes(e.id));
-  if (seas.length && chance(s,0.7)){ const ev=weightedPick(s,seas,e=>e.weight(s)); if (ev){ s.eventCooldown[ev.id]=s.t; fired.push(triggerEvent(s,ev,ctx)); skip=1; } }
+  if (seas.length && n>0 && chance(s,0.7)){ const ev=weightedPick(s,seas,e=>e.weight(s)); if (ev){ s.eventCooldown[ev.id]=s.t; fired.push(triggerEvent(s,ev,ctx)); skip=1; } }
   for (let i=skip;i<n;i++){
     const pool = avail.filter(e=>!fired.includes(e.id) && e.cat!=='Season' && (i>0 || !wantChoice || e.choice));
     const ev = weightedPick(s,pool,e=>e.weight(s));
@@ -6934,7 +6964,7 @@ function hostileCheck(s){
   const p=player(s); if (!p.pub || p.pub.poison || s.gameOver || s.pendingDecisions.some(d=>d.id==='hostile_bid')) return;
   const fps=p.valuation/p.pub.shares, cheap=p.pub.price<fps*0.8 || p.pub.sat<35, mcap=marketCap(p);
   const bidder=s.companies.filter(c=>!c.isPlayer&&c.alive&&(c.personality==='shark'||c.personality==='giant')&&(c.cash+c.valuation)>mcap*0.5).sort((a,b)=>b.valuation-a.valuation)[0];
-  if (!bidder || !cheap || s.t-(p.pub.lastBidT??-99)<12 || !chance(s,0.08*DIFFICULTY[s.difficulty].rivalAggro)) return;
+  if (!bidder || !cheap || s.t-(p.pub.lastBidT??-99)<12 || !chance(s,0.08*diffOf(s).rivalAggro)) return;
   p.pub.lastBidT=s.t;
   const per=Math.round(p.pub.price*1.3*100)/100;
   s.pendingDecisions.push({id:'hostile_bid', t:s.t, data:{rid:bidder.id, per, total:Math.round(per*p.pub.shares)}});
@@ -7342,7 +7372,7 @@ function checkCrisis(s,ctx){
   if (p.cash<0){
     if (!s.crisis){ s.crisis={start:s.t, monthsLeft:3};
       const text=`${p.name} runs out of cash. The bank gives it three months to recover.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:6}); }
-    else { s.crisis.monthsLeft--; }
+    else if (!(s.sandbox && s.sandbox.bankrupt==='off')) { s.crisis.monthsLeft--; }
     if (s.crisis.monthsLeft<=0){
       s.gameOver={reason:'bankrupt', t:s.t}; p.alive=false;
       const text=`${p.name} files for bankruptcy.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:9});
@@ -8007,7 +8037,7 @@ function autoDecide(s,policy){
   }
 }
 function runBotGame(botName, seed, months, opts={}){
-  const s = newGame({seed, industry:opts.industry||'coffee', city:opts.city||pick({rng:hashSeed(seed+'c')},CITIES).id, difficulty:opts.difficulty||'normal', name:'Bot Co', bg:opts.bg});
+  const s = newGame({seed, industry:opts.industry||'coffee', city:opts.city||pick({rng:hashSeed(seed+'c')},CITIES).id, difficulty:opts.difficulty||'normal', name:'Bot Co', bg:opts.bg, mode:opts.mode, sandbox:opts.sandbox});
   let firstProfit=null, val60=null;
   for (let i=0;i<months && !s.gameOver;i++){
     BOTS[botName](s);
@@ -8106,7 +8136,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
-  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
+  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
@@ -8158,11 +8188,11 @@ function metaGet(k,def){ try{ return JSON.parse(load(k)||'null')??def; }catch(e)
 function metaSet(k,v){ store(k,JSON.stringify(v)); }
 function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function recordAchievements(list){
-  if (!list||!list.length) return;
+  if (!list||!list.length || (S&&S.mode==='sandbox')) return;
   const g=metaGet('ach',{}); let fresh=[];
   for (const a of list){ if (!g[a.id]){ g[a.id]={t:Date.now(), co:P().name}; fresh.push(a); } }
   // a cross-game one: a career in every industry
-  const hof=metaGet('hof',[]), inds=new Set(hof.map(x=>x.industryId).concat([S.industry]));
+  const hof=metaGet('hof',[]), inds=new Set(hof.filter(x=>x.mode!=='sandbox').map(x=>x.industryId).concat([S.industry]));
   if (!g.polymath && BE.INDUSTRY_IDS.every(i=>inds.has(i))){ g.polymath={t:Date.now()}; fresh.push({id:'polymath', name:'Renaissance Founder', desc:'Play a career in every industry.'}); }
   metaSet('ach',g);
   fresh.forEach((a,i)=>setTimeout(()=>toast('🏆 Achievement: '+a.name),i*1400));
@@ -8630,7 +8660,7 @@ function renderHQ(){
     {name:'Profit',value:Math.max(0,r.ni),color:'var(--good)'}] : [];
   const news = S.news.slice(0,6);
   return `
-  <div class="pagehead"><div><h2>Headquarters</h2><p>${esc(BE.CITY[p.home].name)} · Month ${S.t+1} · ${esc(BE.DIFFICULTY[S.difficulty].name)}</p></div></div>
+  <div class="pagehead"><div><h2>Headquarters</h2><p>${esc(BE.CITY[p.home].name)} · Month ${S.t+1} · ${S.sandbox?'<span data-tip="'+esc(sandboxSummary(S.sandbox))+'">Sandbox</span>':esc(BE.DIFFICULTY[S.difficulty].name)}</p></div></div>
   ${renderKPIs()}
   <div class="grid g21">
     <div class="card"><h3>Revenue, profit and cash<span class="r">last ${h.length||0} months</span></h3>
@@ -9997,7 +10027,7 @@ function achHTML(s){
 function hofHTML(){
   const hof=metaGet('hof',[]);
   const end={sold:'Sold',retired:'Retired',bankrupt:'Bankrupt',complete:'Challenge done',ousted:'Ousted'};
-  return `<div class="card"><h3>Hall of Fame<span class="r">${hof.length} finished run${hof.length===1?'':'s'}</span></h3>${hof.length?`<table><thead><tr><th>Company</th><th>Industry</th><th class="n">Years</th><th class="n">Peak value</th><th class="n">Net worth</th><th>Legacy</th><th>Ended</th></tr></thead><tbody>${hof.map(x=>`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${esc(x.color||'#888')};margin-right:6px"></span>${esc(x.name)}${x.score?` <span class="pill">${x.score.total} ${x.score.grade}</span>`:''}</td><td class="dim">${esc(x.industry)}</td><td class="n">${x.years}</td><td class="n">${fmtMoney(x.peak)}</td><td class="n">${fmtMoney(x.netWorth)}</td><td>${'★'.repeat(x.legacy.stars)} <span class="dim">${esc(x.legacy.title)}</span></td><td class="dim">${end[x.reason]||esc(x.reason)} · ${esc(x.date)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">Finish a run (retire, sell, complete a challenge, or go under) and it lands here.</p>'}</div>`;
+  return `<div class="card"><h3>Hall of Fame<span class="r">${hof.length} finished run${hof.length===1?'':'s'}</span></h3>${hof.length?`<table><thead><tr><th>Company</th><th>Industry</th><th class="n">Years</th><th class="n">Peak value</th><th class="n">Net worth</th><th>Legacy</th><th>Ended</th></tr></thead><tbody>${hof.map(x=>`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${esc(x.color||'#888')};margin-right:6px"></span>${esc(x.name)}${x.score?` <span class="pill">${x.score.total} ${x.score.grade}</span>`:''}${x.mode==='sandbox'?' <span class="pill">sandbox</span>':''}</td><td class="dim">${esc(x.industry)}</td><td class="n">${x.years}</td><td class="n">${fmtMoney(x.peak)}</td><td class="n">${fmtMoney(x.netWorth)}</td><td>${'★'.repeat(x.legacy.stars)} <span class="dim">${esc(x.legacy.title)}</span></td><td class="dim">${end[x.reason]||esc(x.reason)} · ${esc(x.date)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">Finish a run (retire, sell, complete a challenge, or go under) and it lands here.</p>'}</div>`;
 }
 function highScoresHTML(){
   const hs=metaGet('hs',{}), keys=Object.keys(hs);
@@ -10493,7 +10523,7 @@ function showReview(rv, note){
      ${r.debt?`<div class="k">Debt · credit rating</div><div class="v">${fmtMoney(r.debt)} · ${esc(r.rating||'—')}</div>`:''}</div>`;
   const heads = rv.headlines.length? `<h4 style="margin:16px 0 6px">Top headlines</h4>${rv.headlines.map(hd=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="tag ${hd.kind==='player'?'player':hd.kind}">${hd.kind==='player'?'You':hd.kind}</span>${esc(hd.text)}</div>`).join('')}`:'';
   const ms = (rv.milestones.length? `<div class="alert good" style="margin-top:14px"><div><b>Milestone reached:</b> ${rv.milestones.map(m=>esc(m.name)).join(', ')}</div></div>`:'')
-    + ((rv.achievements||[]).length? `<div class="alert good" style="margin-top:8px"><div><b>🏆 Achievement${rv.achievements.length>1?'s':''}:</b> ${rv.achievements.map(a=>esc(a.name)).join(', ')}</div></div>`:'');
+    + ((rv.achievements||[]).length? `<div class="alert good" style="margin-top:8px"><div><b>🏆 Achievement${rv.achievements.length>1?'s':''}${S.mode==='sandbox'?' (sandbox, not kept)':''}:</b> ${rv.achievements.map(a=>esc(a.name)).join(', ')}</div></div>`:'');
   const stg = rv.stageUp? `<div class="alert good" style="margin-top:14px"><div><b>Your company is now a ${esc(rv.stageUp.name.toLowerCase())}.</b> ${esc(rv.stageUp.desc)} New kinds of decisions will start to reach you.${rv.stageUp.rnd&&rv.stageUp.rnd.length?` <b>${rv.stageUp.rnd.length} new R&amp;D project${rv.stageUp.rnd.length>1?'s':''}</b> just opened: ${rv.stageUp.rnd.slice(0,4).map(esc).join(', ')}${rv.stageUp.rnd.length>4?' and more':''}.`:''}</div></div>`:'';
   const erv = (rv.execReview ? `<div class="alert warn" style="margin-top:14px"><div><b>Annual executive reviews are ready.</b> Decide on bonuses, raises and warnings next.</div></div>` : '')
     + (rv.boardMeeting ? `<div class="alert warn" style="margin-top:14px"><div><b>Your board meets.</b> Review the quarter and answer the directors next.</div></div>` : '');
@@ -10810,27 +10840,44 @@ function importSave(file){
 
 /* ------------------------------ SETUP / MENU ------------------------ */
 const setup = {view:'menu', step:0, mode:'career', scenario:'bootstrapped', industry:'coffee', bg:'veteran', city:'aus', difficulty:'normal', seed:'',
-  brand:{name:'', suffix:'', tagline:'', ticker:'', color:BE.COLORS[0], logo:{shape:'circle', icon:null, style:'solid', color2:null}}, ideas:null, tagIdeas:null, founder:{name:'', age:34, trait:'balanced'}};
-const STEP_NAMES={mode:'Mode', scenario:'Scenario', industry:'Industry', city:'Hometown', bg:'Founder', brand:'Brand', review:'Review'};
+  brand:{name:'', suffix:'', tagline:'', ticker:'', color:BE.COLORS[0], logo:{shape:'circle', icon:null, style:'solid', color2:null}}, ideas:null, tagIdeas:null, founder:{name:'', age:34, trait:'balanced'}, sb:BE.sandboxClean({})};
+const STEP_NAMES={mode:'Mode', sandbox:'Rules', scenario:'Scenario', industry:'Industry', city:'Hometown', bg:'Founder', brand:'Brand', review:'Review'};
 function setupSteps(){
+  if (setup.mode==='sandbox') return ['mode','sandbox','industry','city','bg','brand','review'];
   if (setup.mode!=='challenge') return ['mode','industry','city','bg','brand','review'];
   const sc=BE.SCEN[setup.scenario]||{};
   if (sc.daily) return ['mode','scenario','brand','review'];
   return ['mode','scenario'].concat(sc.industry?[]:['industry'],['city','bg','brand','review']);
 }
 const NAME_HINT=BE.NAME_HINTS;
-function startCash(){ return BE.DIFFICULTY[setup.difficulty].cash*(BE.INDUSTRIES[setup.industry].cashMult||1)*BE.BACKGROUNDS[setup.bg].cash*(isDailySetup()?1:BE.FOUNDER_AGES[setup.founder.age].cash); }
+function startCash(){ return (setup.mode==='sandbox'?setup.sb.cash:BE.DIFFICULTY[setup.difficulty].cash)*(BE.INDUSTRIES[setup.industry].cashMult||1)*BE.BACKGROUNDS[setup.bg].cash*(isDailySetup()?1:BE.FOUNDER_AGES[setup.founder.age].cash); }
+function sandboxSummary(sb){ const SB=BE.SANDBOX, lab=k=>(SB[k].opts.find(x=>x[0]===sb[k])||[0,'?'])[1];
+  return `${sb.rivals===0?'no rivals':sb.rivals+' '+lab('aggro').toLowerCase()+' rival'+(sb.rivals===1?'':'s')} · ${lab('economy').toLowerCase()} · events: ${lab('events').toLowerCase()} · bad luck: ${lab('luck').toLowerCase()} · bankruptcy ${sb.bankrupt==='off'?'off':'on'}`; }
+const SB_HINTS={cash:'Before the usual adjustments for your industry and founder: a hotel or app company starts with more.',
+  rivals:'Companies competing with you at the start. With none, newcomers never appear either.',
+  aggro:'How hard rivals cut prices, open near you and try to buy you out.',
+  economy:'Normal: booms and recessions come and go. Endless boom: it never turns. Long recession: start in a deep, long one. Wild swings: short, frequent cycles.',
+  events:'How many random events and decisions turn up each month. Follow-ups to your own choices still happen.',
+  luck:'How hard bad events hit: lost reputation, quitting staff, failed gambles.',
+  bankrupt:'Off: when you run out of cash the bank waits for ever, so you can keep playing in the red.'};
+function sandboxStepHTML(){ const SB=BE.SANDBOX, sb=setup.sb;
+  return `<div class="card" style="max-width:860px"><table><tbody>${Object.keys(SB).map(k=>`<tr><td style="width:170px;vertical-align:top;padding-top:12px"><b>${esc(SB[k].label)}</b></td><td>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${SB[k].opts.map(([v,l])=>`<button class="btn sm ${sb[k]===v?'primary':''}" data-sb="${k}" data-v="${esc(String(v))}">${esc(l)}</button>`).join('')}</div>
+    <div class="hint" style="margin:4px 0 2px">${esc(SB_HINTS[k]||'')}</div></td></tr>`).join('')}</tbody></table>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm ghost" data-sb="reset">Reset to normal</button><span class="dim">${esc(sandboxSummary(sb))}</span></div></div>`; }
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.14', title:'Labor unions, lawsuits and spin-offs', tag:'new', items:[
+  {v:'1.14', title:'Labor unions, lawsuits, spin-offs and sandbox', tag:'new', items:[
     'Labor unions: unhappy, underpaid staff launch organizing drives. Hold listening sessions, bring in consultants or recognize the union, then watch the vote.',
     'A master union contract with wage floors, double severance and lower turnover. Negotiate every three years: accept, meet halfway or hold firm.',
     'Strikes: union locations run on skeleton crews until you settle, they give up, or mediators step in. Pick a labor stance: neutral, cooperative or hard line.',
     'Lawsuits: customer injuries, wrongful termination, wage class actions, product liability, contract disputes, patent claims and consumer class actions. Settle, counter, hire experts or go to trial.',
     'A legal team on the Finance screen, from a law firm on retainer to an in-house department, plus liability insurance. Sue rivals who copy your patents.',
     'Spin-offs: list a grown-up division on the stock exchange. Sell 20%, half or all of it to the public, and keep the rest or hand it to the owners.',
+    'Sandbox mode: set your own starting cash, number of rivals and how fierce they are, the economy (normal, endless boom, long recession or wild swings), how many random events turn up, how hard bad luck hits, and whether you can go bankrupt.',
     'Stocks your company owns now count toward its valuation.',
+    'The board is slower to oust a founder: it now takes a year of very low confidence, a minority stake and no fresh investment.',
   ]},
   {v:'1.13', title:'Real estate, more of the world, the board and your own life', items:[
     'Real estate: buy the buildings your locations rent, with cash or a mortgage. Owned buildings pay no rent and rise or fall with the property market. Sale and leaseback frees up cash.',
@@ -10883,9 +10930,9 @@ const PATCH_NOTES = [
   {v:'0.1', title:'The core loop', items:['Open one location, set prices and staff, and play month by month.']},
 ];
 const PATCH_PLANNED = [
-  ['Sandbox mode', 'Choose your starting cash, rivals, economy and events for a custom game.'],
   ['Government contracts', 'Bid for school, hospital and city contracts: steady, long-term revenue with strict rules and public scrutiny.'],
   ['Customer loyalty programs', 'Points, memberships and app rewards that keep regulars coming back, at a cost to your margins.'],
+  ['Employee stock options', 'Grant options to managers and executives: pay less cash, keep your best people, and watch them cash out at the IPO.'],
   ['Mergers with rivals', 'Merge with a rival as equals: combine the companies, share the board, and fight over whose culture wins.'],
 ];
 function patchNotesHTML(){
@@ -10909,6 +10956,7 @@ function showMenu(){
         <div class="card"><h4>Career</h4><p class="muted">Pick one of ten industries, from a single café, food truck or used-car lot to a hotel, grocery store or clothing label, and grow it into a national empire.</p><button class="btn primary" data-setup="new">New career</button></div>
         <div class="card"><h4>Challenge</h4><p class="muted">Five-year scenarios scored out of 1,000: Bootstrapped, Turnaround, David vs. Goliath, Race to IPO and more.</p><button class="btn primary" data-setup="challenge">New challenge</button></div>
         <div class="card"><h4>Daily Challenge · ${todayStr()}</h4><p class="muted">${(()=>{ const d=BE.dailySetup(todayStr()); return `${esc(BE.INDUSTRIES[d.industry].name)} in ${esc(BE.CITY[d.city].name)} as a ${esc(BE.BACKGROUNDS[d.bg].name)}. Same for everyone today.`; })()}</p><button class="btn primary" data-setup="daily">Play today's</button></div>
+        <div class="card"><h4>Sandbox</h4><p class="muted">Set your own rules: starting cash, how many rivals and how fierce, the economy, random events and whether you can go bankrupt.</p><button class="btn primary" data-setup="sandbox">New sandbox</button></div>
         <div class="card"><h4>Saves</h4><p class="muted">${used} of 5 slots used. Load another game, delete one, or import a save file.</p><button class="btn" data-act="saves-menu">Load game</button></div>
         <div class="card"><h4>Hall of Fame</h4><p class="muted">${metaGet('hof',[]).length} finished careers · ${Object.keys(metaGet('ach',{})).length} of ${BE.ACHIEVEMENTS.length+1} achievements.</p><button class="btn" data-act="hof-menu">View</button></div>
         <div class="card"><h4>How to play</h4><p class="muted">New here? Read the rules in one page, or look up any term in the glossary. The guided tour starts with your first game.</p><button class="btn" data-act="help">Help</button></div>
@@ -10930,7 +10978,9 @@ function showMenu(){
   let body='';
   if (key==='mode') body=`<div class="grid g2" style="gap:12px;max-width:720px">
       <div class="choice ${setup.mode==='career'?'on':''}" data-mode="career"><div class="t">Career</div><div class="s">Open-ended. Grow from one location to a national empire. Play until you retire, go bankrupt or get bought out.</div></div>
-      <div class="choice ${setup.mode==='challenge'?'on':''}" data-mode="challenge"><div class="t">Challenge</div><div class="s">A fixed five-year run with a final score out of 1,000, a letter grade and a high-score table per scenario.</div></div></div>`;
+      <div class="choice ${setup.mode==='challenge'?'on':''}" data-mode="challenge"><div class="t">Challenge</div><div class="s">A fixed five-year run with a final score out of 1,000, a letter grade and a high-score table per scenario.</div></div>
+      <div class="choice ${setup.mode==='sandbox'?'on':''}" data-mode="sandbox"><div class="t">Sandbox</div><div class="s">Your rules: cash, rivals, economy, events and bankruptcy. Open-ended like a career. Achievements are not kept.</div></div></div>`;
+  if (key==='sandbox') body=sandboxStepHTML();
   if (key==='scenario'){ const hs=metaGet('hs',{});
     body=`<div class="grid g2" style="gap:12px">${BE.SCENARIOS.map(sc=>{ const best=(hs[sc.daily?'daily-'+todayStr():sc.id]||[])[0];
       return `<div class="choice ${setup.scenario===sc.id?'on':''}" data-scen="${sc.id}" style="padding:14px"><div class="t" style="font-size:15px">${sc.icon} ${esc(sc.name)}${sc.daily?' · '+todayStr():''}</div><div class="s" style="margin:6px 0">${esc(sc.desc)}</div><div class="s"><b>Goal:</b> ${esc(sc.goal)}${sc.industry?' · '+esc(BE.INDUSTRIES[sc.industry].name)+' only':''}${sc.kinds?' · store industries':''}</div>${best?`<div class="s mono" style="margin-top:4px">Best: ${best.score} (${best.grade})</div>`:''}</div>`; }).join('')}</div>`; }
@@ -10944,14 +10994,14 @@ function showMenu(){
   if (key==='bg'){ if (!BE.bgAllowed(setup.bg,setup.industry)) setup.bg='veteran'; body=founderStepHTML(); }
   if (key==='brand') body=brandEditorHTML(setup.brand,'su',setup.industry);
   if (key==='review') body=reviewHTML(ind);
-  const titles={mode:'How do you want to play?', scenario:'Pick a scenario', industry:'Choose an industry', city:'Choose your hometown', bg:'Who is the founder?', brand:'Build your brand', review:'Ready to open?'};
+  const titles={mode:'How do you want to play?', sandbox:'Set the rules', scenario:'Pick a scenario', industry:'Choose an industry', city:'Choose your hometown', bg:'Who is the founder?', brand:'Build your brand', review:'Ready to open?'};
   $('#setup').innerHTML = `<div class="wrap">
-    <div class="row" style="margin-bottom:14px"><button class="btn ghost" data-setup="menu">‹ Menu</button><h2 style="margin-left:8px">${setup.mode==='challenge'?'New challenge':'New career'}</h2></div>
+    <div class="row" style="margin-bottom:14px"><button class="btn ghost" data-setup="menu">‹ Menu</button><h2 style="margin-left:8px">${setup.mode==='challenge'?'New challenge':setup.mode==='sandbox'?'New sandbox game':'New career'}</h2></div>
     <div class="steps">${steps.map((k,i)=>`<div class="step ${i===st?'on':''} ${i<st?'done':''}" ${i<st?`data-step="${i}"`:''}><span>${i<st?'✓':i+1}</span>${STEP_NAMES[k]}</div>`).join('')}</div>
     <h3 style="margin:18px 0 12px">${titles[key]}</h3>
     ${body}
     <div class="card row" id="su-preview" style="margin-top:18px;gap:16px"><span class="pv-logo">${logoSVG(preview,54)}</span><div><div class="pv-name" style="font-size:20px;font-weight:700">${esc(nm)}</div>
-      <div class="muted">${ind.icon} ${esc(ind.startDesc)} in ${esc(BE.CITY[setup.city].name)} · ${esc(BE.BACKGROUNDS[setup.bg].name)} · ${fmtMoney(startCash())} in the bank · ${esc(BE.DIFFICULTY[setup.difficulty].name)}</div></div>
+      <div class="muted">${ind.icon} ${esc(ind.startDesc)} in ${esc(BE.CITY[setup.city].name)} · ${esc(BE.BACKGROUNDS[setup.bg].name)} · ${fmtMoney(startCash())} in the bank · ${setup.mode==='sandbox'?'Sandbox':esc(BE.DIFFICULTY[setup.difficulty].name)}</div></div>
       <div class="row" style="margin-left:auto;gap:8px">${st>0?`<button class="btn" data-step="${st-1}">‹ Back</button>`:''}
       ${st<steps.length-1?`<button class="btn primary" data-step="${st+1}">Next ▸</button>`:`<button class="btn primary endbtn" data-setup="start">${ind.kind==='brand'?'Launch ▸':'Open the doors ▸'}</button>`}</div></div>
   </div>`;
@@ -11063,8 +11113,9 @@ function reviewHTML(ind){
       ${row('industry','Industry',`${ind.icon} ${esc(ind.name)}`)}${row('city','Hometown',esc(BE.CITY[setup.city].name))}
       ${row('bg','Founder',daily?esc(BE.BACKGROUNDS[setup.bg].name):`<b>${esc(setup.founder.name.trim()||'You')}</b>, ${setup.founder.age} · ${esc(BE.BACKGROUNDS[setup.bg].name)} · ${esc(BE.FOUNDER_TRAITS[setup.founder.trait].name)}`)}
       ${row('brand','Brand',`<span class="row" style="gap:8px;flex-wrap:nowrap">${logoSVG(co,26)}<b>${esc(co.name)}</b></span>${B.tagline?`<div class="hint" style="margin:2px 0 0">"${esc(B.tagline)}"</div>`:''}`)}
-      ${row('none','Starting cash',fmtMoney(startCash()))}</tbody></table></div>
-    <div>${daily?`<div class="alert"><div>Daily Challenge: ${esc(ind.name)} in ${esc(BE.CITY[setup.city].name)}, ${esc(BE.BACKGROUNDS[setup.bg].name)}, Normal difficulty, today's seed.</div></div>`:`
+      ${row('none','Starting cash',fmtMoney(startCash()))}${setup.mode==='sandbox'?row('sandbox','Rules',esc(sandboxSummary(setup.sb))):''}</tbody></table></div>
+    <div>${setup.mode==='sandbox'?`<div class="alert"><div>Sandbox rules replace the difficulty setting. Sandbox games go into the Hall of Fame marked as sandbox, and achievements earned in them are not kept.</div></div>
+      <div class="field" style="margin-top:12px"><label>Seed (optional)</label><input type="text" id="su-seed" placeholder="random" value="${esc(setup.seed)}"><span class="hint">Same seed + same rules + same decisions = the same game.</span></div>`:daily?`<div class="alert"><div>Daily Challenge: ${esc(ind.name)} in ${esc(BE.CITY[setup.city].name)}, ${esc(BE.BACKGROUNDS[setup.bg].name)}, Normal difficulty, today's seed.</div></div>`:`
       <div class="field"><label>Difficulty</label><div class="grid g2" style="gap:8px">${Object.entries(BE.DIFFICULTY).map(([k,d])=>`<div class="choice ${setup.difficulty===k?'on':''}" data-diff="${k}"><div class="t">${d.name}</div><div class="s">${esc(d.desc)}</div></div>`).join('')}</div></div>
       <div class="field"><label>Seed (optional)</label><input type="text" id="su-seed" placeholder="random" value="${esc(setup.seed)}"><span class="hint">Same seed + same decisions = the same game.</span></div>`}</div></div>`;
 }
@@ -11102,7 +11153,7 @@ function startIn(slot){
   const ch=setup.mode==='challenge', sc=ch && BE.SCEN[setup.scenario];
   const daily = sc && sc.daily ? BE.dailySetup(todayStr()) : null;
   S = BE.newGame(Object.assign({name, founder:setup.founder.name.trim()||undefined, age:daily?34:setup.founder.age, trait:daily?'balanced':setup.founder.trait, color:B.color, logo:B.logo, tagline:B.tagline.trim()||undefined, ticker:B.ticker||undefined, city:setup.city, difficulty:setup.difficulty, seed:setup.seed.trim()||undefined, industry:setup.industry, bg:setup.bg},
-    ch?{mode:'challenge', scenario:setup.scenario}:{}, daily||{}));
+    ch?{mode:'challenge', scenario:setup.scenario}:setup.mode==='sandbox'?{mode:'sandbox', sandbox:Object.assign({},setup.sb)}:{}, daily||{}));
   curSlot=slot; saveTo('auto'); startPlaying(); offerTour();
 }
 function startPlaying(){
@@ -11114,7 +11165,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -11130,6 +11181,7 @@ document.addEventListener('click', e=>{
   if (d.screen){ if (d.locstabGo) locsTab=d.locstabGo; go(d.screen); return; }
   if (d.setup){ if (d.setup==='start'){ startNew(); return; }
     if (d.setup==='challenge'){ setup.view='new'; setup.mode='challenge'; setup.step=1; showMenu(); return; }
+    if (d.setup==='sandbox'){ setup.view='new'; setup.mode='sandbox'; setup.step=1; showMenu(); return; }
     if (d.setup==='daily'){ setup.view='new'; setup.mode='challenge'; setup.scenario='daily'; setup.step=2; showMenu(); return; }
     setup.view=d.setup; if (d.setup==='new'){ setup.step=0; setup.mode='career'; } showMenu(); return; }
   if (d.scen){ setup.scenario=d.scen; showMenu(); return; }
@@ -11139,6 +11191,7 @@ document.addEventListener('click', e=>{
   if (d.bg){ setup.bg=d.bg; showMenu(); return; }
   if (d.city){ setup.city=d.city; showMenu(); return; }
   if (d.diff){ setup.difficulty=d.diff; showMenu(); return; }
+  if (d.sb){ if (d.sb==='reset') setup.sb=BE.sandboxClean({}); else { const o=BE.SANDBOX[d.sb]&&BE.SANDBOX[d.sb].opts.find(x=>String(x[0])===d.v); if (o) setup.sb[d.sb]=o[0]; } showMenu(); return; }
   if (d.slotpick){ const cb=slotPickCb; slotPickCb=null; if (cb) cb(d.slotpick); return; }
   if (d.slotdel){ const k=d.slotdel, m=metaOf(k), fromMenu=$('#setup').classList.contains('on');
     askConfirm('Delete this save?',`Slot ${SLOTS.indexOf(k)+1}: ${esc(m?m.name:'')}. This cannot be undone.`,()=>{ dropSlot(k); if (fromMenu) showMenu(); showSaves(fromMenu); },'Delete'); return; }

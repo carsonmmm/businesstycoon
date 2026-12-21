@@ -2464,7 +2464,7 @@ function simulateStores(s){
       const lf = site.traffic*F.traffic*loc.ramp*(loc.popup?loc.popup.buzz:1)*(0.85+0.3*loc.sat/100)*(0.85+0.15*loc.condition)*en.fx.sales*sf;
       // beyond what the quality justifies, customers balk: a soft ceiling on pricing power
       const over = pi/Math.pow(tierQ(s,c)*(loc.fq||1)*F.q,0.8) - 1.1, balk = over>0 ? Math.exp(-2.5*over) : 1;
-      en.pi=pi; en.A = Math.pow(q,E.a)*Math.pow(b,E.b)*Math.pow(lf,E.c)*Math.pow(1/pi,eEff)*balk*modMult(s,'attract',cityId,c.id,loc.id)*(1+menu[c.id].draw)*tdem[c.id]*(c.target?segAttract(s,c,cityId):1)*(loc.hours?hoursFx(s,loc).draw:1)*rvAttract(loc);
+      en.pi=pi; en.A = Math.pow(q,E.a)*Math.pow(b,E.b)*Math.pow(lf,E.c)*Math.pow(1/pi,eEff)*balk*modMult(s,'attract',cityId,c.id,loc.id)*(1+menu[c.id].draw)*tdem[c.id]*(c.target?segAttract(s,c,cityId):1)*(loc.hours?hoursFx(s,loc).draw:1)*rvAttract(loc)*celebMult(s,c);
       sumA += en.A; sumAPI += en.A*pi;
     }
     const avgPI = sumAPI/sumA;
@@ -2556,7 +2556,7 @@ function simulateBrand(s){
       const pi=companyPriceIndex(s,c,cityId), b=brandScoreB(c,cityId);
       const over=pi/Math.pow(P.q,0.8)-1.1, balk=over>0? Math.exp(-2.5*over):1;
       const A=Math.pow(P.q,E.a)*Math.pow(b,E.b)*Math.pow(reach,E.c)*Math.pow(1/pi,E.e/Math.sqrt(city.income))*balk*P.satF*P.mgr.sales
-        *modMult(s,'attract',cityId,c.id,null)*(1+P.menu.draw)*P.fx.demand*freshness(s,c)*(c.target?segAttract(s,c,cityId):1)*rvAttract(hqOf(c));
+        *modMult(s,'attract',cityId,c.id,null)*(1+P.menu.draw)*P.fx.demand*freshness(s,c)*(c.target?segAttract(s,c,cityId):1)*rvAttract(hqOf(c))*celebMult(s,c);
       entries.push({P,c,pi,A,reach});
       if (c.subBrands) for (const sb of c.subBrands){ const aw=sb.brand[cityId]||0; if (aw<0.01) continue;   // brands kept alive after a merger compete as themselves
         const bs=Math.max(0.001,aw)*clamp(1+(c.rep-50)/100,0.5,1.5); entries.push({P,c,pi,A:A*Math.pow(bs/b,E.b),reach,sub:true}); } }
@@ -2761,6 +2761,7 @@ function bookMonth(s,c,m){
   if (c.isPlayer && c.recalls && c.recalls.qa) b.overhead+=qaCost(s,c);   // the quality program
   if (c.isPlayer && c.wx && c.wx.ins) b.overhead+=wxPremium(s,c);   // storm insurance
   if (c.isPlayer && c.rvProg) b.overhead+=rvProgCost(s,c);   // answering reviews
+  if (c.isPlayer && c.celeb && c.celeb.cur) b.marketing+=c.celeb.cur.fee;   // the celebrity's monthly fee
   if (c.loyalty) bookLoyalty(s,c,b);   // rewards given away, running costs, membership fees
   // one-off revenue (catering etc.)
   if (b.extraRevenue){ b.revenue+=b.extraRevenue; b.revByProduct.other=(b.revByProduct.other||0)+b.extraRevenue; b.cogs+=b.extraCogs; }
@@ -5456,7 +5457,7 @@ const EVENTS = [
    {label:'Enjoy it quietly', desc:'Free publicity, no extra spend.', cost:()=>0,
     resolve:s=>{ pMod(s,'attract',1.06,1,'Viral moment'); awA(s,0.015); return 'A nice bump that fades in a few weeks.'; }},
   ]},
- {id:'celebrity', cat:'Opportunity', choice:true, weight:s=>player(s).rep>55&&s.t>12?0.3:0.05,
+ {id:'celebrity', cat:'Opportunity', choice:true, weight:()=>0,   // replaced by the celebrity roster on Marketing
   title:'A celebrity wants to endorse you', text:s=>`A well-known actor loves ${player(s).name} and offers a six-month endorsement deal.`,
   data:s=>({}), options:[
    {label:'Sign the deal', desc:'Expensive. Awareness and appeal everywhere for six months. Celebrities can be unpredictable.', cost:s=>E$(s,25000),
@@ -5646,6 +5647,21 @@ const EVENTS = [
   data:s=>({}), options:[
    {label:'Buy the reviews', desc:'Your ratings jump for six months. If the review sites catch it: ratings slashed, a fine and a scandal.', cost:s=>E$(s,6000), resolve:s=>{ player(s).rvFake={until:s.t+6, t:s.t}; return 'The five-star reviews start rolling in. Fingers crossed.'; }},
    {label:'Decline', desc:'Earn them the honest way.', cost:()=>0, resolve:()=>'You show them the door.'},
+  ]},
+ {id:'celeb_scandal2', cat:'Scandal & PR', choice:true, weight:()=>0,
+  title:'Your celebrity is in a scandal', text:(s,d)=>`${d.name}, the face of ${player(s).name}, is all over the news over ${d.kind}. Every reporter wants to know whether you stand by them.${d.morals?' Your contract has a morals clause.':''}`,
+  data:()=>({}), options:[
+   {label:'Drop them', desc:'Cut ties today. Without a morals clause you pay out up to three months of the contract.', cost:(s,d)=>celebBuyout(s,'scandal'), resolve:(s,d)=>{ endCeleb(s,'scandal',true); repA(s,1); return d.morals?'The morals clause lets you walk away for free. Quick and clean.':'You pay out the contract and move on. The brand is safe.'; }},
+   {label:'Stand by them', desc:'Loyalty can win fans, or tie you to the story for months.', cost:()=>0, resolve:s=>{ const cur=celebOf(player(s)).cur; if (celR(s)<0.4){ if (cur) cur.tainted=s.t; repA(s,1); return 'Fans rally behind both of you. The story flips.'; } repA(s,-4); if (cur) cur.tainted=s.t+4; return 'The story drags on, and your name is in every piece.'; }},
+   {label:'Pause the campaign', desc:'Pull the ads quietly for a couple of months and let it blow over. You keep paying.', cost:()=>0, resolve:s=>{ const cur=celebOf(player(s)).cur; if (cur) cur.tainted=s.t+2; repA(s,-1); return 'The ads come down. People move on.'; }},
+  ]},
+ {id:'celeb_renew', cat:'People', choice:true, weight:()=>0,
+  title:'Endorsement renewal', text:(s,d)=>`${d.name}'s deal with ${player(s).name} ends in two months. Their agent wants ${fmtMoney(d.fee)} a month and ${fmtMoney(d.sign)} to sign again.${d.rival?` ${d.rival} is bidding for them too, so the price is up.`:''}`,
+  data:()=>({}), options:[
+   {label:'Renew for a year', desc:'Keep the face of the brand, refreshed a little.', cost:(s,d)=>d.sign, resolve:(s,d)=>{ const r=renewCeleb(s,12,true,d.bump); return r.ok?r.msg:r.why; }},
+   {label:'Renew for two years', desc:'Same price per month, locked in longer.', cost:(s,d)=>Math.round(d.sign*1.6/100)*100, resolve:(s,d)=>{ const r=renewCeleb(s,24,true,d.bump); return r.ok?r.msg:r.why; }},
+   {label:'Let the deal run out', desc:'Say goodbye. If a rival is bidding, they get them.', cost:()=>0, resolve:(s,d)=>{ const cur=celebOf(player(s)).cur; if (cur) cur.renewAsked=true; if (d.rid){ const r=s.companies.find(c=>c.id===d.rid); if (r && cur){ cur.end=s.t; } }
+       return d.rival?`${d.name} signs with ${d.rival} instead.`:'You thank them and start looking for the next face.'; }},
   ]},
  {id:'wx_warn', cat:'Problem', choice:true, weight:()=>0,
   title:'Storm warning',
@@ -8035,6 +8051,115 @@ function rvAvg(s,c){ const us=(isBrand(s)?[hqOf(c)]:openLocs(c)).filter(l=>l && 
 // what's dragging a location's stars down
 function rvDiagnose(s,l){ const P=l.last&&l.last.satParts; if (!P) return null; const k=Object.keys(P).sort((a,b)=>P[a]-P[b])[0];
   return {about:k, text:{quality:'Customers want better quality: a higher tier or menu research.', service:'Long waits: add staff, capacity or longer hours.', value:'Customers think it costs too much for what it is.', morale:'An unhappy crew shows: pay, a better manager or training.'}[k]}; }
+/* ------------------------------ CELEBRITY ENDORSEMENTS -------------- */
+// Sign a famous face. Their fame lifts awareness and pulls customers, more when they suit the business. Audiences
+// tire of the same face over a contract, fame drifts up and down, and a star's scandal lands on your brand
+// unless the contract has a morals clause. Rivals sign stars too, and may outbid you at renewal.
+const CELEB_KINDS = {
+  actor:      {name:'Actor',        icon:'🎬', fit:{coffee:1.0, food:1.0, gym:0.9, sneakers:0.9, apps:0.8, drinks:1.1, cars:1.2, grocery:0.9, hotels:1.2, clothing:1.2}},
+  athlete:    {name:'Athlete',      icon:'🏅', fit:{coffee:0.8, food:0.8, gym:1.5, sneakers:1.5, apps:0.8, drinks:1.3, cars:1.0, grocery:0.8, hotels:0.8, clothing:1.1}},
+  musician:   {name:'Musician',     icon:'🎤', fit:{coffee:1.0, food:0.9, gym:0.9, sneakers:1.2, apps:1.0, drinks:1.3, cars:0.9, grocery:0.7, hotels:1.0, clothing:1.3}},
+  chef:       {name:'Celebrity chef',icon:'👩‍🍳', fit:{coffee:1.3, food:1.5, gym:0.6, sneakers:0.5, apps:0.6, drinks:1.0, cars:0.5, grocery:1.4, hotels:1.2, clothing:0.5}},
+  influencer: {name:'Influencer',   icon:'📱', fit:{coffee:1.2, food:1.1, gym:1.2, sneakers:1.2, apps:1.3, drinks:1.2, cars:0.8, grocery:0.9, hotels:1.0, clothing:1.3}},
+  techie:     {name:'Tech founder', icon:'💡', fit:{coffee:0.8, food:0.6, gym:0.7, sneakers:0.7, apps:1.5, drinks:0.7, cars:1.3, grocery:0.6, hotels:0.8, clothing:0.6}},
+  host:       {name:'TV host',      icon:'📺', fit:{coffee:1.1, food:1.1, gym:0.9, sneakers:0.7, apps:0.9, drinks:1.0, cars:1.1, grocery:1.3, hotels:1.1, clothing:0.9}},
+};
+const CELEB_TIERS = [
+  {name:'Rising star', fame:[22,42], fee:0.5, risk:0.012},
+  {name:'Household name', fame:[45,70], fee:1.6, risk:0.010},
+  {name:'A-list', fame:[72,95], fee:4.5, risk:0.008},
+];
+const CELEB_PERS = [
+  {id:'steady', name:'Steady', risk:0.5, drift:0.6, desc:'Low drama. Fame changes slowly.'},
+  {id:'wild',   name:'Wild card', risk:2.2, drift:1.6, desc:'Headline magnet: more buzz, more scandals.'},
+  {id:'hungry', name:'On the rise', risk:1.0, drift:1.0, up:true, desc:'Hungry and getting more famous.'},
+  {id:'fading', name:'Past their peak', risk:0.8, drift:1.0, down:true, desc:'Fame is slipping, and the price with it.'},
+  {id:'loyal',  name:'Loyal', risk:0.8, drift:0.8, loyal:true, desc:'Renews at a fair price and turns down rivals.'},
+];
+function celR(s){ const C=celebState(s); if (!C.r) C.r=1+(hashSeed(String(s.seed||'cel')+':celebs')%2147483645); C.r=(C.r*16807)%2147483647; return C.r/2147483647; }
+function celPick(s,a){ return a[Math.floor(celR(s)*a.length)]; }
+function celebState(s){ return s.celebs ||= {market:[], nid:1, refreshT:-99, rivals:[], log:[]}; }
+function celebOf(c){ return c.celeb ||= {cur:null, past:[]}; }
+function celebOn(s){ return s.t>=3; }
+function celebMake(s,tierIx){ const C=celebState(s), tier=CELEB_TIERS[tierIx], kinds=Object.keys(CELEB_KINDS), kind=celPick(s,kinds), pers=celPick(s,CELEB_PERS);
+  const fame=Math.round(tier.fame[0]+(tier.fame[1]-tier.fame[0])*celR(s));
+  return {id:C.nid++, name:celPick(s,FIRST)+' '+celPick(s,LAST), kind, tier:tierIx, fame, pers:pers.id, risk:tier.risk*pers.risk, scandals:0}; }
+function celebMarketRefresh(s){ const C=celebState(s), t=sizeTier(s), out=[];
+  out.push(celebMake(s,0), celebMake(s,0), celebMake(s,1)); if (t>=1) out.push(celebMake(s,1)); out.push(celebMake(s,t>=2?2:1)); if (t>=3) out.push(celebMake(s,2));
+  C.market=out; C.refreshT=s.t; }
+function celebPers(x){ return CELEB_PERS.find(p=>p.id===x.pers)||CELEB_PERS[0]; }
+function celebFit(s,x){ return (CELEB_KINDS[x.kind].fit||{})[s.industry]||1; }
+// what they charge, monthly; fame is priced steeply and grows with the size of the company asking
+function celebFee(s,x){ const p=player(s), h=s.history.months, mrev=h.length? sum(h.slice(-12).map(m=>m.rev))/Math.min(12,h.length) : 30000;
+  const base=Math.max(500*priceLevel(s)*CELEB_TIERS[Math.min(2,x.tier)].fee, mrev*0.007*Math.pow(x.fame/50,1.4));   // a share of sales, steeper for bigger names
+  return Math.round(base/100)*100; }
+function celebSigning(s,x,months){ return Math.round(celebFee(s,x)*(months>=24?2.2:1.5)/100)*100; }
+// how much they pull: fame x fit, with audience fatigue over the contract and a novelty bump at the start
+function celebLift(s,c){ const E=c.celeb&&c.celeb.cur; if (!E) return 0; const age=s.t-E.start;
+  const fatigue=Math.max(0.55, 1-0.022*Math.max(0,age-2)), novelty=age<2?1.25:1;
+  return 0.17*Math.pow(E.x.fame/100,0.8)*celebFit(s,E.x)*fatigue*novelty*(E.collab&&E.collab.until>s.t?1.6:1)*(E.tainted&&E.tainted>s.t?0.4:1); }
+function celebBaseLift(s,x){ return 0.17*Math.pow(x.fame/100,0.8)*celebFit(s,x); }   // a fresh signing, before novelty and fatigue
+function celebMult(s,c){ return c.celeb && c.celeb.cur ? 1+celebLift(s,c) : (c.isPlayer?1:rivalCelebMult(s,c)); }
+function rivalCelebMult(s,c){ const C=s.celebs; if (!C||!C.rivals.length) return 1; const r=C.rivals.find(x=>x.cid===c.id && x.until>s.t); return r? 1+0.08*Math.pow(r.fame/100,0.8):1; }
+function celebMonthly(s,c){ const E=c.celeb&&c.celeb.cur; return E? E.fee : 0; }
+function signCeleb(s,id,months,morals){ const p=player(s), C=celebState(s), x=C.market.find(m=>m.id===+id), E=celebOf(p);
+  months=+months===24?24:12; if (!x) return {ok:false, why:'They are no longer available'};
+  if (E.cur) return {ok:false, why:`You already have ${E.cur.x.name}. End that deal first.`};
+  const fee=Math.round(celebFee(s,x)*(morals?1.12:1)/100)*100, sign=celebSigning(s,x,months);
+  if (p.cash<sign+fee) return {ok:false, why:`Signing costs ${fmtMoney(sign)} up front`};
+  payNow(p,sign,'marketing',`Signing fee: ${x.name}`);
+  E.cur={x, start:s.t, end:s.t+months, months, fee, morals:!!morals, sign, collab:null, appear:0};
+  C.market=C.market.filter(m=>m!==x);
+  awA(s,0.012*Math.pow(x.fame/50,0.9)*celebFit(s,x)*(isBrand(s)?0.25:1));
+  p.rep=clamp(p.rep+Math.round(x.fame/40),0,100);
+  const text=`${p.name} signs ${CELEB_KINDS[x.kind].name.toLowerCase()} ${x.name} as the new face of the brand.`; addNews(s,text,'player',true);
+  return {ok:true, msg:`${x.name} signed for ${months} months: ${fmtMoney(sign)} now, ${fmtMoney(fee)} a month.`}; }
+function celebBuyout(s,why){ const cur=celebOf(player(s)).cur; if (!cur) return 0; const left=Math.max(0,cur.end-s.t); return why==='scandal'&&cur.morals ? 0 : Math.round(Math.min(left,3)*cur.fee/100)*100; }
+function endCeleb(s,why,nopay){ const p=player(s), E=celebOf(p), cur=E.cur; if (!cur) return {ok:false, why:'No one is signed'};
+  const buyout=celebBuyout(s,why);
+  if (buyout && !nopay) payNow(p,buyout,'marketing',`Contract buyout: ${cur.x.name}`);
+  E.past.unshift({name:cur.x.name, kind:cur.x.kind, from:cur.start, to:s.t, why:why||'ended'}); E.past=E.past.slice(0,6); E.cur=null;
+  return {ok:true, msg:`${cur.x.name} is no longer with you${buyout?`. Buyout: ${fmtMoney(buyout)}`:''}.`}; }
+function renewCeleb(s,months,nopay,bump){ const p=player(s), E=celebOf(p), cur=E.cur; if (!cur) return {ok:false, why:'No one is signed'};
+  months=+months===24?24:12; const ask=celebRenewAsk(s,bump); if (!nopay && p.cash<ask.sign) return {ok:false, why:`Renewal costs ${fmtMoney(ask.sign)} up front`};
+  if (!nopay) payNow(p,ask.sign,'marketing',`Renewal: ${cur.x.name}`); cur.end=Math.max(cur.end,s.t)+months; cur.fee=ask.fee; cur.start=Math.max(cur.start,s.t-8);   // a renewal refreshes them a little
+  cur.renewAsked=false; return {ok:true, msg:`${cur.x.name} renewed for ${months} months at ${fmtMoney(ask.fee)} a month.`}; }
+function celebRenewAsk(s,bump){ const p=player(s), cur=celebOf(p).cur; if (!cur) return null; const P=celebPers(cur.x), m=P.loyal?0.9:1.08;
+  const fee=Math.round(celebFee(s,cur.x)*m*(cur.morals?1.12:1)*(bump||1)/100)*100; return {fee, sign:Math.round(fee*1.2/100)*100}; }
+// a collab drop (brands) or an appearance tour (stores): a short, sharp boost
+function celebCollabCost(s){ const cur=celebOf(player(s)).cur; return cur? Math.round(cur.fee*(isBrand(s)?2.5:1.4)/100)*100 : 0; }
+function celebCollab(s){ const p=player(s), cur=celebOf(p).cur; if (!cur) return {ok:false, why:'No one is signed'};
+  if (cur.collab && s.t-cur.collab.t<6) return {ok:false, why:'One per six months: they are not that available'};
+  const cost=celebCollabCost(s); if (p.cash<cost) return {ok:false, why:'Not enough cash'};
+  payNow(p,cost,'marketing',isBrand(s)?`${cur.x.name} collab`:`${cur.x.name} appearances`);
+  cur.collab={t:s.t, until:s.t+2}; awA(s,0.006*cur.x.fame/50*(isBrand(s)?0.3:1)); if (isBrand(s)) p.hype=clamp((p.hype||0)+0.15*cur.x.fame/60,0,1.5);
+  return {ok:true, msg:isBrand(s)?`The ${cur.x.name} collab drops next month. Lines around the block.`:`${cur.x.name} tours your ${IND(s).locs}. Two big months ahead.`}; }
+function celebMonth(s,ctx){
+  const C=celebState(s), p=player(s); if (!p.alive || !celebOn(s)) return;
+  if (s.t-C.refreshT>=6 || !C.market.length) celebMarketRefresh(s);
+  // fame drifts
+  const all=[...C.market]; const cur=celebOf(p).cur; if (cur) all.push(cur.x);
+  for (const x of all){ const P=celebPers(x); const d=(celR(s)-0.5)*4*P.drift + (P.up?0.6:0) - (P.down?0.6:0); x.fame=clamp(x.fame+d, 8, 99);
+    if (x.tier<2 && x.fame>CELEB_TIERS[x.tier+1].fame[0]+4) x.tier++; else if (x.tier>0 && x.fame<CELEB_TIERS[x.tier].fame[0]-6) x.tier--; }
+  if (cur){
+    const x=cur.x;
+    // a breakout: your rising star goes big while locked into your old fee
+    if (x.tier<2 && celR(s)<0.012){ x.fame=clamp(x.fame+15,8,99); const text=`${x.name}, the face of ${p.name}, has a breakout hit. You locked in the old fee.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:3}); }
+    // scandal
+    if (!s.pendingDecisions.some(d=>d.id==='celeb_scandal2') && celR(s)<x.risk*(1+0.4*x.scandals)){ x.scandals++; cur.tainted=s.t+3;
+      s.pendingDecisions.push({id:'celeb_scandal2', t:s.t, data:{name:x.name, morals:cur.morals, kind:celPick(s,['a leaked video','a nasty public feud','a tax-fraud story','an offensive post','a bar fight','a cheating scandal'])}}); }
+    // renewal talks two months out
+    else if (cur.end-s.t===2 && !cur.renewAsked){ cur.renewAsked=true; const rival=!celebPers(x).loyal && x.fame>55 && celR(s)<0.35 ? celPick(s,s.companies.filter(c=>!c.isPlayer&&c.alive)) : null;
+      const ask=celebRenewAsk(s,rival?1.25:1); s.pendingDecisions.push({id:'celeb_renew', t:s.t, data:{name:x.name, fee:ask.fee, sign:ask.sign, bump:rival?1.25:1, rival:rival?rival.name:null, rid:rival?rival.id:null}}); }
+    if (s.t>=cur.end){ const n=x.name, k=x.kind, f=x.fame; endCeleb(s,'ended'); addNews(s,`${n}'s endorsement deal with ${p.name} ends.`,'player');
+      if (celR(s)<0.4){ const r=celPick(s,s.companies.filter(c=>!c.isPlayer&&c.alive)); if (r) rivalSigns(s,r,{name:n,kind:k,fame:f},ctx); } }
+  }
+  // rivals sign their own stars
+  C.rivals=C.rivals.filter(r=>r.until>s.t);
+  if (celR(s)<0.025){ const r=celPick(s,s.companies.filter(c=>!c.isPlayer&&c.alive&&!C.rivals.some(x=>x.cid===c.id))); if (r){ const x=celebMake(s,celR(s)<0.25?2:1); rivalSigns(s,r,x,ctx); } }
+}
+function rivalSigns(s,r,x,ctx){ const C=celebState(s); C.rivals.push({cid:r.id, name:x.name, kind:x.kind, fame:x.fame, until:s.t+12});
+  const text=`${r.name} signs ${CELEB_KINDS[x.kind].name.toLowerCase()} ${x.name} for a big ad campaign.`; addNews(s,text,'market'); if (ctx) ctx.headlines.push({text,kind:'market',w:2}); }
 /* ------------------------------ BOARD OF DIRECTORS ------------------ */
 // Outside investors or a stock listing bring a board. It meets every quarter, asks for promises and remembers them.
 const BOARD_AGENDAS = {
@@ -8715,6 +8840,7 @@ function endMonth(s){
   if (p.alive) showMonth(s,ctx);   // trade shows booked for this month happen
   weatherMonth(s,ctx);   // storms form, warned ones arrive, insurers pay out
   reviewsMonth(s,ctx);   // this month's customers leave their reviews
+  celebMonth(s,ctx);   // fame drifts, scandals break, deals come up for renewal
   loyaltyMonth(s,ctx);   // programs fill up with members; rivals copy yours
   if (p.alive) subBrandMonth(s);   // merged brands fade into yours
   if (p.alive) esopMonth(s,ctx);   // option grants vest; leavers return unvested options; the rich may cash out
@@ -9444,6 +9570,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   DEFECTS, RECALL_SEV, QA_TIERS, RECALL_CHOICES, recallState, qaWhy, qaCost, setQA, defectOdds, newDefect, recallOf, recallChoose, comeClean, recallRisk, recallMonth,
   SUCC_PROGRAMS, SUCC_STEPS, succWhy, succSearchFee, succCandidates, succProgramWhy, nameSuccessor, setSuccProgram, succNextWhy, promoteSuccessor, dropSuccessor, completeSuccession, succMonth,
   POPUP_SPOTS, POPUP_KINDS, POPUP_EVENTS, popState, popupSpots, popupSlots, activePopups, popupSpot, popupQuote, popupWhy, openPopup, popupVerdict, popupKeepCost, popupKeepWhy, keepPopup, endPopupEarly, popupEventQuote, popupEventWhy, runPopupEvent,
+  CELEB_KINDS, CELEB_TIERS, CELEB_PERS, celebBaseLift, celebState, celebOf, celebOn, celebFee, celebSigning, celebLift, celebMult, signCeleb, endCeleb, renewCeleb, celebRenewAsk, celebCollab, celebCollabCost, celebBuyout, celebMonth, celebPers, celebFit, celebMarketRefresh,
   RV_PROGS, RV_RATE, rvOf, rvProg, rvProgCost, setRvProg, rvAttract, rvAvg, rvDiagnose, reviewsMonth,
   WX_KINDS, CITY_HAZARD, WX_INS, WX_SEV, wxState, wxOf, cityRisk, wxPremium, wxPlanCost, setWxInsurance, buyWxPlan, wxOutlook, weatherMonth, wxStrike,
   HOURS, HOURS_IDS, HOURS_DRAW, hoursOn, hoursFixed, hoursWhy, hoursKey, hoursFx, setHours, hoursPreview, hoursAdvice,
@@ -10382,6 +10509,7 @@ function renderMkt(){
   </div>
   <div class="sp"></div>${loyaltyCard()}
   <div class="sp"></div>${reviewsCard()}
+  <div class="sp"></div>${celebCard()}
   <div class="sp"></div>${showCard()}
   <div class="sp"></div>${segmentCard()}
   <div class="sp"></div>${identityCard()}`;
@@ -11274,6 +11402,50 @@ function reviewsCard(){
     ${rivals.length?`<div class="sp"></div><div class="hint" style="margin:0">Rivals: ${rivals.map(x=>`${esc(x.c.name)} ${x.a.s.toFixed(1)}★`).join(' · ')}</div>`:''}
   </div>`;
 }
+/* ------------------------------ CELEBRITY ENDORSEMENTS -------------- */
+function celebWho(x){ const K=BE.CELEB_KINDS[x.kind]; return `${K.icon} <b>${esc(x.name)}</b> <span class="dim">${esc(K.name)}</span>`; }
+function celebFitPill(f){ return f>=1.3?'<span class="pill good">great fit</span>':f>=1.05?'<span class="pill">good fit</span>':f>=0.9?'<span class="pill">ok fit</span>':'<span class="pill warn">poor fit</span>'; }
+function celebCard(){
+  if (!BE.celebOn(S)) return '';
+  const p=P(), C=BE.celebState(S), E=BE.celebOf(p), cur=E.cur, mor=!!UIP.celebMorals, brand=BE.isBrand(S);
+  let top='';
+  if (cur){ const x=cur.x, P0=BE.celebPers(x), left=cur.end-S.t, lift=BE.celebLift(S,p), age=S.t-cur.start, buy=BE.celebBuyout(S,'ended'), cc=BE.celebCollabCost(S), coll=cur.collab&&S.t-cur.collab.t<6;
+    top=`<div class="kv">
+      <div class="k">Face of the brand</div><div class="v">${celebWho(x)} · ${esc(BE.CELEB_TIERS[x.tier].name)} · ${esc(P0.name)}</div>
+      <div class="k">${T('Fame','How well known they are, 0 to 100. It drifts month to month; rising stars can break out.')}</div><div class="v"><span class="mono">${Math.round(x.fame)}</span> <div class="meter" style="display:inline-block;width:120px;vertical-align:middle"><i style="width:${x.fame}%"></i></div></div>
+      <div class="k">${T('Pull now','Extra customers they attract. Highest in the first two months, then audiences slowly tire of the same face. A scandal cuts it sharply.')}</div><div class="v"><span class="pos">+${(lift*100).toFixed(1)}%</span>${cur.tainted&&cur.tainted>S.t?' <span class="pill bad">scandal</span>':''}${age<2?' <span class="pill good">new face</span>':age>14?' <span class="pill warn">wearing thin</span>':''}${cur.collab&&cur.collab.until>S.t?` <span class="pill good">${brand?'collab':'appearances'}</span>`:''}</div>
+      <div class="k">Fee</div><div class="v">${fmtMoney(cur.fee)} a month · ${left} month${left===1?'':'s'} left${cur.morals?' · morals clause':''}</div>
+    </div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button class="btn sm primary" data-cel="collab" ${coll?'disabled':''} data-tip="${esc(brand?'A limited collab product with their name on it: two months of much stronger pull, plus a burst of hype.':'They visit your '+IND().locs+' and post about it: two months of much stronger pull.')}">${brand?'Launch a collab':'Book appearances'} · ${fmtMoney(cc)}</button>
+      ${left<=3?`<button class="btn sm" data-cel="renew" data-tip="Another year, at today's price for their fame.">Renew a year · ${fmtMoney(BE.celebRenewAsk(S).sign)}</button>`:''}
+      <button class="btn sm ghost" data-cel="end" data-tip="End the deal now. You pay out up to three months of the contract.">End the deal${buy?' · '+fmtMoney(buy):''}</button>
+    </div>`; }
+  const rows=C.market.map(x=>{ const f=BE.celebFit(S,x), fee=Math.round(BE.celebFee(S,x)*(mor?1.12:1)/100)*100, P0=BE.celebPers(x), est=BE.celebBaseLift(S,x);
+    return `<tr><td>${celebWho(x)}</td><td>${esc(BE.CELEB_TIERS[x.tier].name)}</td><td class="n mono">${Math.round(x.fame)}</td><td>${celebFitPill(f)}</td>
+      <td><span data-tip="${esc(P0.desc)}" style="cursor:help;border-bottom:1px dotted var(--line2)">${esc(P0.name)}</span></td><td class="n pos">+${(est*100).toFixed(1)}%</td>
+      <td class="n mono">${fmtMoney(fee)}</td><td class="n mono">${fmtMoney(BE.celebSigning(S,x,12))}</td>
+      <td style="white-space:nowrap">${cur?'':`<button class="btn sm" data-cel="sign" data-id="${x.id}" data-m="12">1 yr</button> <button class="btn sm" data-cel="sign" data-id="${x.id}" data-m="24">2 yrs</button>`}</td></tr>`; }).join('');
+  const rivals=(C.rivals||[]).filter(r=>r.until>S.t).map(r=>{ const c=S.companies.find(x=>x.id===r.cid); return c?`${esc(c.name)}: ${BE.CELEB_KINDS[r.kind].icon} ${esc(r.name)}`:''; }).filter(Boolean);
+  const nextRefresh=Math.max(0,6-(S.t-C.refreshT));
+  return `<div class="card"><h3>Celebrity endorsements<span class="r">${cur?esc(cur.x.name):'no one signed'}</span></h3>
+    <p class="hint" style="margin-top:0">Sign a famous face. Fame and fit decide how many extra customers they bring: athletes suit gyms and sneakers, chefs suit food and coffee, tech founders suit apps. The boost is biggest when the deal is new and slowly wears thin. Their scandals become yours, unless the contract has a morals clause (12% more a month), which lets you drop them for free. Fees follow your sales, so a star costs more as you grow.</p>
+    ${top}
+    ${top?'<div class="sp"></div>':''}
+    <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><b>Available</b><span class="hint" style="margin:0">New names in ${nextRefresh} month${nextRefresh===1?'':'s'}.</span>
+      <label class="chip ${mor?'on':''}" data-celmor="1" style="cursor:pointer" data-tip="Adds 12% to the monthly fee. If they are caught in a scandal, you can drop them without paying out the contract.">${mor?'✓ ':''}Morals clause</label></div>
+    ${rows?`<div class="tbl-scroll"><table class="compact"><thead><tr><th>Name</th><th>Level</th><th class="n">${T('Fame','0 to 100.')}</th><th>Fit</th><th>Type</th><th class="n">${T('Pull','Extra customers when freshly signed, before audiences tire of them.')}</th><th class="n">Per month</th><th class="n">${T('To sign','One-off signing fee for a one-year deal. Two years cost about half again more up front.')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="dim">No one is available right now.</p>'}
+    ${cur?'<p class="hint">End your current deal to sign someone new.</p>':''}
+    ${rivals.length?`<div class="sp"></div><div class="hint" style="margin:0">Rivals' stars: ${rivals.join(' · ')}</div>`:''}
+    ${E.past.length?`<div class="hint" style="margin:4px 0 0">Past faces: ${E.past.map(x=>`${esc(x.name)} (${x.why==='scandal'?'dropped after a scandal':dateLabel(S,x.from)+'–'+dateLabel(S,x.to)})`).join(' · ')}</div>`:''}
+  </div>`;
+}
+function celAction(d){ let r;
+  if (d.cel==='sign') r=BE.signCeleb(S,d.id,d.m,!!UIP.celebMorals);
+  else if (d.cel==='end') r=BE.endCeleb(S,'ended');
+  else if (d.cel==='renew') r=BE.renewCeleb(S,12);
+  else if (d.cel==='collab') r=BE.celebCollab(S);
+  if (r) afterAction(r.ok?r.msg:r.why); }
 /* ------------------------------ GOVERNMENT CONTRACTS --------------- */
 function govCard(){
   const p=P(), why=BE.govWhy(S);
@@ -12936,7 +13108,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-wx],[data-rvp],[data-hrsall]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-wx],[data-rvp],[data-cel],[data-celmor],[data-hrsall]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -12953,6 +13125,8 @@ document.addEventListener('click', e=>{
   if (d.rc){ recallAction(d); return; }
   if (d.ts){ tsAction(d); return; }
   if (d.wx){ wxAction(d); return; }
+  if (d.cel){ celAction(d); return; }
+  if (d.celmor){ UIP.celebMorals=!UIP.celebMorals; uiSave(); renderScreen(); return; }
   if (d.rvp!=null){ const r=BE.setRvProg(S,d.rvp); afterAction(r.msg||r.why); return; }
   if (d.hrsall){ const r=BE.setHours(S,'all',d.hrsall); afterAction(r.ok?r.msg:r.why); return; }
   if (d.pop){ popAction(d); return; }

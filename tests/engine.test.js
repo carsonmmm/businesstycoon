@@ -449,6 +449,7 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   // force a win
   const G=BE.govState(p); G.record=100; G.team=1; tn.rivals=0.0001; tn.bidBy=s.t;
   BE.endMonth(s); s.pendingDecisions=[];
+  for (let k=0;k<6 && !G.active.length;k++){ const t2=BE.newTender(s,p); BE.bidTender(s,t2.id,'fair'); t2.rivals=0.0001; t2.bidBy=s.t; G.won=0; BE.endMonth(s); s.pendingDecisions=[]; }   // odds top out at 88%
   ok(G.active.length===1 && G.won===1, 'the bid wins: '+JSON.stringify(G.log.slice(0,2)));
   BE.endMonth(s); s.pendingDecisions=[];
   const rec=s.history.months[s.history.months.length-1];
@@ -692,6 +693,25 @@ for (const ind of BE.INDUSTRY_IDS){ const I=BE.INDUSTRIES[ind], ids=new Set(I.rn
   BE.autoDecide(s,'balanced'); BE.endMonth(s); ok(s.debugLog.length===0, 'books reconcile with a review program');
   const b=BE.runBotGame('balanced','rvbrand',24,{industry:'sneakers'}).s, hq=BE.hqOf(BE.player(b)); ok(hq && hq.rv && hq.rv.n>0, 'brands get one product rating');
   const s2=BE.deserialize(BE.serialize(s)); ok(BE.openLocs(BE.player(s2))[0].rv.n===L[0].rv.n && BE.player(s2).rvProg===2, 'reviews survive save and load');
+}
+// 7zf. Celebrity endorsements: roster, signing, fees in the books, pull with fatigue, scandals, morals clause, renewals
+{ const g=BE.runBotGame('balanced','celtest',30,{industry:'sneakers'}), s=g.s, p=BE.player(s); s.pendingDecisions=[]; p.cash+=2e6; p.books.cashStart+=2e6; p.paidIn+=2e6;
+  const C=BE.celebState(s); ok(C.market.length>=4, 'a roster of celebrities to sign');
+  const ath=C.market.slice().sort((a,b)=>BE.celebFit(s,b)-BE.celebFit(s,a))[0]; ok(BE.celebFit(s,{kind:'athlete'})>BE.celebFit(s,{kind:'chef'}), 'athletes suit sneakers better than chefs');
+  const cash0=p.cash, r=BE.signCeleb(s,ath.id,12,true); ok(r.ok && p.cash<cash0 && BE.celebOf(p).cur && !C.market.includes(ath), 'sign a celebrity: '+(r.msg||r.why));
+  ok(!BE.signCeleb(s,C.market[0].id,12,false).ok, 'one face at a time');
+  ok(BE.celebMult(s,p)>1.02, 'they pull customers');
+  const l0=BE.celebLift(s,p); const cur=BE.celebOf(p).cur; cur.start-=14; ok(BE.celebLift(s,p)<l0, 'audiences tire of the same face'); cur.start+=14;
+  ok(BE.celebCollab(s).ok && !BE.celebCollab(s).ok, 'a collab, once per six months');
+  BE.autoDecide(s,'balanced'); BE.endMonth(s); ok(s.debugLog.length===0, 'books reconcile with an endorsement');
+  ok(s.history.months.slice(-1)[0].marketing>=cur.fee, 'the monthly fee is booked as marketing');
+  ok(BE.celebBuyout(s,'scandal')===0 && BE.celebBuyout(s,'ended')>0, 'the morals clause makes a scandal exit free');
+  s.pendingDecisions=[]; cur.x.risk=1; BE.endMonth(s); const sc=s.pendingDecisions.find(d=>d.id==='celeb_scandal2'); ok(!!sc, 'a scandal breaks'); cur.x.risk=0.001;
+  if (sc){ s.pendingDecisions=[sc]; BE.resolveDecision(s,0,0); ok(!BE.celebOf(p).cur && BE.celebOf(p).past[0].why==='scandal', 'drop them after a scandal'); }
+  s.pendingDecisions=[]; const x2=BE.celebState(s).market[0]; ok(BE.signCeleb(s,x2.id,12,false).ok, 'sign someone new');
+  const c2=BE.celebOf(p).cur; c2.end=s.t+2; BE.endMonth(s); ok(s.pendingDecisions.some(d=>d.id==='celeb_renew') || c2.renewAsked, 'renewal talks two months out');
+  const s2=BE.deserialize(BE.serialize(s)); ok(BE.celebOf(BE.player(s2)).cur && BE.celebOf(BE.player(s2)).cur.x.name===c2.x.name, 'endorsements survive save and load');
+  s.pendingDecisions=[]; for (let i=0;i<6;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); } ok(s.debugLog.length===0, 'books reconcile through renewal or expiry');
 }
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);

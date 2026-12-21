@@ -34,17 +34,21 @@ h2{font-size:20px} h3{font-size:15px} h4{font-size:13px;color:var(--muted);text-
 
 /* App shell */
 #app{display:grid;grid-template-columns:200px 1fr;grid-template-rows:56px 30px 1fr;height:100vh}
-#sidebar{grid-row:1 / span 3;background:var(--bg2);border-right:1px solid var(--line);display:flex;flex-direction:column}
-#brand{height:56px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--line);font-weight:700;letter-spacing:.02em}
+#sidebar{grid-row:1 / span 3;background:var(--bg2);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#brand{height:56px;flex-shrink:0;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--line);font-weight:700;letter-spacing:.02em}
 #brand .be{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.14em}
-#nav{padding:10px 8px;display:flex;flex-direction:column;gap:2px;flex:1}
+#nav{padding:10px 8px;display:flex;flex-direction:column;gap:2px;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#nav::-webkit-scrollbar{width:6px} #nav::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
 #nav button{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px;color:var(--muted)}
 #nav button:hover{background:var(--panel);color:var(--text)}
 #nav button.on{background:var(--panel2);color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}
 #nav .k{margin-left:auto;font:12px var(--mono);color:var(--dim)}
 #main .screenalerts{margin:0 0 14px}
 #nav .badge{background:var(--bad);color:#fff;border-radius:9px;font-size:12px;padding:0 6px;margin-left:4px}
-#sidefoot{padding:10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+#sidefoot{padding:10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+/* shorter windows (laptops, browser toolbars, zoom): tighter nav and a 2x2 footer so nothing falls off the bottom; the nav scrolls if it still does not fit */
+@media (max-height:860px){ #nav{padding:6px 8px} #nav button{padding:6px 10px} #sidefoot{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:8px} #sidefoot .btn.sm{padding:5px 4px;font-size:12px;text-align:center;white-space:nowrap} }
+@media (max-height:700px){ #nav button{padding:4px 10px} }
 #topbar{display:flex;align-items:center;gap:20px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel)}
 #topbar .co{display:flex;align-items:center;gap:10px;min-width:0}
 #topbar .co .nm{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}
@@ -8406,12 +8410,13 @@ const SCREENS = [
 ];
 const SCREEN_KEYS = ['1','2','3','4','5','6','7','8','9','0','-','=','[',']'];
 function renderNav(){
-  const al = alerts();
-  $('#nav').innerHTML = SCREENS.filter(sc=>sc.id!=='holdings' || BE.holdingsOn(S) || BE.successionReady(S) || screen==='holdings').map((sc,i)=>{
+  const al = alerts(), nav=$('#nav'), y=nav.scrollTop;
+  nav.innerHTML = SCREENS.filter(sc=>sc.id!=='holdings' || BE.holdingsOn(S) || BE.successionReady(S) || screen==='holdings').map((sc,i)=>{
     const bad = al.filter(a=>a.go===sc.id && a.cls==='bad');
     const badge = bad.length ? `<span class="badge" title="${esc(W(bad.map(a=>a.text).join('\n')))}">!</span>` : '';
     return `<button class="${screen===sc.id?'on':''}" data-screen="${sc.id}"><span style="width:16px;text-align:center">${sc.id==='ops'?IND().icon:sc.icon}</span>${sc.name}${badge}<span class="k">${SCREEN_KEYS[i]||''}</span></button>`;
   }).join('');
+  nav.scrollTop=y; const on=nav.querySelector('button.on'); if (on && nav.scrollHeight>nav.clientHeight) on.scrollIntoView({block:'nearest'});
 }
 function renderTopbar(){
   BE.pruneDecisions(S);
@@ -10880,6 +10885,7 @@ const PATCH_NOTES = [
     'Stocks your company owns now count toward its valuation.',
     'The board is slower to oust a founder: it now takes a year of very low confidence, a minority stake and no fresh investment.',
     'Fixed: a sneaker or clothing drop delayed by a supply shortage now releases when the stock arrives, instead of getting stuck.',
+    'Fixed: on shorter screens the left menu no longer cuts off its bottom buttons. It tightens up, and scrolls if it still does not fit.',
   ]},
   {v:'1.13', title:'Real estate, more of the world, the board and your own life', items:[
     'Real estate: buy the buildings your locations rent, with cash or a mortgage. Owned buildings pay no rent and rise or fall with the property market. Sale and leaseback frees up cash.',

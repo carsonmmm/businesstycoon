@@ -105,6 +105,7 @@ select option{background:var(--panel2);color:var(--text)}
 .tech .leads{color:var(--dim)} .tech .lockwhy{color:#e0b46a}
 .techtree .tech{min-width:0;overflow-wrap:anywhere}
 .tech{border:1px solid var(--line2);border-radius:8px;padding:9px 11px;margin-bottom:8px;background:var(--panel2)}
+.tech.compact{padding:6px 10px;margin-bottom:6px} .tech.compact b{font-size:13px;cursor:help}
 .tech.done{border-color:#1f5134;background:#10241a} .tech.locked{opacity:.55} .tech.active{border-color:#6b5a1f}
 tr.selrow td{background:var(--panel3)}
 table.hover tbody tr:hover td{background:var(--panel2)}
@@ -1326,6 +1327,171 @@ const RND_FRANCHISE = [
   {id:'x_frportal',name:'Franchisee portal',          cost:140000, months:4, chance:0.85, req:['x_frman'], lvl:2, prog:true, desc:'Training videos, ordering and reports online: franchisees improve a little every month and are happier.'},
 ];
 for (const id in RND_MORE){ const I=INDUSTRIES[id]; I.rnd.push(...RND_MORE[id], ...RND_SHARED.map(x=>Object.assign({},x)), ...(I.franchise?RND_FRANCHISE.map(x=>Object.assign({},x)):[])); }
+// ---- R&D expansion, part two (v1.17) ----
+// More projects in every column for every industry, a new product per industry, and four more research programs.
+const RND_EXTRA = {
+  coffee:[
+    {id:'milkbar',  name:'Steam & milk science',     cost:25000,  months:2, chance:0.95, req:[], fx:{quality:0.015, cogs:p=>p.id==='espresso'?0.97:1}, desc:'Train every barista to steam milk properly: +0.015 quality and less wasted milk (espresso drinks cost 3% less).'},
+    {id:'plantlab', name:'Plant-based menu lab',     cost:45000,  months:3, chance:0.90, req:['menulab'], desc:'Oat, almond and plant-based food done well. Unlocks the Plant-Based Menu.'},
+    {id:'water',    name:'Water filtration system',  cost:35000,  months:2, chance:0.95, req:[], fx:{quality:0.01, wear:0.85}, desc:'Clean water makes better coffee and kinder machines: +0.01 quality, equipment wears 15% slower.'},
+    {id:'kiosk',    name:'Self-order kiosks',        cost:80000,  months:3, chance:0.90, req:['pos'], lvl:1, fx:{prod:1.05, sat:-1}, desc:'Guests order on a screen: staff 5% more productive, though a few miss the human touch (−1 satisfaction).'},
+    {id:'bakehouse',name:'Central bakehouse',        cost:150000, months:4, chance:0.85, req:['kitchen'], lvl:1, fx:{cogs:p=>(p.id==='pastry'||p.id==='sandwich')?0.92:1}, desc:'Bake once, deliver to every café: pastries and sandwiches cost 8% less.'},
+    {id:'cups',     name:'Reusable cup program',     cost:60000,  months:3, chance:0.90, req:['direct'], lvl:1, fx:{overhead:0.98}, rep:3, desc:'Deposit cups that come back: overhead −2% and a reputation boost.'},
+    {id:'nightcafe',name:'Evening café concept',     cost:120000, months:4, chance:0.85, req:['menulab','kitchen'], lvl:2, fx:{demand:1.03}, desc:'Wine, small plates and lamps after 5pm: +3% visits from a second daypart.'},
+    {id:'blendai',  name:'AI blend optimizer',       cost:180000, months:5, chance:0.80, req:['roasting','cupping'], lvl:2, fx:{cogs:p=>1-0.06*p.beans, quality:0.01}, desc:'Models every lot to build the cheapest blend that tastes the same: bean costs −6%, +0.01 quality.'},
+    {id:'cellbrew', name:'Cell-cultured coffee',     cost:380000, months:7, chance:0.60, req:['blendai','carbon'], lvl:3, fx:{cogs:p=>1-0.10*p.beans}, rep:4, desc:'Coffee grown in a bioreactor, not on a farm: bean costs −10%, safe from droughts, and a reputation boost.'},
+    {id:'drone',    name:'Drone delivery pilot',     cost:320000, months:6, chance:0.65, req:['delivery','smartcafe'], lvl:3, fx:{demand:1.04, cardFee:0.005}, desc:'Coffee by air within two miles: +4% visits, small delivery fees.'},
+    {id:'flagship', name:'Global flagship stores',   cost:700000, months:8, chance:0.65, req:['reserve','nightcafe'], lvl:4, fx:{demand:1.03, quality:0.02}, rep:7, desc:'Landmark cafés tourists visit on purpose: +3% visits, +0.02 quality and a big reputation boost.'},
+    {id:'neuro',    name:'Neuro-taste research',     cost:850000, months:9, chance:0.55, req:['cellbrew','personal'], lvl:4, fx:{demand:1.04, sat:2, quality:0.02}, desc:'Breakthrough: drinks tuned to how each brain tastes. +4% visits, +2 satisfaction, +0.02 quality.'},
+  ],
+  food:[
+    {id:'knife',    name:'Knife skills bootcamp',    cost:20000,  months:2, chance:0.95, req:[], fx:{prod:1.02, cogs:()=>0.99}, desc:'Faster, cleaner prep: cooks 2% faster, food costs −1%.'},
+    {id:'plantmenu',name:'Plant-forward menu',       cost:40000,  months:3, chance:0.90, req:['menu_rd'], desc:'Dishes good enough that meat eaters order them. Unlocks the Plant-Forward Menu.'},
+    {id:'hoods',    name:'Efficient kitchen hoods',  cost:45000,  months:2, chance:0.95, req:[], fx:{overhead:0.97, morale:1}, desc:'Cooler kitchens, lower power bills: overhead −3%, +1 morale.'},
+    {id:'qrorder',  name:'QR table ordering',        cost:70000,  months:3, chance:0.90, req:['pos'], lvl:1, fx:{prod:1.04, sat:1}, desc:'Order and pay from the table: staff 4% more productive, +1 satisfaction.'},
+    {id:'smoker',   name:'House smokehouse',         cost:90000,  months:3, chance:0.85, req:['menu_rd'], lvl:1, fx:{quality:0.02, demand:1.01}, desc:'Low and slow, done in-house: +0.02 quality, +1% visits.'},
+    {id:'allergen', name:'Allergen-safe kitchens',   cost:80000,  months:3, chance:0.90, req:['kitchen_sys'], lvl:1, fx:{sat:2}, rep:2, desc:'Separate prep and clear labels: +2 satisfaction and families trust you (small reputation boost).'},
+    {id:'lateNight',name:'Late-night menu',          cost:110000, months:4, chance:0.85, req:['fc_format','delivery'], lvl:2, fx:{demand:1.03}, desc:'Open till 2am with a short, craveable menu: +3% visits.'},
+    {id:'butcher',  name:'In-house butchery',        cost:200000, months:5, chance:0.80, req:['commissary','sourcing'], lvl:2, fx:{cogs:()=>0.95, quality:0.01}, desc:'Buy whole animals, use every cut: food costs −5%, +0.01 quality.'},
+    {id:'fermentlab',name:'Fermentation lab',        cost:300000, months:6, chance:0.70, req:['chef','waste'], lvl:3, fx:{quality:0.03, cogs:()=>0.98}, rep:3, desc:'House kimchi, miso and hot sauce from yesterday\'s trimmings: +0.03 quality, costs −2%.'},
+    {id:'virtualbr',name:'Virtual brands portfolio', cost:350000, months:6, chance:0.70, req:['ghost'], lvl:3, fx:{demand:1.05, cardFee:0.005}, desc:'Five delivery-only brands from the same kitchens: +5% orders, slightly higher app fees.'},
+    {id:'michelin', name:'Fine-dining flagship',     cost:700000, months:8, chance:0.60, req:['tasting','fermentlab'], lvl:4, fx:{quality:0.03, demand:1.02}, rep:8, desc:'A restaurant the guides write about: +0.03 quality, +2% visits and a huge reputation boost.'},
+    {id:'labmeat',  name:'Cultivated meat menu',     cost:850000, months:9, chance:0.55, req:['regen','robot'], lvl:4, fx:{cogs:()=>0.92, demand:1.03}, rep:4, desc:'Breakthrough: real meat grown without the farm. Food costs −8%, +3% visits and a reputation boost.'},
+  ],
+  gym:[
+    {id:'cleanprog',name:'Hygiene program',          cost:20000,  months:2, chance:0.95, req:[], fx:{sat:2, wear:0.95}, desc:'Wipe stations, UV lamps and a cleaning schedule: +2 satisfaction, equipment lasts a bit longer.'},
+    {id:'physio',   name:'Physio & rehab partnership',cost:50000, months:3, chance:0.90, req:['pt_cert'], desc:'Licensed physiotherapists on site. Unlocks Physio & Rehab.'},
+    {id:'onboard',  name:'New-member onboarding',    cost:35000,  months:2, chance:0.95, req:[], fx:{churn:0.96}, desc:'Three free sessions to build a habit: churn −4%.'},
+    {id:'checkin',  name:'Face-scan check-in',       cost:70000,  months:3, chance:0.90, req:['access247'], lvl:1, fx:{prod:1.05, sat:1}, desc:'Walk in, no card: front desk 5% more productive, +1 satisfaction.'},
+    {id:'turf',     name:'Functional turf zones',    cost:90000,  months:3, chance:0.85, req:['classes'], lvl:1, fx:{quality:0.02, capacity:1.03}, desc:'Sleds, ropes and open space: +0.02 quality, room for 3% more members.'},
+    {id:'freeze',   name:'Membership freeze & pause',cost:60000,  months:3, chance:0.90, req:['retention'], lvl:1, fx:{churn:0.95, sat:1}, desc:'Pause instead of quitting: churn −5%, +1 satisfaction.'},
+    {id:'teens',    name:'Teen & senior programs',   cost:110000, months:4, chance:0.85, req:['classes','pt_cert'], lvl:2, fx:{demand:1.04}, rep:2, desc:'Classes for 14-year-olds and 74-year-olds: +4% signups and a small reputation boost.'},
+    {id:'energygen',name:'Energy-generating bikes',  cost:160000, months:5, chance:0.80, req:['energy'], lvl:2, fx:{overhead:0.95}, rep:3, desc:'Members pedal power back into the grid: overhead −5% and a reputation boost.'},
+    {id:'sleeplab', name:'Sleep & recovery lab',     cost:280000, months:6, chance:0.70, req:['biometric','recovery'], lvl:3, fx:{churn:0.94, quality:0.02}, desc:'Sleep tracking, coaching and nap pods: churn −6%, +0.02 quality.'},
+    {id:'hybrid',   name:'Hybrid home-gym kit',      cost:320000, months:6, chance:0.70, req:['streaming','strength'], lvl:3, fx:{churn:0.94, demand:1.03}, desc:'A connected kit for days members can\'t come in: churn −6%, +3% signups.'},
+    {id:'insurance',name:'Insurer partnerships',     cost:600000, months:8, chance:0.65, req:['longevity','corporate'], lvl:4, fx:{demand:1.05, churn:0.95}, desc:'Health insurers pay part of the fee for members who show up: +5% signups, churn −5%.'},
+    {id:'genomic',  name:'Genomic training plans',   cost:850000, months:9, chance:0.55, req:['sleeplab','longevity'], lvl:4, fx:{churn:0.92, quality:0.03}, rep:4, desc:'Breakthrough: training written for your DNA. Churn −8%, +0.03 quality and a reputation boost.'},
+  ],
+  sneakers:[
+    {id:'lastlab',  name:'Fit & last library',       cost:30000,  months:2, chance:0.95, req:[], fx:{quality:0.015, holding:0.97}, desc:'Better shoe forms mean fewer returns: +0.015 quality, slightly less stock sitting around.'},
+    {id:'foamlab',  name:'Foam chemistry lab',       cost:50000,  months:3, chance:0.90, req:['cushion'], desc:'Soft, springy foams. Unlocks Recovery Slides.'},
+    {id:'sizing',   name:'3D foot-scan sizing',      cost:40000,  months:2, chance:0.95, req:[], fx:{demand:1.01, holding:0.95}, desc:'Customers scan their feet with a phone: +1% demand and fewer returns.'},
+    {id:'wide',     name:'Wide & adaptive fits',     cost:80000,  months:3, chance:0.90, req:['cushion'], lvl:1, fx:{demand:1.03}, rep:2, desc:'Shoes for every foot, including adaptive closures: +3% demand and a small reputation boost.'},
+    {id:'popup_lab',name:'Sneaker lab stores',       cost:110000, months:4, chance:0.85, req:['hype'], lvl:1, fx:{hype:1.08, reach:0.01}, desc:'Small experience stores for early releases: drops draw 8% more buyers, a little more reach.'},
+    {id:'vegan',    name:'Plant-based leathers',     cost:90000,  months:3, chance:0.85, req:['sustain'], lvl:1, fx:{quality:0.01}, rep:3, desc:'Mushroom and cactus leathers: +0.01 quality and a reputation boost.'},
+    {id:'demand_ai',name:'Demand sensing AI',        cost:180000, months:5, chance:0.80, req:['forecast','ecom'], lvl:2, fx:{holding:0.85}, desc:'Read search and social data to make the right sizes: holding costs −15%.'},
+    {id:'archive',  name:'Retro archive re-releases',cost:150000, months:4, chance:0.85, req:['collab'], lvl:2, fx:{hype:1.10, demand:1.02}, desc:'Bring back the classics, exactly as they were: drops draw 10% more buyers, +2% demand.'},
+    {id:'printsole',name:'3D-printed midsoles',      cost:380000, months:7, chance:0.65, req:['biomech','knit'], lvl:3, fx:{quality:0.03, cogs:()=>0.97}, desc:'Lattice soles printed to each runner: +0.03 quality, costs −3%.'},
+    {id:'esports',  name:'Gaming & digital sneakers',cost:300000, months:6, chance:0.70, req:['app','collab'], lvl:3, fx:{hype:1.12, demand:1.02}, desc:'Your shoes in the biggest games, with a real pair for every digital one: drops draw 12% more buyers, +2% demand.'},
+    {id:'olympic',  name:'Olympic sponsorship',      cost:700000, months:8, chance:0.65, req:['athletes','calendar'], lvl:4, fx:{demand:1.04, hype:1.10}, rep:6, desc:'Outfit a national team for the Games: +4% demand, drops draw 10% more buyers and a big reputation boost.'},
+    {id:'growshoe', name:'Grown biomaterial shoe',   cost:850000, months:9, chance:0.55, req:['circular','printsole'], lvl:4, fx:{cogs:()=>0.94, quality:0.03}, rep:5, desc:'Breakthrough: uppers grown from mycelium, soles from algae. Costs −6%, +0.03 quality and a big reputation boost.'},
+  ],
+  apps:[
+    {id:'crash',    name:'Crash reporting',          cost:20000,  months:2, chance:0.95, req:[], fx:{churn:0.97, sat:1}, desc:'Fix bugs before users write in: churn −3%, +1 satisfaction.'},
+    {id:'copilot',  name:'AI assistant prototype',   cost:60000,  months:3, chance:0.85, req:['analytics'], desc:'A helper inside the app. Unlocks the AI Plus add-on.'},
+    {id:'darkmode', name:'Accessibility & dark mode',cost:30000,  months:2, chance:0.95, req:[], fx:{sat:1, demand:1.01}, rep:1, desc:'Screen readers, big text and dark mode: +1 satisfaction, +1% installs.'},
+    {id:'aso',      name:'App store optimization',   cost:60000,  months:3, chance:0.90, req:['store'], lvl:1, fx:{demand:1.03}, desc:'Better screenshots, keywords and ratings prompts: +3% installs.'},
+    {id:'offline',  name:'Offline mode',             cost:80000,  months:3, chance:0.90, req:['scale'], lvl:1, fx:{churn:0.96, sat:1}, desc:'Works on the subway: churn −4%, +1 satisfaction.'},
+    {id:'invite',   name:'Group invites & sharing',  cost:70000,  months:3, chance:0.90, req:['referral'], lvl:1, fx:{viral:1.08}, desc:'Share a link, bring a friend in one tap: word of mouth +8%.'},
+    {id:'pricing',  name:'Price testing engine',     cost:150000, months:4, chance:0.85, req:['abtest','store'], lvl:2, fx:{arpu:1.05}, desc:'Find the price each market will pay: subscription revenue per user +5%.'},
+    {id:'serverless',name:'Serverless rewrite',      cost:200000, months:5, chance:0.75, req:['scale','security'], lvl:2, fx:{userCost:0.85}, desc:'Pay only for what runs: server costs −15%.'},
+    {id:'voice',    name:'Voice & multimodal input', cost:300000, months:6, chance:0.70, req:['ml','devices'], lvl:3, fx:{demand:1.03, quality:0.02}, desc:'Talk to it, show it a photo: +3% installs, +0.02 quality.'},
+    {id:'privacy',  name:'On-device privacy AI',     cost:320000, months:6, chance:0.70, req:['zerotrust','ml'], lvl:3, fx:{breach:0.6, churn:0.96}, rep:3, desc:'Your data never leaves the phone: breaches far less likely, churn −4% and a reputation boost.'},
+    {id:'agents',   name:'Autonomous AI agents',     cost:700000, months:8, chance:0.60, req:['genai','voice'], lvl:4, fx:{arpu:1.06, churn:0.94}, desc:'The app does the task for you: revenue per user +6%, churn −6%.'},
+    {id:'arglass',  name:'AR glasses platform',      cost:850000, months:9, chance:0.55, req:['agents','privacy'], lvl:4, fx:{demand:1.06, viral:1.10}, rep:3, desc:'Breakthrough: your app in front of everyone\'s eyes. +6% installs, word of mouth +10%.'},
+  ],
+  drinks:[
+    {id:'labels',   name:'Label redesign',           cost:25000,  months:2, chance:0.95, req:[], fx:{velocity:1.03}, desc:'Easier to spot on a crowded shelf: sales per store +3%.'},
+    {id:'carbonation',name:'Carbonation line',       cost:55000,  months:3, chance:0.90, req:[], desc:'Fine bubbles, long shelf life. Unlocks Sparkling Water.'},
+    {id:'sampling', name:'Sampling street teams',    cost:40000,  months:2, chance:0.95, req:[], fx:{demand:1.02}, desc:'Free cans at gyms and races: +2% demand.'},
+    {id:'cansize',  name:'Slim & mini can formats',  cost:80000,  months:3, chance:0.90, req:['lightweight'], lvl:1, fx:{velocity:1.04}, desc:'New sizes for new occasions: sales per store +4%.'},
+    {id:'convenience',name:'Convenience-store push', cost:100000, months:4, chance:0.85, req:['crm'], lvl:1, fx:{pitch:0.04, demand:1.02}, desc:'A team just for gas stations and corner shops: +4% pitch odds, +2% demand.'},
+    {id:'recyclable',name:'Infinitely recyclable cans',cost:90000,months:3, chance:0.85, req:['eco'], lvl:1, fx:{cogs:()=>0.99}, rep:3, desc:'Aluminum that comes back as aluminum: costs −1% and a reputation boost.'},
+    {id:'nutrilab', name:'Clinical nutrition trials',cost:200000, months:5, chance:0.75, req:['protein','sugarfree'], lvl:2, fx:{quality:0.03}, rep:2, desc:'Real studies behind the claims: +0.03 quality and a small reputation boost.'},
+    {id:'vending',  name:'Smart vending network',    cost:180000, months:5, chance:0.80, req:['cooler'], lvl:2, fx:{demand:1.03, netShare:0.01}, desc:'Machines in offices and stations that price by time of day: +3% demand, keep 1% more of the price.'},
+    {id:'concentrate',name:'Concentrate pods',       cost:320000, months:6, chance:0.70, req:['powder','aseptic'], lvl:3, fx:{cogs:()=>0.95}, rep:2, desc:'Ship the flavor, not the water: production costs −5% and a small reputation boost.'},
+    {id:'stadium',  name:'Stadium pouring rights',   cost:350000, months:6, chance:0.70, req:['teams'], lvl:3, fx:{demand:1.04}, rep:3, desc:'The only drink sold in the biggest arenas: +4% demand and a reputation boost.'},
+    {id:'globalbot',name:'Global bottling partners', cost:650000, months:8, chance:0.65, req:['plant','evfleet'], lvl:4, fx:{cogs:()=>0.95, velocity:1.05}, desc:'Licensed bottlers fill your drinks near every shelf: costs −5%, sales per store +5%.'},
+    {id:'microbiome',name:'Microbiome drinks',       cost:850000, months:9, chance:0.55, req:['biotech','nutrilab'], lvl:4, fx:{quality:0.04, demand:1.04}, rep:4, desc:'Breakthrough: drinks that feed good gut bacteria. +0.04 quality, +4% demand and a reputation boost.'},
+  ],
+  cars:[
+    {id:'photos',   name:'360° listing photos',      cost:20000,  months:2, chance:0.95, req:[], fx:{demand:1.02}, desc:'Every car shot inside and out: +2% customers.'},
+    {id:'tirecenter',name:'Tire & wheel center',     cost:50000,  months:3, chance:0.90, req:[], desc:'Tire bays and alignment racks. Unlocks the Tire & Wheel Center.'},
+    {id:'loaners',  name:'Loaner car fleet',         cost:45000,  months:2, chance:0.95, req:[], fx:{sat:2}, desc:'A free loaner for every service visit: +2 satisfaction.'},
+    {id:'tradein',  name:'Instant trade-in offers',  cost:80000,  months:3, chance:0.90, req:['recon'], lvl:1, fx:{demand:1.03}, desc:'An offer in two minutes from a photo: +3% customers.'},
+    {id:'bdc',      name:'Business development center',cost:90000,months:3, chance:0.90, req:['crm'], lvl:1, fx:{demand:1.02, prod:1.03}, desc:'A team that answers every lead in five minutes: +2% customers, salespeople 3% more productive.'},
+    {id:'nohaggle', name:'No-haggle pricing',        cost:70000,  months:3, chance:0.85, req:['online'], lvl:1, fx:{sat:3, cogs:p=>(p.id==='used'||p.id==='new')?1.005:1}, rep:2, desc:'One fair price on the windshield: +3 satisfaction and trust (small reputation boost), margins a hair thinner.'},
+    {id:'mobilesvc',name:'Mobile service vans',      cost:160000, months:4, chance:0.85, req:['express'], lvl:2, fx:{demand:1.02, sat:2}, desc:'Oil changes in the customer\'s driveway: +2% customers, +2 satisfaction.'},
+    {id:'auction',  name:'Wholesale auction desk',   cost:180000, months:5, chance:0.80, req:['recon','pricingai'], lvl:2, fx:{cogs:p=>(p.id==='used'||p.id==='cpo')?0.985:1}, desc:'Buy at auction with data, sell aged stock fast: used-car costs −1.5%.'},
+    {id:'chargenet',name:'Fast-charging network',    cost:320000, months:6, chance:0.70, req:['ev','solar'], lvl:3, fx:{demand:1.03}, rep:3, desc:'Public chargers at every lot: +3% customers and a reputation boost.'},
+    {id:'remotediag',name:'Remote diagnostics',      cost:280000, months:6, chance:0.70, req:['telematics','evsvc'], lvl:3, fx:{prod:1.06, sat:1}, desc:'Fix software problems over the air: technicians 6% more productive, +1 satisfaction.'},
+    {id:'ownbrand', name:'Own-brand EV line',        cost:750000, months:8, chance:0.60, req:['chargenet','fleet'], lvl:4, fx:{demand:1.04, cogs:p=>p.id==='ev'?0.95:1}, rep:4, desc:'Your own electric model built by a contract maker: +4% customers, EV costs −5% and a reputation boost.'},
+    {id:'mobility', name:'Mobility-as-a-service',    cost:850000, months:9, chance:0.55, req:['subs','remotediag'], lvl:4, fx:{demand:1.05, sat:2}, desc:'Breakthrough: one app for cars, rides and rentals. +5% customers, +2 satisfaction.'},
+  ],
+  grocery:[
+    {id:'shelfedge',name:'Electronic shelf labels',  cost:30000,  months:2, chance:0.95, req:[], fx:{prod:1.02}, desc:'Prices change from head office in seconds: staff 2% more productive.'},
+    {id:'mealkit_g',name:'Meal kit kitchen',         cost:50000,  months:3, chance:0.90, req:['freshprog'], desc:'Recipes and pre-cut ingredients in one box. Unlocks In-Store Meal Kits.'},
+    {id:'scangun',  name:'Scan-and-go handsets',     cost:40000,  months:2, chance:0.95, req:[], fx:{sat:1, prod:1.02}, desc:'Shoppers scan as they go: +1 satisfaction, staff 2% more productive.'},
+    {id:'bulk',     name:'Bulk & refill aisle',      cost:70000,  months:3, chance:0.90, req:['freshprog'], lvl:1, fx:{cogs:p=>p.id==='groceries'?0.99:1}, rep:3, desc:'Bring your own jar: groceries cost 1% less and a reputation boost.'},
+    {id:'ethnic',   name:'World foods aisle',        cost:80000,  months:3, chance:0.90, req:['private'], lvl:1, fx:{demand:1.03}, desc:'The spices and staples immigrant families want: +3% shoppers.'},
+    {id:'markdown', name:'Dynamic markdowns',        cost:90000,  months:3, chance:0.85, req:['pos'], lvl:1, fx:{cogs:p=>(p.id==='fresh'||p.id==='bakery')?0.96:1}, desc:'Prices drop as the sell-by date nears: fresh and bakery costs −4% from less waste.'},
+    {id:'darkstore',name:'Dark stores',              cost:220000, months:5, chance:0.80, req:['ecommerce','forecast'], lvl:2, fx:{prod:1.04, demand:1.02}, desc:'Warehouses just for online orders: staff 4% more productive, +2% shoppers.'},
+    {id:'retailmedia',name:'Retail media network',   cost:180000, months:5, chance:0.80, req:['tiers'], lvl:2, fx:{overhead:0.96}, desc:'Brands pay to advertise to your shoppers: overhead −4% from the ad income.'},
+    {id:'foodbank', name:'Zero-waste food bank link',cost:150000, months:4, chance:0.85, req:['coldchain','markdown'], lvl:3, fx:{cogs:()=>0.99}, rep:5, desc:'Everything unsold goes to people who need it: costs −1% and a big reputation boost.'},
+    {id:'ccstore',  name:'Climate-controlled lockers',cost:280000,months:6, chance:0.75, req:['darkstore'], lvl:3, fx:{demand:1.03, sat:1}, desc:'Pick up groceries any time from a cold locker: +3% shoppers, +1 satisfaction.'},
+    {id:'ownfarms', name:'Company-owned farms',      cost:700000, months:8, chance:0.60, req:['vertical','premiumpl'], lvl:4, fx:{cogs:p=>(p.id==='fresh'||p.id==='storebrand')?0.92:1, quality:0.02}, rep:4, desc:'Grow your own store brand: fresh and store-brand costs −8%, +0.02 quality.'},
+    {id:'healthcart',name:'Health-scored shopping',  cost:850000, months:9, chance:0.55, req:['personal','foodbank'], lvl:4, fx:{demand:1.04, sat:2}, rep:3, desc:'Breakthrough: every basket gets a health score and better swaps. +4% shoppers, +2 satisfaction.'},
+  ],
+  hotels:[
+    {id:'bedding',  name:'Premium bedding program',  cost:25000,  months:2, chance:0.95, req:[], fx:{sat:2}, desc:'The bed guests ask to buy: +2 satisfaction.'},
+    {id:'cowork',   name:'Lobby coworking',          cost:45000,  months:3, chance:0.90, req:[], desc:'Desks, coffee and fast Wi-Fi in the lobby. Unlocks Coworking Day Passes.'},
+    {id:'laundry',  name:'In-house laundry',         cost:60000,  months:2, chance:0.95, req:[], fx:{overhead:0.97}, desc:'Wash your own sheets: overhead −3%.'},
+    {id:'mobilekey',name:'Mobile check-in',          cost:70000,  months:3, chance:0.90, req:['pms'], lvl:1, fx:{prod:1.04, sat:1}, desc:'Skip the desk: staff 4% more productive, +1 satisfaction.'},
+    {id:'petfriendly',name:'Pet-friendly rooms',     cost:60000,  months:3, chance:0.90, req:[], lvl:1, fx:{demand:1.02}, desc:'Dog beds and a park map at check-in: +2% room nights.'},
+    {id:'localguide',name:'Local experiences desk',  cost:80000,  months:3, chance:0.90, req:['direct'], lvl:1, fx:{sat:1, demand:1.01}, desc:'Tours and tables at the best local spots: +1 satisfaction, +1% room nights.'},
+    {id:'groupsales',name:'Group & wedding sales',   cost:140000, months:4, chance:0.85, req:['meetings','events'], lvl:2, fx:{demand:1.03}, desc:'A team that books whole floors: +3% room nights.'},
+    {id:'iotroom',  name:'Smart rooms',              cost:200000, months:5, chance:0.80, req:['keyless','energy'], lvl:2, fx:{overhead:0.96, sat:1}, desc:'Lights and heat off when the room is empty: overhead −4%, +1 satisfaction.'},
+    {id:'longstay', name:'Extended-stay suites',     cost:280000, months:6, chance:0.75, req:['rentals','tiers'], lvl:3, fx:{demand:1.03, overhead:0.98}, desc:'Kitchenettes for guests staying a month: +3% room nights, fewer turnovers (overhead −2%).'},
+    {id:'privjet',  name:'Private aviation partnership',cost:320000,months:6,chance:0.70, req:['resort','signature'], lvl:3, fx:{quality:0.02}, rep:4, desc:'Fly straight to the resort: +0.02 quality and a reputation boost.'},
+    {id:'islands',  name:'Island & safari lodges',   cost:700000, months:8, chance:0.60, req:['retreats','netzero'], lvl:4, fx:{quality:0.03, demand:1.02}, rep:6, desc:'Remote lodges people save for years to visit: +0.03 quality, +2% room nights, big reputation boost.'},
+    {id:'spacehotel',name:'Orbital suite partnership',cost:850000,months:9, chance:0.50, req:['luxury','privjet'], lvl:4, fx:{demand:1.03}, rep:10, desc:'Breakthrough: your brand on a space station suite. +3% room nights and an enormous reputation boost.'},
+  ],
+  clothing:[
+    {id:'patterns', name:'Pattern grading software', cost:25000,  months:2, chance:0.95, req:[], fx:{quality:0.01, cogs:()=>0.99}, desc:'Every size cut from the same digital pattern: +0.01 quality, costs −1%.'},
+    {id:'swimlab',  name:'Swim fabric lab',          cost:55000,  months:3, chance:0.90, req:[], desc:'Chlorine-proof stretch fabrics. Unlocks Swimwear.'},
+    {id:'sizeinc',  name:'Inclusive sizing',         cost:40000,  months:2, chance:0.95, req:[], fx:{demand:1.02}, rep:2, desc:'Sizes 00 to 4X in every style: +2% demand and a small reputation boost.'},
+    {id:'dyelab',   name:'Waterless dyeing',         cost:90000,  months:3, chance:0.85, req:['sustain'], lvl:1, fx:{cogs:()=>0.99}, rep:3, desc:'Color without rivers of dye: costs −1% and a reputation boost.'},
+    {id:'uniforms', name:'Workwear & uniforms',      cost:90000,  months:3, chance:0.90, req:['wholesale'], lvl:1, fx:{demand:1.03}, desc:'Outfit hotels, airlines and restaurants: +3% demand.'},
+    {id:'livestream',name:'Livestream shopping',     cost:80000,  months:3, chance:0.90, req:['ecom'], lvl:1, fx:{hype:1.08, demand:1.01}, desc:'Hosts sell your drops live: drops draw 8% more buyers, +1% demand.'},
+    {id:'rfid',     name:'RFID item tracking',       cost:160000, months:4, chance:0.85, req:['fulfil','forecast'], lvl:2, fx:{holding:0.88, prod:1.04}, desc:'Every piece tagged: holding costs −12%, warehouse staff 4% more productive.'},
+    {id:'rental',   name:'Clothing rental club',     cost:180000, months:5, chance:0.80, req:['resale'], lvl:2, fx:{demand:1.02}, rep:2, desc:'Borrow outfits for a monthly fee: +2% demand and a small reputation boost.'},
+    {id:'digitwin', name:'Digital fashion & avatars',cost:280000, months:6, chance:0.70, req:['aidesign'], lvl:3, fx:{hype:1.12}, desc:'Every piece also sold as an outfit for game avatars: drops draw 12% more buyers.'},
+    {id:'recycfib', name:'Fiber-to-fiber recycling', cost:320000, months:6, chance:0.70, req:['resale','smartfab'], lvl:3, fx:{cogs:()=>0.96}, rep:4, desc:'Old clothes spun into new yarn: costs −4% and a reputation boost.'},
+    {id:'parisweek',name:'Paris fashion week',       cost:700000, months:8, chance:0.60, req:['runway','digitwin'], lvl:4, fx:{hype:1.15, demand:1.03}, rep:6, desc:'A slot on the official calendar: drops draw 15% more buyers, +3% demand and a big reputation boost.'},
+    {id:'biofabric',name:'Lab-grown silk & leather', cost:850000, months:9, chance:0.55, req:['recycfib','ondemand'], lvl:4, fx:{quality:0.04, cogs:()=>0.96}, rep:4, desc:'Breakthrough: luxury materials brewed, not farmed. +0.04 quality, costs −4% and a reputation boost.'},
+  ],
+};
+// One new product per industry, unlocked by research above.
+const RND_PRODUCTS = {
+  coffee:  {id:'plant',   name:'Plant-Based Menu',     ref:5.40, cost:1.30, attach:0.08, elast:0.8, beans:0.3, launch:15000, req:'plantlab', draw:0.02, cannib:{espresso:0.05}, desc:'Oat lattes and vegan bakes. Draws people who skipped you before; a few switch from regular espresso.'},
+  food:    {id:'plantfwd',name:'Plant-Forward Menu',   ref:10.50,cost:2.70, attach:0.10, elast:0.7, beans:0.3, launch:15000, req:'plantmenu', draw:0.02, cannib:{mains:0.06}, desc:'Vegetable dishes with real cravings behind them. Good margins; takes a little from the mains.'},
+  gym:     {id:'physio',  name:'Physio & Rehab',       ref:60,   cost:24,   attach:0.03, elast:0.8, beans:0, launch:25000, perLoc:12000, req:'physio', draw:0.015, desc:'Injury rehab with licensed physios, as a monthly add-on.'},
+  sneakers:{id:'slides',  name:'Recovery Slides',      ref:55,   cost:15,   attach:0.12, elast:1.0, beans:0.5, launch:30000, req:'foamlab', draw:0.05, desc:'Soft foam slides for after the run. Cheap to make, easy to add to the cart.'},
+  apps:    {id:'aiplus',  name:'AI Plus add-on',       ref:4.99, cost:0, fee:0.30, attach:0.020, elast:1.2, launch:30000, req:'copilot', draw:0.01, desc:'The AI assistant as a paid add-on. App stores keep 30%.'},
+  drinks:  {id:'sparkling',name:'Sparkling Water',     ref:1.79, cost:0.40, attach:0.10, elast:1.0, beans:0.4, launch:35000, req:'carbonation', draw:0.05, desc:'Flavored bubbles with no sugar. A big, crowded shelf.'},
+  cars:    {id:'tires',   name:'Tire & Wheel Center',  ref:650,  cost:410,  attach:0.05, elast:0.9, beans:0.1, launch:20000, perLoc:15000, req:'tirecenter', draw:0.01, desc:'New tires, wheels and alignments. Brings people in between car purchases.'},
+  grocery: {id:'mealkits',name:'In-Store Meal Kits',   ref:14,   cost:7.6,  attach:0.04, elast:0.9, beans:0.4, launch:20000, perLoc:5000, req:'mealkit_g', draw:0.015, desc:'Dinner for two in a box, ready in 20 minutes.'},
+  hotels:  {id:'cowork',  name:'Coworking Day Passes', ref:35,   cost:8,    attach:0.03, elast:1.0, beans:0, launch:15000, perLoc:8000, req:'cowork', draw:0.005, desc:'Locals and remote workers rent a desk in your lobby by the day.'},
+  clothing:{id:'swim',    name:'Swimwear',             ref:60,   cost:18,   attach:0.06, elast:1.0, beans:0.4, launch:50000, req:'swimlab', draw:0.05, desc:'Suits and board shorts. Sells hardest in spring and summer.'},
+};
+// Research programs that change how R&D itself works.
+const RND_SHARED2 = [
+  {id:'x_univ',   name:'University partnership', cost:60000,  months:3, chance:0.95, req:[], lvl:1, need:4, prog:true, desc:'Fund a professor\'s lab and get first look at what it finds: every project is 4% more likely to succeed.'},
+  {id:'x_open',   name:'Open innovation challenge',cost:120000,months:4, chance:0.90, req:['x_univ'], lvl:2, need:10, prog:true, desc:'Prize money for outsiders who solve your problems: every future project costs 10% less.'},
+  {id:'x_lab2',   name:'Second research campus', cost:700000, months:8, chance:0.80, req:['x_lab'], lvl:3, need:16, prog:true, desc:'A whole campus of researchers: one more R&D team.'},
+  {id:'x_moon',   name:'Moonshot fund',          cost:500000, months:6, chance:0.80, req:['x_skunk'], lvl:4, need:20, prog:true, desc:'Money set aside for the boldest bets: Breakthrough projects cost 30% less and are 8% more likely to succeed.'},
+];
+for (const id in RND_EXTRA){ const I=INDUSTRIES[id]; I.rnd.push(...RND_EXTRA[id], ...RND_SHARED2.map(x=>Object.assign({},x))); if (RND_PRODUCTS[id]) I.products.push(Object.assign({},RND_PRODUCTS[id])); }
 const INDUSTRY_IDS = Object.keys(INDUSTRIES);
 const NAME_HINTS = {coffee:'Northside Coffee',food:'Smoke & Salt Kitchen',gym:'Ironhouse Fitness',sneakers:'Stride Athletics',apps:'Pocketful Labs',drinks:'Peak Hydration',
   cars:'Riverside Motors',grocery:'Green Basket Market',hotels:'Lantern Lodge',clothing:'Plainsight Apparel'};
@@ -3842,8 +4008,8 @@ function groceryDemand(s,c,m){
 }
 
 // ---- R&D ----
-function rndSlots(c){ return 1 + (c.execs.cto?1:0) + (hasTech(c,'x_lab')?1:0); }
-function rndCost(s,c,proj){ return Math.round(proj.cost*priceLevel(s)*((c.research.failed[proj.id]||0)?0.6:1)*(c.bg==='engineer'?0.9:1)*(hasTech(c,'x_grants')?0.85:1)); }
+function rndSlots(c){ return 1 + (c.execs.cto?1:0) + (hasTech(c,'x_lab')?1:0) + (hasTech(c,'x_lab2')?1:0); }
+function rndCost(s,c,proj){ return Math.round(proj.cost*priceLevel(s)*((c.research.failed[proj.id]||0)?0.6:1)*(c.bg==='engineer'?0.9:1)*(hasTech(c,'x_grants')?0.85:1)*(hasTech(c,'x_open')?0.9:1)*((proj.lvl||0)>=4 && hasTech(c,'x_moon')?0.7:1)); }
 function rndMonths(c,proj){ let m=proj.months*(c.bg==='engineer'?0.75:1)*(hasTech(c,'x_skunk')?0.75:1); return m<proj.months ? Math.max(1,Math.round(m)) : proj.months; }
 // The highest company stage ever reached: research stays open after a bad year.
 function stageReached(s){ return Math.max(s.sizeMax??0, sizeTier(s)); }
@@ -3887,7 +4053,7 @@ function startResearch(s,id){
   return {ok:true};
 }
 function cancelResearch(s,id){ const c=player(s); c.research.active=c.research.active.filter(a=>a.id!==id); }
-function rndChance(c,proj){ return Math.min(0.98, proj.chance + (c.execs.cto? 0.12*c.execs.cto.skill/100 : 0) + (hasTech(c,'x_skunk')?0.05:0)); }
+function rndChance(c,proj){ return Math.min(0.98, proj.chance + (c.execs.cto? 0.12*c.execs.cto.skill/100 : 0) + (hasTech(c,'x_skunk')?0.05:0) + (hasTech(c,'x_univ')?0.04:0) + ((proj.lvl||0)>=4 && hasTech(c,'x_moon')?0.08:0)); }
 function bookResearch(s,c){ for (const a of c.research.active){ c.books.rnd += a.monthly; a.spent += a.monthly; } }
 function advanceResearch(s,c,ctx){
   const done=[];
@@ -10420,6 +10586,8 @@ function renderRnd(){
     const leads=BE.rndLeadsTo(S,x.id).filter(y=>!y.prog).map(y=>y.name), why=st==='locked'||st==='gated' ? BE.rndWhy(S,p,x) : '';
     const pill = st==='done'?'<span class="pill good">done</span>' : st==='active'?'<span class="pill warn">in progress</span>' : st==='gated'?'<span class="pill">🔒 stage</span>' : st==='locked'?'<span class="pill">locked</span>' : '<span class="pill info">ready</span>';
     const lvl = x.lvl ? `<span class="stagetag" data-tip="Opens when your company becomes a ${esc(BE.SIZE_STAGES[x.lvl].name.toLowerCase())}.">${esc(BE.SIZE_STAGES[x.lvl].name)}</span>` : '';
+    if (UIP.rndCompact && x.prog==null) return `<div class="tech compact ${st}${x.lvl>=4?' capstone':''}"><div class="row between" style="gap:6px;align-items:center"><b data-tip="${esc(x.desc+(why?' '+why:'')+(leads.length?' Leads to: '+leads.join(', ')+'.':''))}">${esc(x.name)}</b>${pill}</div>
+      ${st==='done'?'':`<div class="row between" style="font-size:12px;gap:6px;margin-top:4px"><span class="mono">${fmtMoney(cost)} · ${mo} mo · ${Math.round(ch*100)}%</span>${st==='available'?`<button class="btn sm primary" data-rnd="${x.id}" ${busy||p.cash<cost/mo?'disabled':''}>Start</button>`:''}</div>`}</div>`;
     return `<div class="tech ${st}${x.lvl>=4?' capstone':''}"><div class="row between" style="gap:6px;align-items:flex-start"><b>${esc(x.name)}</b>${pill}</div>${lvl}
       <div class="hint" style="margin:4px 0 6px">${esc(x.desc)}</div>
       ${st==='done'?`<div class="hint" style="margin:0">Finished ${dateLabel(S,p.tech[x.id])}</div>`:`<div class="row between" style="font-size:12px;gap:6px"><span class="mono">${fmtMoney(cost)} · ${mo} mo · ${Math.round(ch*100)}%${fails?` <span class="warn">(retry)</span>`:''}</span>
@@ -10455,7 +10623,7 @@ function renderRnd(){
     </div>
     <div class="sp"></div>
     <div class="card"><h3>Tech tree<span class="r">each column needs something from the one before it</span></h3>
-      <div class="chips" style="margin-bottom:10px">${chips}</div>
+      <div class="row between" style="margin-bottom:10px;gap:8px;flex-wrap:wrap"><div class="chips">${chips}</div><button class="chip ${UIP.rndCompact?'on':''}" data-rndc="1" data-tip="Show only each project's name, status and cost. Hover a name for the details. Remembered between visits.">Compact view</button></div>
       <div class="techtree">${cols.map((c,i)=>{ const v=c.filter(show); return `<div class="tcol"><div class="tcolh">${RND_COLS[i]} <span class="dim">${c.filter(x=>BE.rndState(S,p,x)==='done').length}/${c.length}</span></div>${v.map(card).join('')||'<p class="muted" style="font-size:12px">Nothing here.</p>'}</div>`; }).join('')}</div></div>
     <div class="sp"></div>
     <div class="card"><h3>Research programs<span class="r">change how R&amp;D itself works</span></h3>
@@ -12373,7 +12541,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -12477,6 +12645,7 @@ document.addEventListener('click', e=>{
     if (r.result==='accepted') confetti(); return; }
   if (d.rnd){ const r=BE.startResearch(S,d.rnd); afterAction(r.ok?'Project started.':r.why); return; }
   if (d.rndf){ rndFilter=d.rndf; renderScreen(); return; }
+  if (d.rndc){ UIP.rndCompact=!UIP.rndCompact; uiSave(); renderScreen(); return; }
   if (d.rndrush){ const r=BE.rushResearch(S,d.rndrush); afterAction(r.ok?`Rushed: about ${r.left} month${r.left>1?'s':''} to go.`:r.why); return; }
   if (d.rndcancel){ askConfirm('Cancel this project?','Money already spent is lost.',()=>{ BE.cancelResearch(S,d.rndcancel); afterAction('Project cancelled.'); },'Cancel project'); return; }
   if (d.prodlaunch){ const pr=IND().products.find(x=>x.id===d.prodlaunch); askConfirm(`Launch ${pr.name}?`,`${fmtMoney(BE.launchCost(S,P(),pr))} now for recipes, training and promotion. ${esc(pr.desc||'')}`,()=>{ const r=BE.launchProduct(S,pr.id); afterAction(r.ok?pr.name+' is on the menu.':r.why); },'Launch'); return; }

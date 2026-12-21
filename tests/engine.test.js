@@ -595,6 +595,30 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   ok(p.shows.attended===1 && p.shows.log.length===1 && BE.scouting(p,s.t), 'the show happens; scouting shows rivals: '+(p.shows.log[0]||{}).text);
   ok(s.debugLog.length===0, 'books reconcile with trade shows');
 }
+
+// 7zb. R&D part two: every industry has a deep tree, a new product behind research, and the new research programs work
+for (const ind of BE.INDUSTRY_IDS){ const I=BE.INDUSTRIES[ind], ids=new Set(I.rnd.map(x=>x.id));
+  ok(I.rnd.length>=40 && ids.size===I.rnd.length, ind+': at least 40 unique R&D projects ('+I.rnd.length+')');
+  ok(I.rnd.every(x=>(x.req||[]).every(r=>ids.has(r))), ind+': every prerequisite exists');
+  ok([0,1,2,3,4].every(l=>I.rnd.some(x=>(x.lvl||0)===l && !x.prog)), ind+': projects at every company stage');
+  const np=I.products.find(p=>p.req && I.rnd.find(x=>x.id===p.req && /Unlocks/.test(x.desc)) && ['plant','plantfwd','physio','slides','aiplus','sparkling','tires','mealkits','cowork','swim'].includes(p.id));
+  ok(np, ind+': a new product unlocked by new research');
+  if (!np) continue;
+  const g=grownGame('rnd2-'+ind,18,{industry:ind},(s,p)=>true), s=g.s, p=BE.player(s); if (s.gameOver) continue; s.pendingDecisions=[];
+  p.cash+=1e6; p.books.cashStart+=1e6; p.paidIn+=1e6;
+  ok(!BE.launchProduct(s,np.id).ok, ind+': '+np.name+' needs its research first');
+  p.tech[np.req]=true; const r=BE.launchProduct(s,np.id); ok(r.ok && p.products[np.id], ind+': launch '+np.name+' '+(r.why||''));
+  for (let m=0;m<3;m++){ while (s.pendingDecisions.length) BE.resolveDecision(s,0,0); BE.endMonth(s); }
+  ok(s.debugLog.length===0, ind+': books reconcile with '+np.name);
+}
+{ const g=grownGame('rnd2x',12,{},(s,p)=>true), s=g.s, p=BE.player(s), I=BE.INDUSTRIES[s.industry];
+  const bt=I.rnd.find(x=>x.lvl===4 && !x.prog), fd=I.rnd.find(x=>!x.lvl && !x.prog);
+  const slots=BE.rndSlots(p), c4=BE.rndCost(s,p,bt), ch4=BE.rndChance(p,bt), c0=BE.rndCost(s,p,fd), ch0=BE.rndChance(p,fd);
+  p.tech.x_univ=true; p.tech.x_open=true; p.tech.x_lab2=true; p.tech.x_moon=true;
+  ok(BE.rndSlots(p)===slots+1, 'second research campus adds a team');
+  ok(Math.abs(BE.rndCost(s,p,fd)/c0-0.9)<0.01 && Math.abs(BE.rndCost(s,p,bt)/c4-0.63)<0.01, 'open innovation and the moonshot fund cut costs');
+  ok(BE.rndChance(p,fd)>=Math.min(0.98,ch0+0.039) && BE.rndChance(p,bt)>=Math.min(0.98,ch4+0.119), 'university and moonshot raise the odds');
+}
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

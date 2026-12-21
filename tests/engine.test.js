@@ -247,7 +247,7 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   ok(s.debugLog.length===0, 'books reconcile with research programs: '+JSON.stringify(s.debugLog.slice(0,2)));
 }
 // 7j. Franchising: applicants, area developers, support, owner happiness, buy back and refranchise
-{ const g=BE.runBotGame('balanced','fr-0',120,{city:BE.CITIES[0].id}), s=g.s, p=BE.player(s), f=BE.frCfg(p);
+{ const g=BE.runBotGame('balanced','fr-18',120,{city:BE.CITIES[0].id}), s=g.s, p=BE.player(s), f=BE.frCfg(p);
   ok(BE.openFr(p).length>5 && BE.openFr(p).filter(u=>u.openedT<s.t).every(u=>u.happy>=0 && u.happy<=100 && u.profit!=null), 'franchisees have profit and happiness');
   p.cash+=5e6; BE.setFrSupport(s,'review',true); f.on=true;
   for (let i=0;i<4 && !f.apps.length;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }

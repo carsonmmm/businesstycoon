@@ -2206,6 +2206,7 @@ function locCapacity(s,c,loc){
   const prod = (0.85 + 0.3*loc.morale/100)*mgrFx(s,c,loc).prod;
   let staffCap = loc.staff.fte * st.perFTE * F.perFTE * prod;
   if (loc.staff.fte < minCrew) staffCap *= loc.staff.fte/minCrew;
+  if (loc.strike) staffCap *= 0.2;   // a skeleton crew while the union is out
   const base = loc.hq && ind.model==='shelf' ? copackCap(s,c) : ind.site.capacity * site.cap * F.cap * loc.capMult * techFx(s,c).capacity;
   const equipCap = base * (0.6+0.4*loc.condition) * modMult(s,'capacity',loc.cityId,c.id,loc.id);
   return {capacity:Math.max(0,Math.min(staffCap,equipCap)), staffCap, equipCap};
@@ -2469,7 +2470,7 @@ function fulfilShelf(s,P){
 }
 
 /* ------------------------------ BOOKS ------------------------------- */
-function wageCost(s,loc){ const st=IND(s).staff; return loc.staff.fte*cityWage(s,loc.cityId)*loc.staff.wage*st.hours*1.15; }
+function wageCost(s,loc){ const st=IND(s).staff; return loc.staff.fte*cityWage(s,loc.cityId)*loc.staff.wage*st.hours*1.15*(loc.strike?0.25:1); }
 function locOverhead(s,loc,revenue,c){
   const fx = c ? techFx(s,c) : null, tech = fx ? fx.overhead : 1;
   const fee = Math.max(0,(IND(s).cardFee??0.03) + (fx ? fx.cardFee : 0));
@@ -2492,7 +2493,7 @@ function bookMonth(s,c,m){
       // headcount changes vs. the start of the month: new hires cost recruiting, cuts cost severance
       const dF = loc.staff.fte - (loc.fteStart ?? loc.staff.fte);
       if (dF>0) L.hiring += dF*900*priceLevel(s);
-      if (dF<0){ L.hiring += -dF*cityWage(s,loc.cityId)*loc.staff.wage*IND(s).staff.hours*0.5; loc.laidOff = -dF; } else loc.laidOff = 0;
+      if (dF<0){ L.hiring += -dF*cityWage(s,loc.cityId)*loc.staff.wage*IND(s).staff.hours*(loc.union?1:0.5); loc.laidOff = -dF; }   // union contracts double severance else loc.laidOff = 0;
       L.benefits = benefitCost(s,c,loc);
       L.mgr = loc.manager ? loc.manager.salary : 0;
       L.rent = loc.own ? 0 : loc.rent;
@@ -2532,6 +2533,7 @@ function bookMonth(s,c,m){
   if (c.isPlayer && c.divisions && c.divisions.length) bookDivisions(s,c,b);   // other businesses you own
   if (c.isPlayer && c.re) bookRealEstate(s,c,b);   // buildings and investment property
   if (c.isPlayer && c.board) b.overhead+=boardFeesMonthly(c);   // independent directors' retainers
+  if (c.isPlayer && c.labor) b.overhead+=laborFees(s,c);   // labor-management committees
   // one-off revenue (catering etc.)
   if (b.extraRevenue){ b.revenue+=b.extraRevenue; b.revByProduct.other=(b.revByProduct.other||0)+b.extraRevenue; b.cogs+=b.extraCogs; }
   b.marketing += marketingSpend(c);
@@ -2607,7 +2609,8 @@ function updatePeople(s,c,m){
   for (const loc of openLocs(c).concat(openFr(c))){
     const r = m.locs[loc.id]; if (!r) continue;
     const u = r.util, fx = r.fx || mgrFx(s,c,loc);
-    let target = 55 + 120*(loc.staff.wage-1) + fx.morale + (c.people.culture-30)/2 + (loc.union?6:0);
+    let target = 55 + 120*(loc.staff.wage-1) + fx.morale + (c.people.culture-30)/2 + (loc.union?6:0) - (loc.strike?15:0)
+      + (c.labor ? (c.labor.stance==='coop'&&loc.union?3:0) - (c.labor.stance==='hard'?3:0) : 0);
     if (u>0.9) target -= 90*Math.min(0.6,u-0.9);
     if (u<0.45) target -= 6;
     target = clamp(target,5,100);
@@ -4528,6 +4531,37 @@ const EVENTS = [
    {label:'Give a little', desc:(s,d)=>`${fmtMoney(d.amt*0.1)}.`, cost:()=>0, resolve:(s,d)=>{ donate(s,Math.min(d.amt*0.1,s.founder.cash),d.cause); return 'A polite thank-you.'; }},
    {label:'Send regrets', desc:'', cost:()=>0, resolve:()=>'You skip it.'},
   ]},
+ // ---- labor unions ----
+ {id:'labor_talks', cat:'People', choice:true, weight:()=>0,
+  title:'Union contract talks',
+  text:(s,d)=>{ const n=unionLocs(player(s)).length; return d.first ? `Staff at your ${n} union location${n===1?'':'s'} want their first contract. The union asks for a ${fmtPct(d.demand,1)} raise, locked in for three years.` : `The union contract is up. For the next three years the union asks for a ${fmtPct(d.demand,1)} raise across ${n} location${n===1?'':'s'}.`; },
+  data:()=>({}), options:[
+   {label:'Accept', desc:(s,d)=>`A ${fmtPct(d.demand,1)} raise at every union location. No risk of a strike.`, cost:()=>0, resolve:(s,d)=>{ signContract(s,player(s),d.demand); return 'Deal. Everyone shakes hands.'; }},
+   {label:'Meet them halfway', desc:(s,d)=>`Offer ${fmtPct(d.demand/2,1)}. About ${Math.round(talksOdds(s,player(s),'half')*100)}% chance they take it; otherwise they strike.`, cost:()=>0,
+    resolve:(s,d)=>{ const c=player(s); if (chance(s,talksOdds(s,c,'half'))){ signContract(s,c,Math.round(d.demand*0.5*200)/200); return 'After a long night, they take it.'; } startStrike(s,c,d.demand); return 'They walk out. The strike begins.'; }},
+   {label:'Hold firm at 1%', desc:(s,d)=>`About ${Math.round(talksOdds(s,player(s),'firm')*100)}% chance they accept; otherwise they strike.`, cost:()=>0,
+    resolve:(s,d)=>{ const c=player(s); if (chance(s,talksOdds(s,c,'firm'))){ signContract(s,c,0.01); return 'They grumble, but they sign.'; } startStrike(s,c,d.demand); return 'They walk out. The strike begins.'; }},
+  ]},
+ {id:'labor_strike', cat:'People', choice:true, weight:()=>0,
+  title:'The strike goes on',
+  text:(s,d)=>`Month ${d.months} of the strike. Your union locations run on skeleton crews, customers are crossing picket lines, and reporters are calling. The union still wants ${fmtPct(d.demand,1)}.`,
+  data:()=>({}), options:[
+   {label:'Give them what they asked', desc:(s,d)=>`A ${fmtPct(d.demand,1)} raise. The strike ends now.`, cost:()=>0, resolve:(s,d)=>{ signContract(s,player(s),d.demand); return 'The picket lines come down.'; }},
+   {label:'Offer a middle deal', desc:(s,d)=>`${fmtPct(d.demand/2,1)}. About ${Math.round(clamp(0.3+0.12*d.months,0,0.95)*100)}% chance they take it.`, cost:()=>0,
+    resolve:(s,d)=>{ if (chance(s,clamp(0.3+0.12*d.months,0,0.95))){ signContract(s,player(s),Math.round(d.demand*0.5*200)/200); return 'They vote to accept. Back to work.'; } return 'The members vote it down. The strike goes on.'; }},
+   {label:'Wait them out', desc:(s,d)=>`Their strike fund is running low. About ${Math.round(clamp(0.08*d.months,0,0.6)*100)}% chance they give up and take 1%.`, cost:()=>0,
+    resolve:(s,d)=>{ const c=player(s); if (chance(s,clamp(0.08*d.months,0,0.6))){ signContract(s,c,0.01); for (const l of unionLocs(c)) l.morale=clamp(l.morale-10,0,100); return 'The union caves. Staff return angry.'; } return 'The picket lines hold.'; }},
+  ]},
+ {id:'labor_complaint', cat:'People', choice:true, weight:()=>0,
+  title:'An unfair labor practice charge',
+  text:(s,d)=>`The union says your consultants crossed the line in ${CITY[findLoc(s,d.loc).cityId].name}: threats, surveillance, captive meetings. It has filed a charge with the labor board.`,
+  data:()=>({}), options:[
+   {label:'Settle', desc:'Pay back wages, post a notice and move on.', cost:s=>Math.round(25000*priceLevel(s)), resolve:s=>'Settled. The notice stays up for sixty days.'},
+   {label:'Fight it', desc:'Win and pay nothing; lose and pay more, in public.', cost:()=>0,
+    resolve:s=>{ if (chance(s,0.55)){ return 'The board dismisses the charge.'; } const c=player(s), amt=Math.round(60000*priceLevel(s)); payNow(c,amt,'other','Labor board ruling'); c.rep=clamp(c.rep-3,0,100); return `You lose. The ruling costs ${fmtMoney(amt)} and makes the news.`; }},
+  ]},
+ {id:'labor_award', cat:'People', choice:false, weight:s=>{ const L=player(s).labor; return L&&L.stance==='coop'&&unionLocs(player(s)).length&&!L.strike?0.12:0; },
+  apply:s=>{ repA(s,3); morA(s,2); return `A workers' rights group names ${player(s).name} one of the fairest employers in the industry.`; }},
  // ---- the board ----
  {id:'bd_coach', cat:'Problem', choice:true, cd:12, weight:s=>{ const k=boardConf(s); return k!=null && k<38 ? 0.5 : 0; },
   title:'The board wants a CEO coach', text:s=>`Two directors corner you after the meeting. They want you to work with an executive coach of their choosing, at the company's expense.`,
@@ -4836,7 +4870,7 @@ const EVENTS = [
       return 'The threat fizzles. Resentment lingers.'; }},
   ]},
  {id:'union', cat:'People', choice:true,
-  weight:s=>{ const l=pLoc(s); return l && !l.union && l.lowMorale>=4 ? 1.2 : 0; },
+  weight:()=>0,   // replaced by organizing drives (labor unions update); kept so old saves can still resolve it
   title:'Union vote',
   data:s=>({loc:pLoc(s).id}),
   text:(s,d)=>`After months of low morale, your ${CITY[findLoc(s,d.loc).cityId].name} baristas have filed for a union election.`,
@@ -6452,6 +6486,111 @@ function lifeMonth(s,ctx){
       const text=`${F.name} gives ${fmtMoney(g)} to ${CAUSES[F.cause].name.toLowerCase()} causes.`; addNews(s,text,'player',k>0.5); if (k>0.5) ctx.headlines.push({text,kind:'player',w:2}); } }
   L.hist.push({t:s.t, wb:Math.round(L.wb)}); if (L.hist.length>120) L.hist.shift();
 }
+/* ------------------------------ LABOR UNIONS ------------------------ */
+// Unhappy, underpaid staff organize. Drives, votes, a master contract, talks every three years, and strikes.
+const LABOR_STANCES = {
+  neutral:{name:'Neutral', desc:'Follow the law, no more, no less.'},
+  coop:{name:'Cooperative', desc:'Labor-management committees at every union location. Costs money each month; union staff are happier and talks go better.'},
+  hard:{name:'Hard line', desc:'Discourage organizing at every turn. Drives lose steam, but every location feels it and talks get tougher.'},
+};
+const DRIVE_MONTHS=3, CONTRACT_MONTHS=36;
+function laborState(c){ return c.labor ||= {stance:'neutral', drives:[], contract:null, strike:null, log:[], signed:0, strikes:0, nid:1, goodwill:0}; }
+function unionLocs(c){ return openLocs(c).filter(l=>l.union); }
+function strikeOn(loc){ return !!(loc && loc.strike); }
+function unionWageFloor(c,loc){ return loc.union ? (loc.uFloor||0) : 0; }
+function laborFees(s,c){ const L=c.labor; return L && L.stance==='coop' ? unionLocs(c).length*1500*priceLevel(s) : 0; }
+function setLaborStance(s,k){ if (!LABOR_STANCES[k]) return {ok:false, why:'Unknown stance'}; const L=laborState(player(s)); L.stance=k;
+  return {ok:true, msg:`Labor relations: ${LABOR_STANCES[k].name}.`}; }
+function driveFor(c,locId){ return c.labor ? c.labor.drives.find(d=>d.loc===locId) : null; }
+function startDrive(s,c,loc,ctx){
+  const L=laborState(c); if (loc.union || driveFor(c,loc.id)) return null;
+  const d={id:'dr'+(L.nid++), loc:loc.id, support:Math.round(40+rnd(s)*14), t:s.t, listened:false, consult:false};
+  L.drives.push(d);
+  const text=`Staff at ${c.name}'s ${CITY[loc.cityId].name} ${locKind(s,loc)} launch a union drive. A vote is due in ${DRIVE_MONTHS} months.`;
+  addNews(s,text,'player',true); if (ctx) ctx.headlines.push({text,kind:'player',w:4});
+  return d;
+}
+function unionize(s,c,loc,voluntary){
+  const L=laborState(c); loc.union=true; loc.lowMorale=0;
+  const lvl=L.contract ? L.contract.level : 0; loc.staff.wage=round2(Math.max(loc.staff.wage,lvl)); loc.uFloor=loc.staff.wage;
+  loc.morale=clamp(loc.morale+(voluntary?12:6),0,100);
+  L.drives=L.drives.filter(d=>d.loc!==loc.id);
+  if (voluntary) L.goodwill=Math.min(0.2,L.goodwill+0.1);
+  if (!L.contract && !L.talksDue) L.talksDue=s.t+1;   // the first contract is negotiated next month
+}
+function driveAction(s,did,act){
+  const c=player(s), L=laborState(c), d=L.drives.find(x=>x.id===did); if (!d) return {ok:false, why:'No such drive'};
+  const loc=findLoc(s,d.loc); if (!loc) return {ok:false, why:'Location gone'};
+  const pl=priceLevel(s), city=CITY[loc.cityId].name;
+  if (act==='listen'){ if (d.listened) return {ok:false, why:'You already held listening sessions here'};
+    const cost=Math.round(5000*pl); if (c.cash<cost) return {ok:false, why:'Not enough cash'};
+    payNow(c,cost,'other','Listening sessions'); d.listened=true; d.support=clamp(d.support-6,0,100); loc.morale=clamp(loc.morale+8,0,100);
+    return {ok:true, msg:`You spend a week in ${city} listening. Morale lifts and some staff cool on the union.`}; }
+  if (act==='consult'){ if (d.consult) return {ok:false, why:'The consultants are already on site'};
+    const cost=Math.round(15000*pl); if (c.cash<cost) return {ok:false, why:'Not enough cash'};
+    payNow(c,cost,'other','Labor consultants'); d.consult=true; d.support=clamp(d.support-12,0,100); loc.morale=clamp(loc.morale-4,0,100); c.rep=clamp(c.rep-1,0,100);
+    if (chance(s,0.3)) s.pendingDecisions.push({id:'labor_complaint', t:s.t, data:{loc:loc.id}});
+    return {ok:true, msg:`Consultants run mandatory meetings in ${city}. Support for the union drops, and so does the mood.`}; }
+  if (act==='recognize'){ unionize(s,c,loc,true); L.log.unshift({t:s.t, text:`Recognized the union in ${city} without a vote.`});
+    addNews(s,`${c.name} voluntarily recognizes the union at its ${city} ${locKind(s,loc)}.`,'player',true);
+    return {ok:true, msg:`You recognize the union in ${city}. Staff cheer; contract talks start next month.`}; }
+  return {ok:false, why:'Unknown action'};
+}
+function talksDemand(s,c){
+  const n=openLocs(c).length||1, share=unionLocs(c).length/n, h=s.history.months.slice(-12), rev=sum(h.map(x=>x.rev)), ni=sum(h.map(x=>x.ni));
+  return Math.round((0.035+share*0.04+(rev>0&&ni/rev>0.08?0.02:0)+rnd(s)*0.025)*200)/200;
+}
+function talksOdds(s,c,kind){
+  const L=laborState(c), U=unionLocs(c), mor=U.length? sum(U.map(l=>l.morale))/U.length : 55;
+  const p=0.45+L.goodwill+(L.stance==='coop'?0.15:L.stance==='hard'?-0.15:0)+(mor-55)/100;
+  return clamp(kind==='half'?p:p-0.3,0.05,0.9);
+}
+function signContract(s,c,raise){
+  const L=laborState(c), lvl=L.contract?L.contract.level:1;
+  for (const l of unionLocs(c)){ l.staff.wage=round2(l.staff.wage*(1+raise)); l.uFloor=l.staff.wage; l.strike=false; l.morale=clamp(l.morale+(raise>0.03?6:2),0,100); }
+  L.contract={raise, t:s.t, ends:s.t+CONTRACT_MONTHS, level:round2(Math.max(1,lvl)*(1+raise))}; L.signed++; L.talksDue=null;
+  const wasStrike=!!L.strike; L.strike=null;
+  L.log.unshift({t:s.t, text:`Signed a ${CONTRACT_MONTHS/12}-year contract with a ${fmtPct(raise,1)} raise${wasStrike?' after a strike':''}.`}); L.log=L.log.slice(0,10);
+  addNews(s,`${c.name} and its union sign a new contract: ${fmtPct(raise,1)} raises${wasStrike?'. The strike is over':''}.`,'player',true);
+}
+function startStrike(s,c,demand){
+  const L=laborState(c); L.strike={t:s.t, demand, months:0}; L.strikes++;
+  for (const l of unionLocs(c)) l.strike=true;
+  L.log.unshift({t:s.t, text:`Talks failed. Union staff walked out.`});
+  const text=`Workers at ${c.name} go on strike at ${unionLocs(c).length} location${unionLocs(c).length===1?'':'s'}.`; addNews(s,text,'player',true);
+}
+function laborEnforce(s){ const c=player(s); for (const l of c.locations) if (l.union && l.uFloor && l.staff.wage<l.uFloor) l.staff.wage=l.uFloor; }
+function laborMonth(s,ctx){
+  const c=player(s), L=laborState(c), pl=priceLevel(s);
+  // strikes drag on
+  if (L.strike){ const S=L.strike; S.months++; c.rep=clamp(c.rep-1.5,0,100);
+    for (const l of unionLocs(c)){ l.strike=true; l.morale=clamp(l.morale-3,0,100); }
+    if (!unionLocs(c).length){ L.strike=null; }
+    else if (S.months>=6){ signContract(s,c,Math.round(S.demand*0.5*200)/200); ctx.headlines.push({text:'Mediators end the strike.',kind:'player',w:5}); }
+    else if (!s.pendingDecisions.some(d=>d.id==='labor_strike')) s.pendingDecisions.push({id:'labor_strike', t:s.t, data:{demand:S.demand, months:S.months}});
+  }
+  // drives move toward a vote
+  for (const d of L.drives.slice()){ const loc=findLoc(s,d.loc); if (!loc || loc.status!=='open' || loc.union){ L.drives=L.drives.filter(x=>x!==d); continue; }
+    d.support=clamp(d.support+(52-loc.morale)/6+(loc.staff.wage<1?2:0)-(loc.staff.wage>1.1?2:0)+(L.stance==='hard'?-3:L.stance==='coop'?1:0)+gauss(s)*3,3,97);
+    if (s.t-d.t>=DRIVE_MONTHS){ const city=CITY[loc.cityId].name; L.drives=L.drives.filter(x=>x!==d);
+      if (d.support>50){ unionize(s,c,loc,false); L.log.unshift({t:s.t, text:`${city} voted to unionize (${Math.round(d.support)}%).`});
+        const text=`${c.name}'s ${city} staff vote ${Math.round(d.support)}% for a union.`; addNews(s,text,'player',true); ctx.headlines.push({text,kind:'player',w:5}); }
+      else { loc.driveCd=s.t+12; if (L.stance==='hard') loc.morale=clamp(loc.morale-5,0,100);
+        L.log.unshift({t:s.t, text:`${city} voted against a union (${Math.round(d.support)}% for).`});
+        addNews(s,`The union vote at ${c.name}'s ${city} ${locKind(s,loc)} fails, ${Math.round(d.support)}% to ${100-Math.round(d.support)}%.`,'player',false); }
+      L.log=L.log.slice(0,10); } }
+  // new drives: months of low morale, worse pay, and a union elsewhere in the company make it likelier
+  const hasUnion=unionLocs(c).length>0;
+  for (const loc of openLocs(c)){ if (loc.union || driveFor(c,loc.id) || (loc.driveCd||0)>s.t) continue;
+    let p = loc.lowMorale>=3 ? 0.1 : (hasUnion && loc.morale<55 ? 0.02 : 0);
+    if (loc.staff.wage<0.97) p*=1.5; if (L.stance==='hard') p*=0.7; if (loc.hq && isBrand(s)) p*=0.5;
+    if (p>0 && chance(s,p)) startDrive(s,c,loc,ctx); }
+  // contracts expire; the first contract follows the first union
+  if (L.contract && s.t>=L.contract.ends && !L.talksDue && !L.strike) L.talksDue=s.t;
+  if (L.talksDue!=null && s.t>=L.talksDue && !L.strike && unionLocs(c).length && !s.pendingDecisions.some(d=>d.id==='labor_talks')){
+    L.talksDue=s.t+99; s.pendingDecisions.push({id:'labor_talks', t:s.t, data:{demand:talksDemand(s,c), first:!L.contract}}); }
+  if (!unionLocs(c).length && L.talksDue!=null){ L.talksDue=null; }
+}
 /* ------------------------------ BOARD OF DIRECTORS ------------------ */
 // Outside investors or a stock listing bring a board. It meets every quarter, asks for promises and remembers them.
 const BOARD_AGENDAS = {
@@ -6824,6 +6963,7 @@ function checkChallengeEnd(s,ctx){
 /* ------------------------------ ACHIEVEMENTS (stage 8) -------------- */
 const ttm=h=>sum(h.slice(-12).map(x=>x.rev));
 const ACHIEVEMENTS = [
+  {id:'commonground', name:'Common Ground', desc:'Sign three union contracts without a single strike.', test:(s)=>{ const L=player(s).labor; return !!(L&&L.signed>=3&&L.strikes===0); }},
   {id:'promises', name:'Promise Keeper', desc:'Keep six promises to your board in a row.', test:(s)=>!!(player(s).board&&player(s).board.streak>=6)},
   {id:'landlord', name:'Landlord', desc:'Own five properties: buildings or investment property.', test:(s)=>{ const p=player(s); return p.locations.filter(l=>l.own).length+((p.re||{}).props||[]).length>=5; }},
   {id:'globe8', name:'Around the World', desc:'Operate in all eight international regions at once.', test:(s)=>Object.keys(player(s).intl||{}).length>=8},
@@ -7085,6 +7225,7 @@ function endMonth(s){
   if (s.pendingDecisions.length) return {blocked:'decision'};
   if (s.execReview && s.t>s.execReview.t+1) resolveExecReview(s,{});   // a review left unanswered: everyone keeps their job, nothing changes
   const p = player(s);
+  laborEnforce(s);   // union wage floors hold whatever the sliders say
   const prevRec = s.history.months[s.history.months.length-1] || null;
   const ctx = {headlines:[], milestones:[], checks:[]};
   // contracts from earlier decisions book revenue this month
@@ -7117,6 +7258,7 @@ function endMonth(s){
   intlMonth(s);   // currencies move
   if (p.alive) legacyMonth(s);   // the CEO ages
   if (p.alive) supplyMonth(s,ctx);   // contracts expire; a vendor may miss next month's deliveries
+  if (p.alive) laborMonth(s,ctx);   // union drives, votes, contract talks and strikes
   if (p.alive && s.t%12===11) startExecReview(s,ctx);   // December closes the year: time for executive reviews
   if (p.alive) boardMonth(s,ctx);   // the board meets at the end of each quarter
   // 7. rival AI turns
@@ -7829,7 +7971,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
-  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
+  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
@@ -8206,6 +8348,8 @@ function alerts(){
   if (S.gameOver && S.gameOver.reason!=='bankrupt') return [{cls:S.gameOver.reason==='ousted'?'bad':'good', text:{sold:'You sold the company.',retired:'You retired.',complete:'The challenge is over: '+(S.score?S.score.total+' points, grade '+S.score.grade+'.':''),ousted:'The board voted you out.'}[S.gameOver.reason]+' Look around, then start again from the main menu.', act:'menu', btn:'Main menu'}];
   if (S.gameOver) return [{cls:'bad', text:'The company is bankrupt. Look around, then start a new career from the main menu.', act:'menu', btn:'Main menu'}];
   if (S.pendingDecisions.length) out.push({cls:'bad', text:`${S.pendingDecisions.length} decision${S.pendingDecisions.length>1?'s':''} waiting for you.`, act:'decide', btn:'Decide'});
+  { const L=P().labor; if (L&&L.strike) out.push({cls:'bad', go:'people', text:`Your union staff are on strike (month ${L.strike.months+1}). Union locations run at about 20% capacity.`});
+    if (L&&L.drives.length) out.push({cls:'warn', go:'people', text:`Union drive${L.drives.length>1?'s':''} under way in ${L.drives.map(d=>{ const l=BE.findLoc(S,d.loc); return l?BE.CITY[l.cityId].name:'?'; }).join(', ')}. Votes come ${BE.DRIVE_MONTHS} months after a drive starts.`}); }
   if (S.boardMeeting) out.push({cls:'warn', go:'people', text:`Your ${S.boardMeeting.label} board meeting is waiting: the directors want your answer on ${S.boardMeeting.proposals.length} proposals.`, act:'boardmeeting', btn:'Open'});
   if (S.execReview) out.push({cls:'warn', go:'people', text:`Your ${S.execReview.year} executive reviews are ready: decide on bonuses, raises and warnings.`, act:'execreview', btn:'Review'});
   if (S.crisis) out.push({cls:'bad', go:'fin', text:`Cash crisis: ${S.crisis.monthsLeft} month${S.crisis.monthsLeft===1?'':'s'} to get back above $0 or the company goes bankrupt. Cut costs, raise prices, or raise money.`, act:'crisis', btn:'Options'});
@@ -9227,6 +9371,38 @@ function moralePill(m){ return `<span class="mono ${m>=60?'good':m<40?'bad':'war
 function fxDelta(a,b,label,invert){ const d=(a/b-1)*(invert?-1:1); if (Math.abs(d)<0.003) return ''; return `<span class="${d>0?'good':'bad'}">${d>0?'+':'−'}${Math.abs(d*100).toFixed(1)}% ${label}</span>`; }
 function fxSummary(fxNew,fxOld){ return [fxDelta(fxNew.sales,fxOld.sales,'sales'),fxDelta(fxNew.prod,fxOld.prod,'productivity'),fxDelta(fxNew.cost,fxOld.cost,'costs',true)].filter(Boolean).join(' · ')||'<span class="dim">about the same</span>'; }
 function noMgrFx(p,l){ return BE.mgrFx(S,p,Object.assign({},l,{manager:null})); }
+/* ------------------------------ LABOR ------------------------------- */
+function laborCard(){
+  const p=P(), L=p.labor, pl=BE.priceLevel(S), U=BE.unionLocs(p), n=BE.openLocs(p).length;
+  const stance=L?L.stance:'neutral';
+  const seg=`<div class="seg">${Object.entries(BE.LABOR_STANCES).map(([k,x])=>`<button class="${stance===k?'on':''}" data-lab="stance" data-v="${k}" data-tip="${esc(x.desc)}">${esc(x.name)}</button>`).join('')}</div>`;
+  const drives=(L?L.drives:[]).map(d=>{ const loc=BE.findLoc(S,d.loc); if (!loc) return ''; const left=Math.max(0,BE.DRIVE_MONTHS-(S.t-d.t)), sup=Math.round(d.support);
+    return `<div class="rvrow"><div class="rvh"><div><b>${esc(BE.CITY[loc.cityId].name)}</b> <span class="hint">morale ${Math.round(loc.morale)} · wage ${Math.round(loc.staff.wage*100)}%</span></div><div class="hint">vote ${left?'in '+left+' month'+(left===1?'':'s'):'at the end of this month'}</div></div>
+      <div class="row" style="align-items:center;gap:10px;margin:6px 0"><span class="hint" style="width:120px">Support ${sup}%</span><div class="meter ${sup>50?'bad':sup>40?'warn':'good'}" style="flex:1"><i style="width:${sup}%"></i></div></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <button class="btn sm" data-lab="listen" data-id="${d.id}" ${d.listened?'disabled':''} data-tip="Hear out the staff. Morale +8, support −6.">Listening sessions · ${fmtMoney(5000*pl)}</button>
+        <button class="btn sm" data-lab="consult" data-id="${d.id}" ${d.consult?'disabled':''} data-tip="Union-avoidance consultants. Support −12, but morale −4, reputation −1 and a chance of a labor board charge.">Consultants · ${fmtMoney(15000*pl)}</button>
+        <button class="btn sm" data-lab="recognize" data-id="${d.id}" data-tip="Skip the vote. Morale +12 and goodwill that makes the first contract easier.">Recognize the union</button>
+        <span class="hint">Raising pay here (Locations) also cools a drive.</span></div></div>`; }).join('');
+  const C=L&&L.contract;
+  const contract = C ? `<div class="row between"><span>Master contract</span><span class="mono">${fmtPct(C.raise,1)} raise · runs to ${esc(dateLabel(S,C.ends))}</span></div>` : U.length ? `<div class="row between"><span>Master contract</span><span class="warn">talks pending</span></div>` : '';
+  const strike = L&&L.strike ? `<div class="alert bad" style="margin-bottom:10px"><div><b>Strike, month ${L.strike.months+1}.</b> ${U.length} union location${U.length===1?'':'s'} run on skeleton crews at about 20% capacity. Reputation falls every month it lasts.</div></div>` : '';
+  const log = L&&L.log.length ? `<h4 style="margin:12px 0 6px">History</h4><ul class="dlglog">${L.log.slice(0,5).map(x=>`<li><span class="hint">${esc(dateLabel(S,x.t))}</span> · ${esc(x.text)}</li>`).join('')}</ul>` : '';
+  return `<div class="card"><h3>Labor relations<span class="r">${U.length} of ${n} location${n===1?'':'s'} unionized</span></h3>
+    ${strike}
+    <div class="row between" style="align-items:center;margin-bottom:8px"><span>Your stance</span>${seg}</div>
+    <p class="hint" style="margin-top:0">${esc(BE.LABOR_STANCES[stance].desc)}${stance==='coop'&&U.length?` Costs ${fmtMoney(BE.laborFees(S,p))} a month.`:''}</p>
+    ${contract}
+    ${U.length?`<p class="hint">Union locations: ${U.map(l=>esc(BE.CITY[l.cityId].name)).join(', ')}. Their pay cannot drop below the contract, layoffs there cost twice the severance, and staff quit less often.</p>`:''}
+    ${drives?`<h4 style="margin:12px 0 6px">Organizing drives</h4>${drives}`:`<p class="hint" style="margin-bottom:0">${U.length?'No active drives.':'No union and no drives. Staff organize after months of low morale, especially where pay is below the local market.'}</p>`}
+    ${log}</div>`;
+}
+function laborAction(d){
+  const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+  if (d.lab==='stance') return r(BE.setLaborStance(S,d.v));
+  if (d.lab==='recognize'){ askConfirm('Recognize the union?','Staff at this location join the union now. Contract talks start next month.',()=>r(BE.driveAction(S,d.id,'recognize')),'Recognize'); return; }
+  return r(BE.driveAction(S,d.id,d.lab));
+}
 /* ------------------------------ BOARD ------------------------------- */
 let bdChoice={}, bdShownFor=null;
 function confCls(v){ return v>=60?'good':v>=40?'warn':'bad'; }
@@ -9376,7 +9552,7 @@ function renderPeople(){
     <p class="hint" style="margin-bottom:0">Executives cost real money and stock options from your own stake. Worth it once you run several ${esc(ind.loc)}s; a stretch with one.</p></div>
   ${BE.regionsOn(S)?`<div class="sp"></div>${directorsCard()}`:''}
   <div class="sp"></div>
-  ${delegationCard()}<div class="sp"></div>${execReviewCard()}<div class="sp"></div>${boardCard()}
+  ${delegationCard()}<div class="sp"></div>${execReviewCard()}<div class="sp"></div>${laborCard()}<div class="sp"></div>${boardCard()}
   <div class="sp"></div>
   <div class="card"><h3>Hiring pool<span class="r"><button class="btn sm" data-pp="recruit" data-tip="Three strong manager candidates with narrow, reliable rating estimates.">Recruiting firm · ${fmtMoney(6000*pl)}</button></span></h3>
     ${mgrs.length?`<h4 style="margin:2px 0 6px">Manager candidates</h4><div class="tbl-scroll"><table><thead><tr><th>Candidate</th><th>Ops</th><th>People</th><th>Sales</th><th>Cost</th><th class="n">Asks</th><th class="n">Available</th><th></th></tr></thead><tbody>${mgrs.map(candRow).join('')}</tbody></table></div>`:'<p class="muted">No manager candidates right now. New people apply every month; better culture attracts better ones.</p>'}
@@ -10452,7 +10628,12 @@ function startCash(){ return BE.DIFFICULTY[setup.difficulty].cash*(BE.INDUSTRIES
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.13', title:'Real estate, more of the world, the board and your own life', tag:'new', items:[
+  {v:'1.14', title:'Labor unions', tag:'new', items:[
+    'Labor unions: unhappy, underpaid staff launch organizing drives. Hold listening sessions, bring in consultants or recognize the union, then watch the vote.',
+    'A master union contract with wage floors, double severance and lower turnover. Negotiate every three years: accept, meet halfway or hold firm.',
+    'Strikes: union locations run on skeleton crews until you settle, they give up, or mediators step in. Pick a labor stance: neutral, cooperative or hard line.',
+  ]},
+  {v:'1.13', title:'Real estate, more of the world, the board and your own life', items:[
     'Real estate: buy the buildings your locations rent, with cash or a mortgage. Owned buildings pay no rent and rise or fall with the property market. Sale and leaseback frees up cash.',
     'Investment property: shops, offices, apartments and warehouses that pay rent every month. Prices follow interest rates. Renovate to raise the rent.',
     'Four more international regions for national companies: Australia & New Zealand, the Middle East, India and Africa, each with its own tastes and costs.',
@@ -10503,10 +10684,10 @@ const PATCH_NOTES = [
   {v:'0.1', title:'The core loop', items:['Open one location, set prices and staff, and play month by month.']},
 ];
 const PATCH_PLANNED = [
-  ['Labor unions', 'Staff can organize. Negotiate contracts, ride out strikes, or win them over before it comes to that.'],
   ['Lawsuits and a legal team', 'Product claims, contract disputes and patent fights, with an in-house counsel to handle them.'],
   ['Spin-offs', 'List one of your divisions as its own public company and keep a stake.'],
   ['Sandbox mode', 'Choose your starting cash, rivals, economy and events for a custom game.'],
+  ['Government contracts', 'Bid for school, hospital and city contracts: steady, long-term revenue with strict rules and public scrutiny.'],
 ];
 function patchNotesHTML(){
   return `<div class="card" style="margin-bottom:14px"><h3>Coming next <span class="pill warn">planned</span></h3>
@@ -10734,7 +10915,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -10744,6 +10925,7 @@ document.addEventListener('click', e=>{
   if (d.re){ reAction(d); return; }
   if (d.lf){ lifeAction(d); return; }
   if (d.bd){ boardAction(d); return; }
+  if (d.lab){ laborAction(d); return; }
   if (d.screen){ if (d.locstabGo) locsTab=d.locstabGo; go(d.screen); return; }
   if (d.setup){ if (d.setup==='start'){ startNew(); return; }
     if (d.setup==='challenge'){ setup.view='new'; setup.mode='challenge'; setup.step=1; showMenu(); return; }
@@ -10900,8 +11082,8 @@ document.addEventListener('input', e=>{
     refreshBrand(ctx); return; }
   if (t.id==='su-seed'){ setup.seed=t.value; return; }
   if (!S) return;
-  if (t.dataset.wage!=null){ const l=opsL(); if(l){ l.staff.wage=+t.value; updateOps(); } }
-  if (t.dataset.lwage!=null){ const l=P().locations.find(x=>x.id===locSel); if(l) l.staff.wage=+t.value; }
+  if (t.dataset.wage!=null){ const l=opsL(); if(l){ l.staff.wage=Math.max(+t.value,l.union?(l.uFloor||0):0); updateOps(); } }
+  if (t.dataset.lwage!=null){ const l=P().locations.find(x=>x.id===locSel); if(l) l.staff.wage=Math.max(+t.value,l.union?(l.uFloor||0):0); }
   if (t.dataset.frRoyalty!=null){ P().franchise.royalty=+t.value; }
   if (t.dataset.frFee!=null){ P().franchise.fee=+t.value; }
   if (t.dataset.ch){ P().marketing[t.dataset.ch]=+t.value; updateMkt(); }

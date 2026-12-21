@@ -2419,11 +2419,12 @@ function modMult(s, kind, cityId, companyId, locId){
 function locCapacity(s,c,loc){
   const ind=IND(s), st=ind.staff, site=ind.sites[loc.site], F=fmtOf(s,loc), minCrew=Math.max(1,(F.minCrew||st.minCrew)*(loc.popup?loc.popup.cap:1));
   const prod = (0.85 + 0.3*loc.morale/100)*mgrFx(s,c,loc).prod;
-  let staffCap = loc.staff.fte * st.perFTE * F.perFTE * prod;
+  const hf = loc.hours ? hoursFx(s,loc) : HOURS_STD;   // longer hours: more time to serve, paid for in wages
+  let staffCap = loc.staff.fte * st.perFTE * F.perFTE * prod * hf.cap;
   if (loc.staff.fte < minCrew) staffCap *= loc.staff.fte/minCrew;
   if (loc.strike) staffCap *= 0.2;   // a skeleton crew while the union is out
   const base = loc.hq && ind.model==='shelf' ? copackCap(s,c) : ind.site.capacity * site.cap * F.cap * loc.capMult * techFx(s,c).capacity;
-  const equipCap = base * (0.6+0.4*loc.condition) * modMult(s,'capacity',loc.cityId,c.id,loc.id);
+  const equipCap = base * (0.6+0.4*loc.condition) * modMult(s,'capacity',loc.cityId,c.id,loc.id) * hf.cap;
   return {capacity:Math.max(0,Math.min(staffCap,equipCap)), staffCap, equipCap};
 }
 // Bulk buying: chains pay less for beans, milk and cups (about 4.5% off at 6 locations, 10% max).
@@ -2461,7 +2462,7 @@ function simulateStores(s){
       const lf = site.traffic*F.traffic*loc.ramp*(loc.popup?loc.popup.buzz:1)*(0.85+0.3*loc.sat/100)*(0.85+0.15*loc.condition)*en.fx.sales*sf;
       // beyond what the quality justifies, customers balk: a soft ceiling on pricing power
       const over = pi/Math.pow(tierQ(s,c)*(loc.fq||1)*F.q,0.8) - 1.1, balk = over>0 ? Math.exp(-2.5*over) : 1;
-      en.pi=pi; en.A = Math.pow(q,E.a)*Math.pow(b,E.b)*Math.pow(lf,E.c)*Math.pow(1/pi,eEff)*balk*modMult(s,'attract',cityId,c.id,loc.id)*(1+menu[c.id].draw)*tdem[c.id]*(c.target?segAttract(s,c,cityId):1);
+      en.pi=pi; en.A = Math.pow(q,E.a)*Math.pow(b,E.b)*Math.pow(lf,E.c)*Math.pow(1/pi,eEff)*balk*modMult(s,'attract',cityId,c.id,loc.id)*(1+menu[c.id].draw)*tdem[c.id]*(c.target?segAttract(s,c,cityId):1)*(loc.hours?hoursFx(s,loc).draw:1);
       sumA += en.A; sumAPI += en.A*pi;
     }
     const avgPI = sumAPI/sumA;
@@ -2689,11 +2690,11 @@ function fulfilShelf(s,P){
 }
 
 /* ------------------------------ BOOKS ------------------------------- */
-function wageCost(s,loc){ const st=IND(s).staff; return loc.staff.fte*cityWage(s,loc.cityId)*loc.staff.wage*st.hours*1.15*(loc.strike?0.25:1); }
+function wageCost(s,loc){ const st=IND(s).staff; return loc.staff.fte*cityWage(s,loc.cityId)*loc.staff.wage*st.hours*1.15*(loc.strike?0.25:1)*(loc.hours?hoursFx(s,loc).wage:1); }
 function locOverhead(s,loc,revenue,c){
   const fx = c ? techFx(s,c) : null, tech = fx ? fx.overhead : 1;
   const fee = Math.max(0,(IND(s).cardFee??0.03) + (fx ? fx.cardFee : 0));
-  return IND(s).site.overhead*(0.7+0.3*CITY[loc.cityId].rent)*priceLevel(s)*(loc.popup?0.2+loc.popup.cap:1)*(c?mgrFx(s,c,loc).cost:1)*tech + fee*revenue; }
+  return IND(s).site.overhead*(0.7+0.3*CITY[loc.cityId].rent)*priceLevel(s)*(loc.popup?0.2+loc.popup.cap:1)*(c?mgrFx(s,c,loc).cost:1)*tech*(loc.hours?hoursFx(s,loc).over:1) + fee*revenue; }
 function corpOverhead(s,c){ const n=c.locations.length; return 1200*priceLevel(s)*(1+0.35*Math.max(0,n-1)); }
 function marketingSpend(c){ return sum(Object.values(c.marketing)); }
 
@@ -2832,7 +2833,7 @@ function updatePeople(s,c,m){
   for (const loc of openLocs(c).concat(openFr(c))){
     const r = m.locs[loc.id]; if (!r) continue;
     const u = r.util, fx = r.fx || mgrFx(s,c,loc);
-    let target = 55 + 120*(loc.staff.wage-1) + fx.morale + (c.people.culture-30)/2 + (loc.union?6:0) - (loc.strike?15:0)
+    let target = 55 + 120*(loc.staff.wage-1) + fx.morale + (c.people.culture-30)/2 + (loc.union?6:0) - (loc.strike?15:0) + (loc.hours?hoursFx(s,loc).morale:0)
       + (c.labor ? (c.labor.stance==='coop'&&loc.union?3:0) - (c.labor.stance==='hard'?3:0) : 0);
     if (u>0.9) target -= 90*Math.min(0.6,u-0.9);
     if (u<0.45) target -= 6;
@@ -2856,12 +2857,12 @@ function updatePeople(s,c,m){
     r.satParts = {quality, service, value, morale:loc.morale/100};
     // ramp-up, wear, rent escalation
     if (loc.ramp<1) loc.ramp = Math.min(1, loc.ramp+(IND(s).rampStep||0.05));   // hotels take longer to fill
-    loc.condition = Math.max(0.5, loc.condition-0.0015*(c.execs.coo?1-c.execs.coo.skill/200:1)*techFx(s,c).wear*dirBoost(dirForLoc(c,loc)).wear);
+    loc.condition = Math.max(0.5, loc.condition-0.0015*(c.execs.coo?1-c.execs.coo.skill/200:1)*techFx(s,c).wear*dirBoost(dirForLoc(c,loc)).wear*(loc.hours?hoursFx(s,loc).wear:1));
     const age = s.t - loc.openedT;
     if (age>0 && age%12===0 && s.t>loc.rentLockUntil) loc.rent = Math.round(loc.rent*1.03);
   }
   for (const loc of c.locations.concat(frUnits(c))) if (loc.status==='building'){
-    loc.buildLeft--; if (loc.buildLeft<=0){ loc.status='open'; loc.openedT=s.t+1; loc.ramp=loc.popup ? 0.95 : Math.min(loc.ramp??0.72,0.85,IND(s).rampStart||1)||0.72;   // a pop-up opens to a crowd: no slow ramp
+    loc.buildLeft--; if (loc.buildLeft<=0){ loc.status='open'; if (c.isPlayer && c.hoursDefault && !loc.hours && !loc.fr) loc.hours=c.hoursDefault; loc.openedT=s.t+1; loc.ramp=loc.popup ? 0.95 : Math.min(loc.ramp??0.72,0.85,IND(s).rampStart||1)||0.72;   // a pop-up opens to a crowd: no slow ramp
       if (IND(s).model==='members' && !loc.members) loc.members = Math.round(locCapacity(s,c,loc).equipCap*(loc.popup?0.45:0.12));   // presales before opening day (seasonal passes for a pop-up)
       if (c.isPlayer && !loc.fr) addNews(s,`${c.name}'s new ${locKind(s,loc)} in ${CITY[loc.cityId].name} opens its doors.`,'player',false); }
   }
@@ -5622,6 +5623,20 @@ const EVENTS = [
   ]},
  {id:'burglary_again', cat:'Problem', choice:false, followUp:true, weight:()=>0,
   apply:(s,ctx,d)=>{ payNow(player(s),E$(s,5000),'other','Second break-in'); return `Thieves hit ${player(s).name} again. This time they took more.`; }},
+ {id:'night_robbery', cat:'Problem', choice:true, kinds:['store'], cd:12, weight:s=>{ const n=openLocs(player(s)).filter(l=>['late','h24'].includes(hoursKey(s,l))).length; return n? Math.min(0.3,0.06+0.03*n) : 0; },
+  title:'Robbery on the night shift', text:(s,d)=>`Two people held up the night crew at your ${CITY[d.city].name} ${IND(s).loc} just before closing. Nobody was hurt, but the staff are shaken and they took the cash drawer.`,
+  data:s=>{ const l=pick(s,openLocs(player(s)).filter(x=>['late','h24'].includes(hoursKey(s,x)))); return {loc:l.id, city:l.cityId}; }, options:[
+   {label:'Hire night security', desc:'A guard on every late shift for a year. The crew feels safe again.', cost:s=>E$(s,9000), resolve:(s,d)=>{ const l=findLoc(s,d.loc); if (l) l.morale=clamp(l.morale+4,0,100); return 'Guards start on the next night shift.'; }},
+   {label:'Go back to standard hours there', desc:'Close before dark. Fewer late customers, no more night shifts.', cost:s=>E$(s,1500), resolve:(s,d)=>{ const l=findLoc(s,d.loc); if (l) l.hours='standard'; return 'The late shift is gone; the crew is relieved.'; }},
+   {label:'Cover the loss and carry on', desc:'Cheapest today. The crew won\'t forget it.', cost:s=>E$(s,2500), resolve:(s,d)=>{ const l=findLoc(s,d.loc); if (l) l.morale=clamp(l.morale-12,0,100); return 'Back to normal, on paper.'; }},
+  ]},
+ {id:'night_noise', cat:'Problem', choice:true, kinds:['store'], inds:['food','grocery','gym'], cd:18, weight:s=>openLocs(player(s)).some(l=>['late','h24'].includes(hoursKey(s,l)) && l.site!=='downtown' && l.site!=='airport') ? 0.12 : 0,
+  title:'Neighbors complain about the noise', text:(s,d)=>`Residents near your ${CITY[d.city].name} ${IND(s).loc} have taken a petition to the city council: delivery trucks, car doors and music late at night.`,
+  data:s=>{ const l=pick(s,openLocs(player(s)).filter(x=>['late','h24'].includes(hoursKey(s,x)) && x.site!=='downtown' && x.site!=='airport')); return {loc:l.id, city:l.cityId}; }, options:[
+   {label:'Soundproof and reroute deliveries', desc:'Quieter loading and a new delivery window. Keep the hours.', cost:s=>E$(s,12000), resolve:()=>'The council drops it after a site visit.'},
+   {label:'Cut back to extended hours', desc:'Close at a reasonable time. The neighbors are happy.', cost:()=>0, resolve:(s,d)=>{ const l=findLoc(s,d.loc); if (l) l.hours='extended'; return 'Lights out a little earlier from now on.'; }},
+   {label:'Fight it at the council', desc:'You might win. If you lose, it gets in the papers.', cost:s=>E$(s,3000), resolve:(s,d)=>{ if (chance(s,0.5)) return 'The council sides with you, narrowly.'; const l=findLoc(s,d.loc); if (l) l.hours='extended'; player(s).rep=clamp(player(s).rep-2,0,100); return 'You lose, and the local paper calls you a bad neighbor. The hours are cut anyway.'; }},
+  ]},
  {id:'pests', cat:'Problem', choice:true, kinds:['store'], weight:s=>{ const l=pLoc(s); return l? 0.08+(1-l.condition)*0.4 : 0; },
   title:'Pest problem', text:(s,d)=>`A customer posted a photo of a mouse at your ${CITY[d.city].name} ${IND(s).loc}.`,
   data:s=>({loc:pLoc(s).id, city:pLoc(s).cityId}), options:[
@@ -7741,6 +7756,72 @@ function runShow(s,c,b,ctx){ const Sx=showState(c), B=BOOTHS[b.booth], TR=SHOW_T
 function showMonth(s,ctx){ const c=player(s); if (!c.alive || !c.shows) return; const Sx=c.shows;
   for (const b of Sx.booked.slice()) if (b.t<=s.t){ Sx.booked=Sx.booked.filter(x=>x!==b); runShow(s,c,b,ctx); } }
 function scouting(c,t){ return (c.scoutUntil||-1)>t; }
+/* ------------------------------ OPENING HOURS ----------------------- */
+// Each location keeps its own hours. Longer hours pull customers from rivals and give the place more time to serve them,
+// but every extra hour needs a crew, the lights on and machines running. Hotels never close, so they have no setting.
+const HOURS = {
+  short:   {name:'Short hours',            short:'Short',    cap:0.88, wage:0.88, over:0.94, morale:2,  wear:0.95, desc:'Open late morning, close at dinner. Cheaper to run, but customers find you closed.'},
+  standard:{name:'Standard hours',         short:'Standard', cap:1,    wage:1,    over:1,    morale:0,  wear:1,    desc:'Normal hours for the trade.'},
+  peak:    {name:'Extended in busy season',short:'Peak',     cap:1,    wage:1,    over:1,    morale:0,  wear:1,    desc:'Extended hours in the busiest months, standard the rest of the year.'},
+  extended:{name:'Extended hours',         short:'Extended', cap:1.10, wage:1.16, over:1.08, morale:-1, wear:1.05, desc:'Open earlier and close later. More customers, more shifts to pay.'},
+  late:    {name:'Late nights',            short:'Late',     cap:1.13, wage:1.28, over:1.14, morale:-2, wear:1.08, desc:'Open until midnight or later. Night shifts cost more and wear on the crew.'},
+  h24:     {name:'Open 24/7',              short:'24/7',     cap:1.18, wage:1.46, over:1.24, morale:-4, wear:1.15, desc:'Never close. The most customers and the biggest bills, plus night-shift pay.'},
+};
+const HOURS_IDS = ['short','standard','peak','extended','late','h24'];
+// How much each plan draws customers, by industry (1 = standard). A missing entry means the plan isn't offered there.
+const HOURS_DRAW = {
+  coffee: {short:0.90, extended:1.05, late:1.05, h24:1.06},
+  food:   {short:0.88, extended:1.07, late:1.13, h24:1.16},
+  gym:    {short:0.87, extended:1.06, late:1.11, h24:1.18},
+  cars:   {short:0.88, extended:1.06, late:1.07},
+  grocery:{short:0.88, extended:1.05, late:1.08, h24:1.10},
+};
+const HOURS_STD = {k:'standard', draw:1, cap:1, wage:1, over:1, morale:0, wear:1};
+function hoursOn(s){ return !!HOURS_DRAW[s.industry]; }
+function hoursFixed(s,loc){ return s.industry==='gym' && loc.site==='club24'; }   // 24/7 express clubs never close: it's what they are
+function hoursWhy(s,loc,k){
+  if (!hoursOn(s)) return 'Not in this business'; if (!HOURS[k]) return 'Unknown hours';
+  if (!loc) return null; if (hoursFixed(s,loc)) return 'A 24/7 express club is always open';
+  if (k==='standard' || k==='short' || k==='peak' || k==='extended') return null;
+  const D=HOURS_DRAW[s.industry]; if (!D[k]) return `${IND(s).locs[0].toUpperCase()+IND(s).locs.slice(1)} don't open around the clock`;
+  if (s.industry==='food' && loc.format==='truck') return 'Food trucks keep street hours: short, standard or extended';
+  if (k==='h24' && s.industry==='coffee' && !['drivethru','airport'].includes(loc.site)) return 'Only drive-thru and airport cafés stay open all night';
+  if (k==='h24' && s.industry==='gym' && !hasTech(player(s),'access247')) return 'Needs the 24/7 keycard access project';
+  return null; }
+function hoursKey(s,loc){
+  if (!hoursOn(s) || !loc || loc.fr || !loc.hours) return 'standard';
+  if (hoursFixed(s,loc)) return 'standard';
+  let k=loc.hours; if (k==='peak') k = seasonMult(s)>=1.04 ? 'extended' : 'standard';
+  return k==='standard' || hoursWhy(s,loc,k) ? 'standard' : k; }
+function hoursFx(s,loc){ const k=hoursKey(s,loc); if (k==='standard') return HOURS_STD;
+  const H=HOURS[k], late=k==='late'||k==='h24';
+  return {k, draw:HOURS_DRAW[s.industry][k]||1, cap:H.cap, wage:H.wage*(loc.union&&late?1.05:1), over:H.over, morale:H.morale, wear:H.wear}; }
+// set the hours for one location, or for every location (and the default for new ones) with locId 'all'
+function setHours(s,locId,k){ const p=player(s);
+  if (!hoursOn(s)) return {ok:false, why:'Your business has no opening hours to set'}; if (!HOURS[k]) return {ok:false, why:'Unknown hours'};
+  if (locId==='all'){ let n=0, skipped=0;
+    for (const l of p.locations){ if (hoursFixed(s,l)) continue; if (hoursWhy(s,l,k)){ skipped++; if (!l.hours) l.hours='standard'; continue; } l.hours=k; n++; }
+    p.hoursDefault=k;
+    return {ok:true, msg:`${HOURS[k].name} at ${n} ${n===1?IND(s).loc:IND(s).locs}${skipped?` (${skipped} can't keep those hours and stay as they were)`:''}. New ${IND(s).locs} will open with them too.`}; }
+  const loc=p.locations.find(l=>l.id===locId); if (!loc) return {ok:false, why:'No such location'};
+  const why=hoursWhy(s,loc,k); if (why) return {ok:false, why};
+  loc.hours=k; return {ok:true, msg:`${CITY[loc.cityId].name} ${IND(s).sites[loc.site].name.toLowerCase()}: ${HOURS[k].name.toLowerCase()}.`}; }
+// a rough what-if from last month's numbers, so the player can see the trade before switching
+function hoursPreview(s,loc,k){ const L=loc.last, r=L && !L.building ? L : null; if (!r || !HOURS[k]) return null;
+  const cur=hoursFx(s,loc), D=HOURS_DRAW[s.industry]||{};
+  let nk=k; if (nk==='peak') nk = seasonMult(s)>=1.04 ? 'extended' : 'standard';
+  const H=HOURS[nk], draw=nk==='standard'?1:(D[nk]||1);
+  const demand=(r.demand||0)/cur.draw*draw, cap=(r.capacity||0)/cur.cap*H.cap;
+  const served=IND(s).model==='members' ? (r.served||0)*Math.pow(draw/cur.draw,0.5) : Math.min(demand,cap);
+  const ticket=(r.served||0)>0 ? (r.revenue||0)/r.served : 0, margin=(r.revenue||0)>0 ? 1-(r.cogs||0)/r.revenue : 0.6;
+  const dRev=(served-(r.served||0))*ticket, dWage=(r.wages||0)/cur.wage*H.wage-(r.wages||0), dOver=((r.overhead||0)-(r.revenue||0)*0.03)/cur.over*H.over-((r.overhead||0)-(r.revenue||0)*0.03);
+  return {served, dRev, dProfit:dRev*margin-dWage-dOver, dWage, dOver}; }
+// hours worth a look: busy places turning people away, or quiet ones paying for empty hours
+function hoursAdvice(s,c){ if (!hoursOn(s)) return null; const out=[];
+  for (const l of openLocs(c)){ if (hoursFixed(s,l)) continue; const r=l.last; if (!r || r.building) continue; const k=hoursKey(s,l);
+    if ((r.util||0)>1.05 && k!=='h24' && k!=='late'){ const nk=k==='extended'?'late':'extended'; if (!hoursWhy(s,l,nk)){ const pv=hoursPreview(s,l,nk); if (pv && pv.dProfit>0) out.push({loc:l, k:nk, gain:pv.dProfit, why:'turning customers away'}); } }
+    else if ((r.util||0)<0.5 && k!=='short'){ const pv=hoursPreview(s,l,'short'); if (pv && pv.dProfit>0) out.push({loc:l, k:'short', gain:pv.dProfit, why:'quiet most of the day'}); } }
+  return out.sort((a,b)=>b.gain-a.gain); }
 /* ------------------------------ BOARD OF DIRECTORS ------------------ */
 // Outside investors or a stock listing bring a board. It meets every quarter, asks for promises and remembers them.
 const BOARD_AGENDAS = {
@@ -8491,6 +8572,7 @@ const DELEGATE_TASKS = {
         {id:'pricing',  name:'Pricing',          desc:'Moves prices toward what the market will pay: up when you are full, down when you are empty.'} ],
   coo:[ {id:'staffing', name:'Staffing levels',  desc:'Hires and cuts staff to match demand everywhere.'},
         {id:'upkeep',   name:'Upkeep',           desc:'Renovates locations when the equipment wears down.', kinds:['store']},
+        {id:'hours',    name:'Opening hours',    desc:'Every quarter, stretches hours where customers are being turned away and trims them where a place sits quiet, when the numbers say it pays.', kinds:['store']},
         {id:'expansion',name:'Expansion',        desc:'Opens new locations when the chain is healthy and the cash is there.', kinds:['store']},
         {id:'frscreen', name:'Franchise screening', desc:'Reads every franchise application: signs experienced operators (quality 95 or better) and turns the rest away. Works when you review applicants yourself.', fr:true},
         {id:'shelf',    name:'Retail pitches',   desc:'Pitches grocery, gas and big-box buyers for shelf space while the co-packer has room.', models:['shelf']} ],
@@ -8503,7 +8585,7 @@ const DELEGATE_TASKS = {
         {id:'retention',name:'Pay and retention',desc:'Raises staff wages where morale is slipping and gives raises to unhappy executives before they quit.'} ],
 };
 function delegateTasks(s,role){ const ind=IND(s);
-  return (DELEGATE_TASKS[role]||[]).filter(t=>(!t.fr||ind.franchise) && (!t.kinds||t.kinds.includes(ind.kind)) && (!t.models||t.models.includes(ind.model)) && !(t.id==='pricing' && ind.model==='users')); }
+  return (DELEGATE_TASKS[role]||[]).filter(t=>(!t.fr||ind.franchise) && (!t.kinds||t.kinds.includes(ind.kind)) && (!t.models||t.models.includes(ind.model)) && !(t.id==='pricing' && ind.model==='users') && !(t.id==='hours' && !hoursOn(s))); }
 function isDelegated(c,role,task){ return !!(c.execs[role] && c.delegate && c.delegate[role] && c.delegate[role][task]); }
 function setDelegate(s,role,task,on){ const p=player(s); if (!delegateTasks(s,role).some(t=>t.id===task)) return {ok:false, why:'Not available in this industry'};
   if (on && !p.execs[role]) return {ok:false, why:`Hire a ${EXEC_ROLES[role].name} first`};
@@ -8572,6 +8654,13 @@ function runDelegation(s,ctx){
     const after=sum(ls.map(l=>l.staff.fte));
     if (Math.abs(after-before)>=1) rep('coo','staffing',`${after>before?'added':'cut'} ${fmtNum(Math.abs(after-before))} ${after>before?'staff':'positions'} to match demand.`,true);
     else rep('coo','staffing',`Staffing already matches demand (${fmtNum(after)} staff).`);
+  }
+  if (on('coo','hours')){
+    if (s.t%3===1){ const adv=(hoursAdvice(s,p)||[]).filter(a=>a.gain>Math.max(500,(a.loc.last.revenue||0)*0.01)*(1.2-0.4*q('coo'))).slice(0,2);
+      for (const a of adv) a.loc.hours=a.k;
+      if (adv.length) rep('coo','hours',`changed opening hours: ${adv.map(a=>`${ln(a.loc)} to ${HOURS[a.k].name.toLowerCase()} (${a.why})`).join('; ')}.`,true);
+      else rep('coo','hours','Reviewed opening hours: every location is on hours that suit it.');
+    } else rep('coo','hours',`Hours are reviewed every quarter. Next review in ${(4-s.t%3)%3||3} ${plural((4-s.t%3)%3||3,'month','months')}.`);
   }
   if (on('coo','upkeep')){ let done=false, why='';
     const worn=openLocs(p).filter(l=>!l.hq && l.status==='open').sort((a,b)=>a.condition-b.condition);
@@ -9138,6 +9227,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   DEFECTS, RECALL_SEV, QA_TIERS, RECALL_CHOICES, recallState, qaWhy, qaCost, setQA, defectOdds, newDefect, recallOf, recallChoose, comeClean, recallRisk, recallMonth,
   SUCC_PROGRAMS, SUCC_STEPS, succWhy, succSearchFee, succCandidates, succProgramWhy, nameSuccessor, setSuccProgram, succNextWhy, promoteSuccessor, dropSuccessor, completeSuccession, succMonth,
   POPUP_SPOTS, POPUP_KINDS, POPUP_EVENTS, popState, popupSpots, popupSlots, activePopups, popupSpot, popupQuote, popupWhy, openPopup, popupVerdict, popupKeepCost, popupKeepWhy, keepPopup, endPopupEarly, popupEventQuote, popupEventWhy, runPopupEvent,
+  HOURS, HOURS_IDS, HOURS_DRAW, hoursOn, hoursFixed, hoursWhy, hoursKey, hoursFx, setHours, hoursPreview, hoursAdvice,
   rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, MERGE_PREMIUMS, rivalWorth, playerWorth, rivalDebt, mergeWhy, mergeTerms, proposeMerger, completeMerger, resolveCulture, absorbRival, ESOP_MGR_PCT, ESOP_SWAP, esopState, esopVal, vestFrac, grantsFor, personEquity, esopBoost, swapPayWhy, swapPay, refreshWhy, refreshPct, refreshGrant, setMgrPlan, staffGrantWhy, staffGrant, esopMonth, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
@@ -10432,7 +10522,7 @@ function renderLocList(){
     </tbody></table></div>
     <p class="hint" style="margin-bottom:0">Profit is four-wall profit: before marketing, head office, interest and taxes.</p></div>
   ${sel? `<div class="sp"></div>`+locDetail(sel,m):''}
-  <div class="sp"></div>${popupCard()}`;
+  <div class="sp"></div>${popupCard()}${hoursCard()}`;
 }
 function locDetail(l,m){
   const p=P(), ind=IND(), L=l.last||{}, r=m.locs[l.id];
@@ -10448,7 +10538,7 @@ function locDetail(l,m){
         <div class="kv" style="margin-top:10px">
           <div class="k">Demand / capacity</div><div class="v">${r?fmtNum(r.demand)+' / '+fmtNum(r.capacity):'—'}</div>
           <div class="k">Manager</div><div class="v">${l.manager?esc(l.manager.name):(p.founderLoc===l.id?'you':l.popup?'<span class="dim">seasonal lead</span>':'<span class="bad">none</span>')} <a href="#" data-screen="people">People ▸</a></div>
-          <div class="k">Morale · skill</div><div class="v">${Math.round(l.morale)} · ${Math.round((l.skill??0.5)*100)}</div></div></div>
+          <div class="k">Morale · skill</div><div class="v">${Math.round(l.morale)} · ${Math.round((l.skill??0.5)*100)}</div>${BE.hoursOn(S)?hoursRow(l):''}</div></div>
       <div><h4 style="margin:0 0 6px">Last month</h4>${L.revenue!=null?`<table><tbody>
         <tr><td>Revenue</td>${moneyCell(L.revenue)}</tr><tr><td>Cost of goods</td>${moneyCell(-L.cogs)}</tr>
         <tr><td>Staff, benefits, manager</td>${moneyCell(-(L.wages+L.hiring+(L.benefits||0)+(L.mgr||0)))}</tr><tr><td>Rent</td>${moneyCell(-L.rent)}</tr>
@@ -10879,6 +10969,33 @@ function tsAction(d){
   if (d.ts==='book') return r(BE.bookShow(S,d.id,d.v,tsGoal));
   if (d.ts==='cancel') return r(BE.cancelShow(S,d.id));
 }
+/* ------------------------------ OPENING HOURS ----------------------- */
+function hoursOpts(l,cur){
+  return BE.HOURS_IDS.map(k=>{ const why=BE.hoursWhy(S,l,k); if (why && k!==cur) return '';
+    const pv=k!==cur && l.status==='open' ? BE.hoursPreview(S,l,k) : null, est=pv ? ` (≈ ${pv.dProfit>=0?'+':'−'}${fmtMoney(Math.abs(pv.dProfit))}/mo)` : '';
+    return `<option value="${k}" ${k===cur?'selected':''}>${esc(BE.HOURS[k].name)}${est}</option>`; }).join(''); }
+function hoursRow(l){ const cur=l.hours||'standard';
+  if (BE.hoursFixed(S,l)) return `<div class="k">Hours</div><div class="v">Always open <span class="dim">(24/7 club)</span></div>`;
+  return `<div class="k">${T('Hours','Longer hours bring more customers and more time to serve them, but cost more in wages, power and wear, and late shifts wear on morale. Estimates use last month\'s numbers.')}</div><div class="v"><select data-lhrs="${l.id}" style="max-width:100%">${hoursOpts(l,cur)}</select></div>`; }
+function hoursCard(){
+  if (!BE.hoursOn(S)) return '';
+  const p=P(), ind=IND(), ls=p.locations.filter(l=>l.status==='open' || l.status==='building'), def=p.hoursDefault||'standard';
+  const adv=BE.hoursAdvice(S,p)||[], advMap=new Map(adv.map(a=>[a.loc.id,a]));
+  const counts={}; for (const l of ls){ const k=BE.hoursFixed(S,l)?'fixed':(l.hours||'standard'); counts[k]=(counts[k]||0)+1; }
+  const seg=BE.HOURS_IDS.map(k=>`<button class="${def===k?'on':''}" data-hrsall="${k}" data-tip="${esc(BE.HOURS[k].desc+' Sets every location that can keep these hours, and every new one.')}">${esc(BE.HOURS[k].short)}</button>`).join('');
+  const rows=ls.map(l=>{ const r=l.last||{}, a=advMap.get(l.id), k=BE.hoursKey(S,l);
+    return `<tr><td><b>${esc(BE.CITY[l.cityId].name)}</b> <span class="dim">${esc(l.popup?l.popup.name:ind.sites[l.site].name)}</span>${l.hours==='peak'?` <span class="pill">${k==='extended'?'extended now':'standard now'}</span>`:''}</td>
+      <td class="n mono">${r.util!=null&&!r.building?fmtPct(Math.min(r.util,9),0):'—'}</td><td class="n mono">${r.wages!=null?fmtMoney(r.wages):'—'}</td>
+      <td>${BE.hoursFixed(S,l)?'<span class="dim">Always open</span>':`<select data-lhrs="${l.id}">${hoursOpts(l,l.hours||'standard')}</select>`}</td>
+      <td>${a?`<span class="pill ${a.k==='short'?'warn':'good'}" data-tip="${esc('Last month it was '+a.why+'. Estimated change: '+fmtMoney(a.gain)+' a month more profit.')}">try ${esc(BE.HOURS[a.k].short.toLowerCase())}</span>`:''}</td></tr>`; }).join('');
+  const sum=Object.entries(counts).map(([k,n])=>`${n} ${k==='fixed'?'always open':BE.HOURS[k].short.toLowerCase()}`).join(' · ');
+  const deleg=delegNote('coo','hours','opening hours');
+  return `<div class="sp"></div><div class="card"><h3>Opening hours<span class="r">${esc(sum)}</span></h3>
+    <p class="hint" style="margin-top:0">Longer hours pull customers from rivals and give each ${esc(ind.loc)} more time to serve them. Every extra hour needs a crew, power and upkeep, and late shifts cost more and wear on morale. Busy places turning people away gain the most; quiet ones may do better on short hours.</p>
+    ${deleg}
+    <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span class="hint" style="margin:0">Set every ${esc(ind.loc)}:</span><div class="seg">${seg}</div></div>
+    ${adv.length?`<div class="note" style="margin-bottom:10px">${adv.length} ${adv.length===1?ind.loc:ind.locs} could earn more on different hours. Best bet: <b>${esc(BE.CITY[adv[0].loc.cityId].name)}</b> on ${esc(BE.HOURS[adv[0].k].name.toLowerCase())}, about ${fmtMoney(adv[0].gain)} a month (${esc(adv[0].why)}).</div>`:''}
+    ${rows?`<div class="tbl-scroll"><table class="compact"><thead><tr><th>${esc(ind.loc[0].toUpperCase()+ind.loc.slice(1))}</th><th class="n">${T('Busy','Demand as a share of what it can serve. Over 100% means customers are turned away.')}</th><th class="n">Wages</th><th>${T('Hours','Each option shows a rough estimate of the change in monthly profit, from last month\'s numbers.')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="muted">No locations yet.</p>'}</div>`; }
 /* ------------------------------ GOVERNMENT CONTRACTS --------------- */
 function govCard(){
   const p=P(), why=BE.govWhy(S);
@@ -12541,7 +12658,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-hrsall]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -12557,6 +12674,7 @@ document.addEventListener('click', e=>{
   if (d.succ){ succAction(d); return; }
   if (d.rc){ recallAction(d); return; }
   if (d.ts){ tsAction(d); return; }
+  if (d.hrsall){ const r=BE.setHours(S,'all',d.hrsall); afterAction(r.ok?r.msg:r.why); return; }
   if (d.pop){ popAction(d); return; }
   if (d.popf && t.tagName!=='SELECT'){ popForm[d.popf]=+d.v; renderScreen(); return; }
   if (d.loy){ loyaltyAction(d); return; }
@@ -12753,6 +12871,7 @@ document.addEventListener('change', e=>{
   if (t.dataset.opsloc!=null){ opsLoc=t.value; renderScreen(); }
   if (t.dataset.relocsite!=null){ relocSite=t.value; renderScreen(); }
   if (t.dataset.popf==='city'){ popForm.city=t.value; renderScreen(); return; }
+  if (t.dataset.lhrs){ const r=BE.setHours(S,t.dataset.lhrs,t.value); afterAction(r.ok?r.msg:r.why); return; }
   if (t.dataset.tsgoal){ const r=BE.setShowGoal(S,t.dataset.tsgoal,t.value); afterAction(r.ok?r.msg:r.why); return; }
   if (t.dataset.campaign!=null){ campaignOn=t.checked; renderScreen(); }
   if (t.dataset.frOn!=null){ P().franchise.on=t.checked; renderScreen(); }

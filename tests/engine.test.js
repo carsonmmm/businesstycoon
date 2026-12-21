@@ -596,6 +596,33 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   ok(s.debugLog.length===0, 'books reconcile with trade shows');
 }
 
+// 7zc. Opening hours: longer hours draw more and serve more but cost more; rules per industry; the COO can run them
+{ const g=grownGame('hrs-t',30,{industry:'grocery'},(s,p)=>BE.openLocs(p).length>=1), s=g.s, p=BE.player(s); s.pendingDecisions=[];
+  const l=BE.openLocs(p)[0], snap=BE.serialize(s);
+  const w0=BE.wageCost(s,l), c0=BE.locCapacity(s,p,l).equipCap;
+  ok(BE.setHours(s,l.id,'h24').ok && BE.hoursKey(s,l)==='h24', 'grocery stores can open 24/7');
+  ok(BE.wageCost(s,l)>w0*1.4 && BE.locCapacity(s,p,l).equipCap>c0*1.15, '24/7 costs more in wages and serves more');
+  const sA=BE.deserialize(snap); sA.pendingDecisions=[]; BE.endMonth(sA);
+  const sB=BE.deserialize(snap); sB.pendingDecisions=[]; BE.setHours(sB,l.id,'extended'); BE.endMonth(sB);
+  const dA=BE.player(sA).locations.find(x=>x.id===l.id).last, dB=BE.player(sB).locations.find(x=>x.id===l.id).last;
+  ok(dB.demand>dA.demand && dB.wages>dA.wages, 'extended hours draw more customers and cost more wages');
+  ok(sB.debugLog.length===0, 'books reconcile with opening hours');
+  const r=BE.setHours(s,'all','short'); ok(r.ok && p.hoursDefault==='short' && BE.openLocs(p).every(x=>x.hours==='short'), 'set every location at once: '+r.msg);
+  l.hours='peak'; s.t=BE.INDUSTRIES.grocery.season.indexOf(Math.max(...BE.INDUSTRIES.grocery.season)); ok(BE.hoursKey(s,l)==='extended', 'peak plan stretches hours in the busy season');
+  ok(!BE.hoursOn({industry:'hotels'}) && !BE.hoursOn({industry:'apps'}), 'hotels and brands have no opening hours');
+}
+{ const g=grownGame('hrs-f',12,{industry:'food'},(s,p)=>BE.openLocs(p).some(l=>l.format==='truck')), s=g.s, p=BE.player(s), tr=BE.openLocs(p).find(l=>l.format==='truck');
+  if (tr) ok(BE.hoursWhy(s,tr,'late') && !BE.hoursWhy(s,tr,'extended'), 'food trucks keep street hours');
+  const g2=grownGame('hrs-g',12,{industry:'gym'},(s,p)=>BE.openLocs(p).length>0), s2=g2.s, p2=BE.player(s2), gl=BE.openLocs(p2).find(l=>l.site!=='club24');
+  if (gl && !BE.hasTech(p2,'access247')){ ok(BE.hoursWhy(s2,gl,'h24'), 'a 24/7 gym needs keycard access'); p2.tech.access247=s2.t; ok(!BE.hoursWhy(s2,gl,'h24'), 'keycard access opens 24/7'); }
+}
+{ const g=grownGame('hrs-c',36,{industry:'coffee'},(s,p)=>BE.openLocs(p).length>=2), s=g.s, p=BE.player(s); s.pendingDecisions=[];
+  const x=s.pool.find(c=>c.kind==='exec' && c.role==='coo') || s.pool.find(c=>c.kind==='exec'); if (!p.execs.coo && x){ x.role='coo'; BE.hireExec(s,x.id); }
+  if (p.execs.coo){ ok(BE.setDelegate(s,'coo','hours',true).ok, 'the COO can take over opening hours');
+    for (let m=0;m<4;m++){ while (s.pendingDecisions.length) BE.resolveDecision(s,0,0); BE.endMonth(s); }
+    ok(p.delegate.status['coo:hours'] && p.delegate.status['coo:hours'].text, 'the COO reports on hours: '+(p.delegate.status['coo:hours']||{}).text); }
+}
+
 // 7zb. R&D part two: every industry has a deep tree, a new product behind research, and the new research programs work
 for (const ind of BE.INDUSTRY_IDS){ const I=BE.INDUSTRIES[ind], ids=new Set(I.rnd.map(x=>x.id));
   ok(I.rnd.length>=40 && ids.size===I.rnd.length, ind+': at least 40 unique R&D projects ('+I.rnd.length+')');

@@ -504,6 +504,29 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
     ok(p.esop.cashouts===n0+1 && !BE.EXEC_IDS.some(r=>p.execs[r]===y), 'a rich executive cashes out and leaves'); }
   for (let i=0;i<3;i++){ s.pendingDecisions=[]; BE.endMonth(s); } ok(s.debugLog.length===0, 'books reconcile with stock options');
 }
+// 7w. Mergers: terms, a rejection cools talks, a merger moves stores, splits ownership, balances the books
+{ for (const ind of ['coffee','sneakers']){
+  const g=grownGame('mg-t'+ind,60,{industry:ind},(s,p)=>{ s.sizeMax=Math.max(s.sizeMax||0,2); return s.companies.some(c=>!c.isPlayer&&c.alive&&!BE.mergeWhy(s,c)); }), s=g.s, p=BE.player(s); s.pendingDecisions=[];
+  const r=s.companies.find(c=>!c.isPlayer&&c.alive&&!BE.mergeWhy(s,c)); ok(!!r, ind+': a rival can merge'); if (!r) continue;
+  p.cash+=1e6; p.books.cashStart+=1e6; p.paidIn+=1e6;
+  const T0=BE.mergeTerms(s,r,0), T1=BE.mergeTerms(s,r,0.35); ok(T1.stake>T0.stake && T1.odds>T0.odds, ind+': a premium gives more away and wins more often');
+  const capSum=()=>p.cap.founder+p.cap.options+p.cap.investors.reduce((a,v)=>a+v.pct,0);
+  const n0=BE.openLocs(p).length, rn=BE.openLocs(r).filter(l=>!l.hq).length, f0=p.cap.founder;
+  const res=BE.completeMerger(s,r,T0);
+  ok(res.ok && !r.alive && BE.openLocs(p).length===n0+rn, ind+': its locations join you');
+  ok(Math.abs(p.cap.founder-f0*(1-T0.stake))<1e-9 && Math.abs(capSum()-1)<1e-9, ind+': ownership splits by value');
+  ok(p.cap.investors.some(x=>x.round==='Merger'), ind+': its owners join the cap table');
+  ok(Math.abs(BE.balanceSheet(s,p,false).check)<2, ind+': the balance sheet balances after a merger');
+  const d=s.pendingDecisions.findIndex(x=>x.id==='merge_culture'); ok(d>=0, ind+': whose culture wins?'); if (d>=0) BE.resolveDecision(s,d,2);
+  for (let i=0;i<4;i++){ s.pendingDecisions=[]; BE.endMonth(s); } ok(s.debugLog.length===0, ind+': books reconcile after a merger: '+JSON.stringify(s.debugLog.slice(0,1)));
+  ok(!!p.board && p.board.members.length>0, ind+': the merger brings board seats');
+  if (ind==='sneakers') ok(!p.subBrands || p.subBrands.length===1, 'the rival brand lives on as a sub-brand');
+} }
+{ const g=grownGame('mg-t2',60,{},(s,p)=>{ s.sizeMax=2; return s.companies.some(c=>!c.isPlayer&&c.alive&&!BE.mergeWhy(s,c)); }), s=g.s, p=BE.player(s);
+  const r=s.companies.find(c=>!c.isPlayer&&c.alive&&!BE.mergeWhy(s,c));
+  if (r){ p.cash+=1e6; p.books.cashStart+=1e6; p.paidIn+=1e6; const res=BE.proposeMerger(s,r.id,0);
+    if (res.result==='rejected') ok(!!BE.mergeWhy(s,r), 'a rejection cools talks for a year'); else ok(res.result==='merged', 'a proposal merges or is rejected'); }
+}
 // 8. Balance report
 const months = +(process.argv[2]||60), games = +(process.argv[3]||30);
 const rep = BE.balanceReport(games, months, Object.keys(BE.BOTS));

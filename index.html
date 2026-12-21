@@ -2386,7 +2386,9 @@ function simulateBrand(s){
       const over=pi/Math.pow(P.q,0.8)-1.1, balk=over>0? Math.exp(-2.5*over):1;
       const A=Math.pow(P.q,E.a)*Math.pow(b,E.b)*Math.pow(reach,E.c)*Math.pow(1/pi,E.e/Math.sqrt(city.income))*balk*P.satF*P.mgr.sales
         *modMult(s,'attract',cityId,c.id,null)*(1+P.menu.draw)*P.fx.demand*freshness(s,c)*(c.target?segAttract(s,c,cityId):1);
-      entries.push({P,c,pi,A,reach}); }
+      entries.push({P,c,pi,A,reach});
+      if (c.subBrands) for (const sb of c.subBrands){ const aw=sb.brand[cityId]||0; if (aw<0.01) continue;   // brands kept alive after a merger compete as themselves
+        const bs=Math.max(0.001,aw)*clamp(1+(c.rep-50)/100,0.5,1.5); entries.push({P,c,pi,A:A*Math.pow(bs/b,E.b),reach,sub:true}); } }
     if (!entries.length) continue;
     const baseT=city.pop*cs.popMult*1e6*ind.demandPerCapita*Math.pow(city.income, model==='users'?0.3:0.6);
     let sumA=ind.independentShare, sumAPI=ind.independentShare;
@@ -2397,8 +2399,9 @@ function simulateBrand(s){
       let have=0; for (const c of s.companies) if (c.alive) have+=(c.ucity||{})[cityId]||0;
       T*=clamp(1-have/(city.pop*cs.popMult*1e6*ind.addressable),0.05,1); }
     const cr={T, baseT, indepW:ind.independentShare, sumA, avgPI, indepVisits:T*ind.independentShare/sumA, byCompany:{}};
-    for (const en of entries){ const d=T*en.A/sumA*en.P.fx.freq; en.P.cityD[cityId]={d, pi:en.pi, reach:en.reach}; en.P.D+=d;
-      cr.byCompany[en.c.id]={served:0, demand:d, revenue:0, locs:0, A:en.A}; }
+    for (const en of entries){ const d=T*en.A/sumA*en.P.fx.freq; en.P.D+=d;
+      const cd=en.P.cityD[cityId]; if (cd) cd.d+=d; else en.P.cityD[cityId]={d, pi:en.pi, reach:en.reach};
+      const bc=cr.byCompany[en.c.id]; if (bc){ bc.demand+=d; bc.A+=en.A; } else cr.byCompany[en.c.id]={served:0, demand:d, revenue:0, locs:0, A:en.A}; }
     res.cities[cityId]=cr;
   }
   for (const id in pre){ const P=pre[id], out = model==='goods'? fulfilGoods(s,P) : model==='users'? fulfilUsers(s,P) : fulfilShelf(s,P);
@@ -4149,6 +4152,33 @@ function makeOffer(s,dealId,amount){
   save('cooldown', s.t+2); save('counter',null);
   return {ok:true, result:'rejected', msg:'Rejected. They will not take another offer for two months.'};
 }
+// A rival's business moves into yours: stores, customers, brand. Returns the book value that came over.
+function absorbRival(s,p,r,keep){   // keep: how much of its customers and brand survive (a merger keeps more than a fire sale)
+  const ind=IND(s); let nbv=0;
+  if (isBrand(s)){
+    // the rival's HQ folds into yours; its customers, shelves, stock and stores come along
+    for (const id in r.ucity||{}) p.ucity[id]=(p.ucity[id]||0)+r.ucity[id]*(keep?Math.max(0.8,keep):0.8);
+    for (const id in r.dist||{}){ const ds=(p.dist[id] ||= {}); for (const ch in r.dist[id]) ds[ch]=Math.max(ds[ch]||0, r.dist[id][ch]); }
+    let sv=0; for (const pid in r.stock||{}){ const a=(p.stock[pid] ||= {u:0,v:0}); a.u+=r.stock[pid].u; a.v+=r.stock[pid].v; nbv+=r.stock[pid].v; sv+=r.stock[pid].v; }
+    if (sv){ p.inventory+=sv; p.books.invStart+=sv; }   // stock that came over is already on hand: not a purchase this month   // inventory comes over at book value
+    for (const pid in r.products) if (r.products[pid] && !p.products[pid]){ p.products[pid]=true; p.prices[pid]=r.prices[pid]; }
+    if (ind.model==='shelf') p.copack.tier=Math.max(p.copack.tier, r.copack.tier);
+    if (keep && ind.model==='goods') p.hype=Math.max(p.hype||0, r.hype||0);
+    for (const loc of r.locations){ if (loc.status==='closed') continue;
+      if (loc.hq){ const h=hqOf(p); h.staff.fte+=Math.round(loc.staff.fte*(keep?0.2:0.5)); continue; }   // a merger cuts duplicate head-office jobs   // folded into your HQ: its book value goes into goodwill
+      loc.sat=clamp(loc.sat-6,0,100); loc.morale=clamp(loc.morale-10,0,100); nbv += loc.equipCost-loc.accumDep; p.locations.push(loc); }
+    for (const id in r.brand){ const br=p.brand[id] ||= {aw:entryAwareness(p,id)}; br.aw=clamp(br.aw+(1-br.aw)*r.brand[id].aw*(keep||0.5),0,0.95); }
+    r.locations=[]; r.alive=false; r.diedT=s.t; r.acquiredBy=p.id;
+  }
+  else {
+    for (const loc of r.locations){ if (loc.status==='closed') continue;
+      loc.sat=clamp(loc.sat-6,0,100); loc.morale=clamp(loc.morale-10,0,100); loc.skill=clamp(loc.skill-0.08,0.3,1); loc.fteStart=loc.staff.fte;
+      nbv += loc.equipCost-loc.accumDep; p.locations.push(loc); }
+    for (const id in r.brand){ const br=p.brand[id] ||= {aw:entryAwareness(p,id)}; br.aw=clamp(br.aw+(1-br.aw)*r.brand[id].aw*(keep||0.5),0,0.95); }
+    r.locations=[]; r.alive=false; r.diedT=s.t; r.acquiredBy=p.id;
+  }
+  return nbv;
+}
 function completeAcquisition(s,d,price){
   const p=player(s), ind=IND(s), b=p.books, t=dealTerms(s,d);
   p.cash -= price; b.acquisitions += price;
@@ -4172,28 +4202,7 @@ function completeAcquisition(s,d,price){
     if (g.users){ p.ucity[d.cityId]=(p.ucity[d.cityId]||0)+g.users*0.6; for (const id of g.cities) if (id!==d.cityId) p.ucity[id]=(p.ucity[id]||0)+g.users*0.4/Math.max(1,g.cities.length-1); }
     if (g.hype) p.hype=clamp((p.hype||0)+g.hype,0,1.5);
   }
-  if (d.kind==='rival' && isBrand(s)){
-    // the rival's HQ folds into yours; its customers, shelves, stock and stores come along
-    const r=company(s,d.rivalId);
-    for (const id in r.ucity||{}) p.ucity[id]=(p.ucity[id]||0)+r.ucity[id]*0.8;
-    for (const id in r.dist||{}){ const ds=(p.dist[id] ||= {}); for (const ch in r.dist[id]) ds[ch]=Math.max(ds[ch]||0, r.dist[id][ch]); }
-    for (const pid in r.stock||{}){ const a=(p.stock[pid] ||= {u:0,v:0}); a.u+=r.stock[pid].u; a.v+=r.stock[pid].v; nbv+=r.stock[pid].v; }   // inventory comes over at book value
-    for (const pid in r.products) if (r.products[pid] && !p.products[pid]){ p.products[pid]=true; p.prices[pid]=r.prices[pid]; }
-    if (ind.model==='shelf') p.copack.tier=Math.max(p.copack.tier, r.copack.tier);
-    for (const loc of r.locations){ if (loc.status==='closed') continue;
-      if (loc.hq){ const h=hqOf(p); h.staff.fte+=Math.round(loc.staff.fte*0.5); continue; }   // folded into your HQ: its book value goes into goodwill
-      loc.sat=clamp(loc.sat-6,0,100); loc.morale=clamp(loc.morale-10,0,100); nbv += loc.equipCost-loc.accumDep; p.locations.push(loc); }
-    for (const id in r.brand){ const br=p.brand[id] ||= {aw:entryAwareness(p,id)}; br.aw=clamp(br.aw+(1-br.aw)*r.brand[id].aw*0.5,0,0.95); }
-    r.locations=[]; r.alive=false; r.diedT=s.t; r.acquiredBy=p.id;
-  }
-  else if (d.kind==='rival'){
-    const r=company(s,d.rivalId);
-    for (const loc of r.locations){ if (loc.status==='closed') continue;
-      loc.sat=clamp(loc.sat-6,0,100); loc.morale=clamp(loc.morale-10,0,100); loc.skill=clamp(loc.skill-0.08,0.3,1); loc.fteStart=loc.staff.fte;
-      nbv += loc.equipCost-loc.accumDep; p.locations.push(loc); }
-    for (const id in r.brand){ const br=p.brand[id] ||= {aw:entryAwareness(p,id)}; br.aw=clamp(br.aw+(1-br.aw)*r.brand[id].aw*0.5,0,0.95); }
-    r.locations=[]; r.alive=false; r.diedT=s.t; r.acquiredBy=p.id;
-  }
+  if (d.kind==='rival') nbv+=absorbRival(s,p,company(s,d.rivalId));
   p.goodwill = (p.goodwill||0) + (price-nbv);
   payNow(p,t.integration,'other','Integration costs');
   if (d.tender) (s.flags ||= {}).tender=true;
@@ -4632,6 +4641,14 @@ const EVENTS = [
    {label:'Offer a license', desc:(s,d)=>`They pay about ${fmtMoney(d.dmg*0.3)} now and the matter is closed.`, cost:()=>0,
     resolve:(s,d)=>{ const p=player(s), r=company(s,d.rid); if (!r||!r.alive) return 'They are gone.'; const amt=Math.round(Math.min(d.dmg*0.3,Math.max(0,r.cash))); r.cash-=amt; p.cash+=amt; p.books.divIncome+=amt; p.books.paidNow-=amt; return `${r.name} takes a license for ${fmtMoney(amt)}.`; }},
    {label:'Let it go', desc:'Not worth the fight.', cost:()=>0, resolve:()=>'You let it slide.'},
+  ]},
+ {id:'merge_culture', cat:'People', choice:true, weight:()=>0,
+  title:'Two companies, one culture',
+  text:(s,d)=>`The merger with ${d.name} is done, but the two companies work very differently. Managers on both sides are asking whose way of doing things wins.`,
+  data:()=>({}), options:[
+   {label:'Ours', desc:(s,d)=>`Your playbook everywhere. ${d.name}'s former staff lose morale (−10).`, cost:()=>0, resolve:s=>resolveCulture(s,'ours')},
+   {label:'Theirs', desc:(s,d)=>`Adopt ${d.name}'s ways. Your own people lose morale (−8) and company culture slips.`, cost:()=>0, resolve:s=>resolveCulture(s,'theirs')},
+   {label:'Blend the two', desc:'An integration program: costs money, small hit to everyone, culture improves a little.', cost:()=>0, resolve:s=>resolveCulture(s,'blend')},
   ]},
  // ---- government contracts ----
  {id:'gov_renew', cat:'Opportunity', choice:true, weight:()=>0,
@@ -6798,6 +6815,77 @@ function legalMonth(s,ctx){
     newCase(s,c,types[i],ctx);
   }
 }
+/* ------------------------------ MERGERS ----------------------------- */
+// A merger of equals: no cash changes hands. The rival's owners swap their shares for a slice of the combined
+// company, its stores and customers join yours, its cash comes over after its debts are paid, and its big
+// shareholders take seats on your board. Then comes the hard part: two cultures under one roof.
+const MERGE_PREMIUMS=[0,0.1,0.2,0.35];
+function rivalWorth(r){ return Math.max(1, r.pub ? marketCap(r) : (r.valuation||0)); }
+function playerWorth(s){ const p=player(s); return Math.max(1e6*priceLevel(s), p.pub ? marketCap(p) : (p.valuation||0)); }
+function rivalDebt(r){ return sum((r.loans||[]).map(l=>l.balance||0)) + ((r.credit&&r.credit.drawn)||0); }
+function mergeWhy(s,r){ const p=player(s);
+  if (!r || !r.alive || r.isPlayer) return 'Not a rival';
+  if (stageReached(s)<2) return `Mergers open once you are a ${SIZE_STAGES[2].name.toLowerCase()}`;
+  if (s.gameOver) return 'The game is over';
+  const st=(s.mergeState||{})[r.id]||{}; if ((st.cooldown||-1)>s.t) return `${r.name} will not talk again until ${dateLabel(s,st.cooldown)}`;
+  if ((r.rel??0)<=-40) return `${r.name} distrusts you too much to merge`;
+  const ratio=rivalWorth(r)/playerWorth(s);
+  if (ratio<0.2) return `${r.name} is too small for a merger of equals; buy it instead when it struggles`;
+  if (ratio>1.5) return `${r.name} is much bigger than you; it would be a takeover, not a merger`;
+  if (s.crisis) return 'Not while you are in a cash crisis';
+  if (typeof boardOk==='function' && !boardOk(s,rivalWorth(r))) return 'Your shareholders are too unhappy to approve a deal this size';
+  return null; }
+function mergeTerms(s,r,prem){ const pV=playerWorth(s), rV=rivalWorth(r), give=rV*(1+prem), stake=give/(pV+give), net=Math.round((r.cash||0)-rivalDebt(r));
+  const rel=r.rel??0, P=r.personality;
+  const odds=clamp(0.22+rel/250+prem*1.4-(rV>pV?0.12:0)+(P==='scrappy'||P==='copycat'?0.05:0)-(P==='shark'||P==='giant'?0.15:0)-(r.pub?0.05:0),0.03,0.92);
+  return {pV, rV, prem, stake, net, odds, fee:Math.round(Math.max(25000*priceLevel(s), rV*0.004)/1000)*1000, founderAfter:player(s).cap.founder*(1-stake), locs:openLocs(r).length}; }
+function proposeMerger(s,rid,prem){
+  const p=player(s), r=company(s,rid), why=mergeWhy(s,r); if (why) return {ok:false, why};
+  prem=MERGE_PREMIUMS.includes(+prem)?+prem:0; const T0=mergeTerms(s,r,prem);
+  if (p.cash<T0.fee) return {ok:false, why:'Not enough cash for the bankers'};
+  payNow(p,T0.fee,'other','Merger advisers');
+  const st=((s.mergeState ||= {})[r.id] ||= {});
+  if (!chance(s,T0.odds)){ st.cooldown=s.t+12; r.rel=clamp((r.rel??0)-5,-100,100);
+    addNews(s,`${r.name} rejects a merger proposal from ${p.name}.`,'player',false);
+    return {ok:true, result:'rejected', msg:`${r.name}'s board turns you down. They will not talk again for a year.`}; }
+  return completeMerger(s,r,T0);
+}
+function completeMerger(s,r,T0){
+  const p=player(s), b=p.books, k=1-T0.stake, E=T0.pV*T0.stake/k;   // E: what the shares you issue are worth
+  // ownership: everyone already holding your shares is diluted by k; the rival's owners get the rest
+  if (p.pub){ const before=p.pub.shares; p.pub.shares=Math.round(before/k); syncCap(p,before,0); }
+  else { p.cap.founder*=k; p.cap.options*=k; for (const iv of p.cap.investors) iv.pct*=k; }
+  p.cap.investors.push({name:`${r.name} shareholders`, pct:T0.stake, round:'Merger', t:s.t, merged:true});
+  // the business comes over; its cash comes after its debts are paid off
+  const n=openLocs(r).length, theirIds=r.locations.filter(l=>l.status!=='closed'&&!l.hq).map(l=>l.id);
+  if (isBrand(s)){ const sb={name:r.name, t:s.t, brand:{}}; for (const id in r.brand) if (r.brand[id].aw>=0.01) sb.brand[id]=r.brand[id].aw; (p.subBrands ||= []).push(sb); }
+  const nbv=absorbRival(s,p,r,isBrand(s)?0.3:1), net=T0.net;
+  if (net>=0){ p.cash+=net; b.equityIn+=net; } else { p.cash+=net; b.acquisitions+=-net; }
+  p.paidIn+=E-Math.max(0,net);
+  p.goodwill=(p.goodwill||0)+(E-nbv-net);
+  for (const l of p.locations) if (l.status==='open'){ l.morale=clamp(l.morale-4,0,100); }
+  const integ=Math.round(T0.rV*0.03); payNow(p,integ,'other','Merger integration');
+  (s.mergeState ||= {})[r.id]={done:true};
+  for (const o of s.companies) if (!o.isPlayer && o.alive) o.rel=clamp((o.rel??0)-5,-100,100);
+  p.merger={t:s.t, with:r.name, pers:r.personality, culture:null, locIds:theirIds};
+  (p.mergers ||= []).push({t:s.t, name:r.name, stake:T0.stake, locs:n});
+  if (typeof syncBoard==='function' && (p.pub || p.cap.investors.some(x=>x.pct>0.005))) syncBoard(s);
+  s.pendingDecisions.push({id:'merge_culture', t:s.t, data:{name:r.name, pers:r.personality}});
+  const text=`${p.name} and ${r.name} merge. ${r.name}'s owners take ${fmtPct(T0.stake,0)} of the combined company.`;
+  addNews(s,text,'player',true);
+  return {ok:true, result:'merged', msg:`Merged with ${r.name}: ${n} ${IND(s).locs} join you. Its owners hold ${fmtPct(T0.stake,1)} of the company and you now own ${fmtPct(p.cap.founder,1)}.`};
+}
+// a brand kept after a merger slowly hands its customers to yours
+function subBrandMonth(s){ const p=player(s); if (!p.subBrands) return;
+  for (const sb of p.subBrands) for (const id in sb.brand){ const mv=sb.brand[id]*0.015; sb.brand[id]-=mv; const br=p.brand[id] ||= {aw:entryAwareness(p,id)}; br.aw=clamp(br.aw+(1-br.aw)*mv*0.8,0,0.95); if (sb.brand[id]<0.01) delete sb.brand[id]; }
+  p.subBrands=p.subBrands.filter(sb=>Object.keys(sb.brand).length); if (!p.subBrands.length) delete p.subBrands; }
+function resolveCulture(s,how){ const p=player(s), M=p.merger; if (!M) return 'Nothing to decide.';
+  const theirs=new Set(M.locIds||[]); M.culture=how;
+  const hit=(set,amt)=>{ for (const l of p.locations) if (l.status==='open' && set(l)) l.morale=clamp(l.morale+amt,0,100); };
+  if (how==='ours'){ hit(l=>theirs.has(l.id),-10); return `Your way of working wins. ${M.with}'s people grumble, and some will leave.`; }
+  if (how==='theirs'){ hit(l=>!theirs.has(l.id),-8); p.people.culture=clamp(p.people.culture-6,0,100); return `You adopt much of ${M.with}'s way of doing things. Your own veterans feel betrayed.`; }
+  const cost=Math.round(40000*priceLevel(s)*Math.max(1,Math.sqrt(openLocs(p).length/10))); payNow(p,cost,'other','Culture integration program');
+  hit(()=>true,-2); p.people.culture=clamp(p.people.culture+2,0,100); return `Workshops, shared rituals and a new handbook. It costs ${fmtMoney(cost)}, but nobody feels steamrolled.`; }
 /* ------------------------------ STOCK OPTIONS ----------------------- */
 // Grants are priced at the company's value on the day they are made, vest over four years after a one-year cliff,
 // and come out of the founder's stake. Unvested options are golden handcuffs: people with a lot still to vest are
@@ -7715,6 +7803,7 @@ function endMonth(s){
   if (p.alive) legalMonth(s,ctx);   // lawsuits arrive, offers move, trials end
   if (p.alive) govMonth(s,ctx);   // tenders are decided, contracts run, audits and renewals
   loyaltyMonth(s,ctx);   // programs fill up with members; rivals copy yours
+  if (p.alive) subBrandMonth(s);   // merged brands fade into yours
   if (p.alive) esopMonth(s,ctx);   // option grants vest; leavers return unvested options; the rich may cash out
   if (p.alive && s.t%12===11) startExecReview(s,ctx);   // December closes the year: time for executive reviews
   if (p.alive) boardMonth(s,ctx);   // the board meets at the end of each quarter
@@ -8429,7 +8518,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // expansion
   hasTech, frUnits, openFr, storeProducts, productUnlocked, menuFx, siteBuildCost, siteRent, siteOptions, cityCap, locsIn, slotsInCityPub:slotsInCity,
   nationalAwareness, entryAwareness, campaignCost, openLocation, locAction, locActionCost, launchCost, launchProduct, dropProduct,
-  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, ESOP_MGR_PCT, ESOP_SWAP, esopState, esopVal, vestFrac, grantsFor, personEquity, esopBoost, swapPayWhy, swapPay, refreshWhy, refreshPct, refreshGrant, setMgrPlan, staffGrantWhy, staffGrant, esopMonth, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
+  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, MERGE_PREMIUMS, rivalWorth, playerWorth, rivalDebt, mergeWhy, mergeTerms, proposeMerger, completeMerger, resolveCulture, absorbRival, ESOP_MGR_PCT, ESOP_SWAP, esopState, esopVal, vestFrac, grantsFor, personEquity, esopBoost, swapPayWhy, swapPay, refreshWhy, refreshPct, refreshGrant, setMgrPlan, staffGrantWhy, staffGrant, esopMonth, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
@@ -9926,6 +10015,30 @@ function legalAction(d){
   if (d.legal==='counter') return r(BE.counterCase(S,d.id));
   if (d.legal==='prep') return r(BE.prepCase(S,d.id));
 }
+/* ------------------------------ MERGERS ----------------------------- */
+let mergePrem=0.1;
+function mergerCard(){
+  const p=P(), rivals=S.companies.filter(c=>c.alive&&!c.isPlayer), pV=BE.playerWorth(S);
+  const done=(p.mergers||[]).map(m=>`<li><span class="hint">${esc(dateLabel(S,m.t))}</span> · Merged with ${esc(m.name)} (${m.locs} ${esc(IND().locs)}); its owners took ${fmtPct(m.stake,1)}.</li>`).join('');
+  if (BE.stageReached(S)<2) return `<div class="card"><h3>Merge with a rival<span class="r">locked</span></h3><p class="hint" style="margin:0">Mergers of equals open once you are a ${esc(BE.SIZE_STAGES[2].name.toLowerCase())}. No cash changes hands: the rival's owners swap their shares for a slice of the combined company.</p></div>`;
+  const prem=`<div class="seg">${BE.MERGE_PREMIUMS.map(k=>`<button class="${mergePrem===k?'on':''}" data-merge="prem" data-v="${k}" data-tip="Offer the rival's owners ${k?Math.round(k*100)+'% more than':'exactly'} what their company is worth, paid in your shares. More premium, better odds, more of your company given away.">${k?'+'+Math.round(k*100)+'%':'No premium'}</button>`).join('')}</div>`;
+  const rows=rivals.map(r=>{ const why=BE.mergeWhy(S,r), T0=BE.mergeTerms(S,r,mergePrem);
+    return `<tr><td><b>${esc(r.name)}</b><div class="hint">${esc((BE.PERSONALITIES[r.personality]||{}).name||'')} · ${BE.openLocs(r).length} ${esc(IND().locs)} · relationship ${Math.round(r.rel??0)}</div></td>
+      <td class="n mono">${fmtMoney(T0.rV)}</td><td class="n mono">${why?'—':fmtPct(T0.stake,0)}</td><td class="n mono ${!why&&T0.founderAfter<0.5?'warn':''}">${why?'—':fmtPct(T0.founderAfter,0)}</td><td class="n mono ${T0.net<0?'bad':''}">${fmtMoney(T0.net)}</td>
+      <td class="n">${why?`<span class="hint" style="margin:0" data-tip="${esc(why)}">${esc(why.length>38?why.slice(0,36)+'…':why)}</span>`:`<button class="btn sm primary" data-merge="propose" data-v="${r.id}" data-tip="Bankers' fee ${fmtMoney(T0.fee)}, paid whether or not they agree.">Propose · ${Math.round(T0.odds*100)}%</button>`}</td></tr>`; }).join('');
+  return `<div class="card"><h3>Merge with a rival<span class="r">your company is worth ${fmtMoney(pV)}</span></h3>
+    <p class="hint" style="margin-top:0">A merger of equals: no cash changes hands. The rival's owners get a slice of the combined company and seats on your board; its ${esc(IND().locs)}, customers and cash (after its debts are paid) join you. Demand jumps afterwards, so be ready to staff up${isBrandUI()?' and order more stock':''}. Then you decide whose culture wins.</p>
+    <div class="row between" style="align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px"><span>${T('Premium','How much more than their company is worth you offer its owners, in shares.')}</span>${prem}</div>
+    ${rows?`<div class="tbl-scroll"><table class="compact"><thead><tr><th>Rival</th><th class="n">Worth</th><th class="n">${T('Their stake','Share of the combined company the rival\'s owners would get.')}</th><th class="n">${T('You keep','Your own stake after the merger. Below 50% you no longer control the company.')}</th><th class="n">${T('Net cash','Their cash minus their debts, which come over with them.')}</th><th class="n">Odds</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="hint">No rivals left.</p>'}
+    ${done?`<h4 style="margin:12px 0 6px">Past mergers</h4><ul class="dlglog">${done}</ul>`:''}</div>`;
+}
+function isBrandUI(){ return ['goods','users','shelf'].includes(IND().model); }
+function mergeAction(d){
+  if (d.merge==='prem'){ mergePrem=+d.v; renderScreen(); return; }
+  if (d.merge==='propose'){ const r=BE.company(S,d.v), T0=BE.mergeTerms(S,r,mergePrem);
+    askConfirm(`Propose a merger with ${r.name}?`,`Their owners would get ${fmtPct(T0.stake,1)} of the combined company and you would keep ${fmtPct(T0.founderAfter,1)}. About ${Math.round(T0.odds*100)}% chance they agree. The bankers charge ${fmtMoney(T0.fee)} either way; if they say no, they will not talk again for a year.`,
+      ()=>{ const res=BE.proposeMerger(S,d.v,mergePrem); afterAction(res.ok===false?res.why:res.msg); if (res.result==='merged') setTimeout(()=>{ if (S.pendingDecisions.length) showDecision(); },50); },'Propose'); }
+}
 /* ------------------------------ STOCK OPTIONS ----------------------- */
 function esopCard(){
   const p=P(), E=p.esop||{mgrPlan:false, grants:[], log:[], cashouts:0}, V=BE.esopVal(S,p);
@@ -10453,7 +10566,8 @@ function renderComp(){
       ${lineChart({series:shareSeries,labels:chartLabels(h),fmt:v=>v.toFixed(1)+'%',h:240,zero:true})}
       <div class="legend" style="margin-top:6px">${shareSeries.map(s=>`<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>
       <h4 style="margin-top:16px">Recent rival moves</h4>${newsList(S.news.filter(n=>n.kind==='rival').slice(0,5))}</div>
-  </div>`;
+  </div>
+  <div class="sp"></div>${mergerCard()}`;
 }
 
 /* ------------------------------ HISTORY (stage 8 fills this in) ----- */
@@ -11333,6 +11447,7 @@ const PATCH_NOTES = [
     'Government contracts: cities, states and federal agencies put work out to tender. Bid low, fair or high, hire a bid team, and keep your service good enough to avoid warnings, cancellations and audits. Good work earns renewals.',
     'Loyalty programs on the Marketing screen: a punch card, a rewards app or a paid club, each named for your industry. Members visit more often and are happier, rewards cost a slice of each sale, and rivals may copy you.',
     'Stock options on the People screen: swap executive pay for options, give retention grants, start a manager option plan or grant options to all staff. Unvested options keep people from quitting; after an IPO the richest may cash out and leave.',
+    'Mergers on the Competition screen: merge with a rival as equals, paid in shares. Its owners join your cap table and board, its stores and customers join you, and you choose whose culture wins.',
     'Every card can now be folded away with the arrow next to its title, and screens with several cards get Collapse all and Expand all. The game remembers what you folded.',
     'Location managers: a compact view with one row per location, sorting (opening order, name, weakest manager, unhappiest) and a Needs attention filter. Big companies start in the compact view.',
     'The hiring pool picks the first location without a manager for you, and has its own compact view.',
@@ -11405,9 +11520,9 @@ const PATCH_NOTES = [
   {v:'0.1', title:'The core loop', items:['Open one location, set prices and staff, and play month by month.']},
 ];
 const PATCH_PLANNED = [
-  ['Mergers with rivals', 'Merge with a rival as equals: combine the companies, share the board, and fight over whose culture wins.'],
   ['Seasonal pop-ups', 'Open temporary locations for the holidays or summer in busy spots: quick to set up, gone in a few months, and a cheap way to test a new city.'],
   ['Succession planning', 'Groom an heir or a successor CEO: train them for years, hand over the company step by step, and see whether they keep your empire together.'],
+  ['Product recalls', 'A faulty batch or a safety scare: recall quickly and pay for it, or wait and hope, with regulators, reporters and lawyers watching.'],
   ['Trade shows and conventions', 'Book a booth at industry shows: meet buyers, launch products in front of the press and scout what rivals are planning.'],
 ];
 function patchNotesHTML(){
@@ -11640,7 +11755,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -11655,6 +11770,7 @@ document.addEventListener('click', e=>{
   if (d.gov){ govAction(d); return; }
   if (d.loy){ loyaltyAction(d); return; }
   if (d.esop){ esopAction(d); return; }
+  if (d.merge){ mergeAction(d); return; }
   if (d.spin){ spinAction(d); return; }
   if (d.screen){ if (d.locstabGo) locsTab=d.locstabGo; go(d.screen); return; }
   if (d.setup){ if (d.setup==='start'){ startNew(); return; }
@@ -12028,6 +12144,7 @@ const GUIDE = [
   ['Labor unions','Staff at a location with months of low morale or below-market pay may start a union drive (People screen). You have three months before the vote: hold listening sessions, bring in consultants (risky) or recognize the union. Union locations share one contract, renegotiated every three years: the raise comes on top of market pay, sets a wage floor, and doubles severance. Turn the union down and they may strike, cutting those locations to skeleton crews. Pick a labor stance: neutral, cooperative (costs money, calmer talks) or hard line (fewer drives, worse mood).'],
   ['Lawsuits','Customers, staff, suppliers and patent holders sue, more often as you grow. Each case shows the claim, an offer to settle and your odds at trial. Settle, counter (up to twice), hire expert witnesses, or let it go to trial. A law firm, general counsel or in-house team (Finance screen) costs money every month but cuts fees, improves your odds and prevents some suits. Liability insurance pays injury and product claims above a deductible.'],
   ['Spin-offs','A division that has run for a year and is worth about $15M or more can list on the exchange (Holdings screen). Sell 20%, half or all of it to the public, then keep the rest as an investment or give it to the owners, including you. Shares your company owns count toward its value.'],
+  ['Mergers','On the Competition screen, once you are a growing company. Merge with a rival worth between a fifth and one and a half times your company: no cash changes hands, its owners get a share of the combined company matching what each side is worth (plus any premium you offer) and take seats on your board. Its stores, customers and cash (after its debts are paid) join you; a brand you merge with lives on as a sub-brand that slowly hands its customers to yours. Bankers charge a fee either way, and a rival that says no will not talk for a year. Afterwards you choose whose culture wins. Watch your own stake: below 50% you no longer control the company.'],
   ['Stock options','On the People screen. Executives get options when hired; you can also swap 20% of an executive\'s cash pay for options, give leaders a new grant every two years, start a manager option plan, or grant options to every employee once a year. Options are priced at the company\'s value on the day, vest over four years after a one-year cliff and come out of your own stake (a staff grant dilutes every owner). People with a lot still to vest are happier and rarely quit; someone who leaves early hands back what has not vested. Once the stock is liquid, after an IPO or once the company has tripled in value since the grant, executives sitting on a fortune may cash out and leave.'],
   ['Loyalty programs','On the Marketing screen: a punch card (or your industry\'s version), a rewards app once you are a small business, or a paid club once you are a growing company. A program fills up with members over about ten months. Members come back more often, rate you higher and, for gyms and apps, cancel less. Rewards cost a slice of every sale and the program has a monthly running cost; a club also earns membership fees. Extra visits only become sales where you have room, so keep staffing up. Rivals may copy your program, which cancels part of your edge. Ending a program annoys the people in it.'],
   ['Government contracts','Once you are a small business, cities put work out to tender on the Operations screen; states follow when you are a growing company, and federal agencies when you are national. Each tender shows its monthly value, term, expected margin and rivals. Bid low (better odds, less money), fair or high; preparing a bid costs money. A bid team (contracts manager, government affairs office or lobbying firm) raises your odds, handles more contracts at once and helps you pass audits. Contracts pay a fixed amount, so inflation slowly eats the margin. The agency rates your performance from customer satisfaction, staff morale and reputation: below 40 brings a warning, and three warnings cancel the contract. Good work earns a renewal at today\'s prices and builds your track record.'],

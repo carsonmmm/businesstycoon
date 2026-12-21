@@ -447,6 +447,39 @@ Every item on the planned list. Each update added a new idea to the *Coming next
   - A sneaker drop whose shipment was delayed by a shortage now releases when it arrives, instead of getting stuck and blocking every later drop.
 - **Events and achievements:** contract talks, strikes, labor board charges, a fair-employer award, patent infringement; Common Ground, Untouchable and Spin Doctor.
 
+### Update: government contracts, loyalty, stock options, mergers and a cleaner layout
+The four planned features plus a review of every screen. Each feature added a new idea to the *Coming next* list in the patch notes.
+- **Screen layout review:**
+  - Every card has a fold arrow next to its title. Screens with three or more cards get *Collapse all* and *Expand all*. Folded cards are remembered between sessions.
+  - Location managers (People): a compact view with one row per location, sorting (opening order, name, weakest manager, unhappiest) and a *Needs attention* filter. Big companies start in the compact view.
+  - The hiring pool picks the first location without a manager for every candidate, and has its own compact view.
+  - The HQ *To do* list groups repeated alerts into one line ("3 locations have no manager: …"), puts problems first and shows the first eight. Alerts name the exact location (city and neighborhood).
+  - History: the year-by-year table shows each year's company value. *Key moments* loads 30 at a time.
+- **Government contracts** (Operations screen):
+  - Tenders arrive from cities once you are a Small business, from states at Growing company, and from federal agencies (defense, veterans, postal) at National company.
+  - Each tender shows its monthly value, term, expected margin, rival bidders and the date it is decided. Bid low (−10%, better odds), fair, or high (+12%). Preparing a bid costs money.
+  - A bid team (contracts manager $6K/month, government affairs office $20K, lobbying firm $55K) improves your odds, handles more contracts at once and helps you pass audits. Lobbyists draw more scrutiny.
+  - Contracts pay a fixed amount, so inflation eats the margin over time. The agency rates your performance from satisfaction, morale and reputation. Below 40 brings a warning; three warnings cancel the contract and hurt your reputation and track record.
+  - Audits can force repayments. Agencies may ask for extra scope. Good work earns a renewal at today's prices.
+- **Loyalty programs** (Marketing screen):
+  - A punch card, a rewards app (Small business) or a paid club (Growing company), named for your industry.
+  - Rewards can be stingy, standard or generous. A program fills up over about ten months. Members visit more often (up to +14%), rate you higher and, at gyms and apps, cancel less. A club also earns membership fees.
+  - Rewards are booked as cost of goods and the program as overhead.
+  - Rivals may copy your program, which cancels part of your edge. Ending a program annoys members, and a big app or club can be breached.
+- **Stock options** (People screen):
+  - Every grant is tracked: priced at the company's value on the day, a four-year vest with a one-year cliff, and taken from your stake.
+  - Swap 20% of an executive's pay for options. Give a retention grant every two years. Start a manager option plan, or grant options to all staff once a year (this dilutes every owner).
+  - Unvested options lift morale and make quitting much less likely. A leaver hands back what hasn't vested.
+  - After an IPO, or once the company has tripled in value since a grant, executives sitting on a fortune may cash out and leave.
+- **Mergers** (Competition screen, Growing company):
+  - Merge with a rival worth a fifth to one and a half times your company. It's paid in shares: its owners get their share of the combined value plus any premium (0–35%) and take board seats.
+  - Its locations, customers and net cash join you; a merged brand lives on as a sub-brand that slowly hands its customers to yours. Bankers charge a fee either way, and a rival that says no won't talk for a year.
+  - Afterwards you choose whose culture wins: yours, theirs or a blend.
+- **Fixes:**
+  - Stock that came over in a brand acquisition is no longer booked as a fresh inventory purchase.
+  - Investment firm tests no longer depend on a seed that happened to go bankrupt.
+- **Events:** contract renewals, scope changes, whose culture wins after a merger.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

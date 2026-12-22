@@ -531,13 +531,26 @@ The four planned features plus a review of every screen. Each feature added a ne
   - Effects added after the books close (from events and storms) now take effect the next month and last their full length. Before, they expired before ever applying.
   - The satisfaction breakdown on each location now fills in.
 
+### Update: four new industries (bakeries, salons and barbershops, car washes, craft breweries)
+
+Fourteen industries now. The four new ones:
+
+- **Bakery** (store, visits): one neighborhood bakery to start. Bread, pastries and coffee, then cakes, lunch, gluten-free, pies, cookies and merch. A central bakery unlocks wholesale bread sold nationwide. Sites: street, farmers market, downtown, suburb, mall and bakery-café. Franchising is available.
+- **Salon & barbershop** (store, visits): stylists are the capacity (each serves about 190 appointments a month). Cuts, color, styling, retail, then barbering, nails, scalp treatments, kids' cuts, extensions and a private-label line sold in stores. Sites: strip mall, barbershop, downtown, suburb, mall and day spa.
+- **Car wash** (store, members): unlimited wash clubs paid monthly, with churn around 5%. Single washes, vacuums, ceramic coatings, detailing, quick lube, pet wash, fleet accounts and a national wash app. Sites: express tunnel, in-bay, highway, suburb, urban and mega tunnel. Big build cost, low running cost.
+- **Craft brewery** (brand, shelf): three channels (grocery and liquor stores, bars and restaurants, big-box and warehouse clubs), a brewhouse that grows from 7 barrels to a production campus, and ten beers including hazy IPA, sour, barrel-aged stout, seltzer, alcohol-free and canned cocktails.
+- Each has 41–43 R&D projects across all five stages, with a breakthrough at the end, and a research-unlocked product (laminated pastries, brow and lash bar, express interior, canned cocktails).
+- 21 new industry events, plus shared events (festivals, catering, inspections, suppliers, heat waves, delivery fees, can shortages) extended to the new industries.
+- All per-industry systems cover them: names, logos and taglines, opening hours (not breweries), weather effects, suppliers, segments, international fit, loyalty programs, government contracts, pop-ups and brand events, recalls, trade shows, celebrity fit, divisions, spin-offs, seasons and help. Eight new achievements.
+- Fix: the shelf model's capacity card now uses each industry's own wording and units.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance
 ```
 
 ```bash
-node tests/industries.js          # all ten industries × every bot: no NaN, no negative stock, price sanity, each signature mechanic, backgrounds, v3 save migration
+node tests/industries.js          # all fourteen industries × every bot: no NaN, no negative stock, price sanity, each signature mechanic, backgrounds, v3 save migration
 ```
 
 ```bash

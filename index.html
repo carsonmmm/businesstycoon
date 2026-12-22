@@ -375,6 +375,9 @@ button.swatch{padding:0} .swatch.sm{width:22px;height:22px}
 .stars{color:#f0b429;letter-spacing:1px} .stars .dim{color:var(--line2)}
 .rvrow{border:1px solid var(--line2);border-radius:8px;padding:10px 12px;margin-bottom:10px;background:var(--panel)}
 .rvh{display:flex;justify-content:space-between;gap:10px}
+.sponsopts{display:flex;flex-direction:column;gap:6px}
+.sponsopt{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 10px;border:1px solid var(--line2);border-radius:6px}
+.sponsopt .btn{white-space:nowrap}
 .dlglog{margin:0;padding-left:18px;font-size:13px;line-height:1.55}
 .dlglog li{margin:2px 0}
 .advice{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -2536,7 +2539,7 @@ function updateStaffPeople(s,c,ctx){
     if (m.ambition>65 && s.t-(m.lastRaiseT ?? m.hiredT ?? 0) > 15) target -= 12;
     if (m.trait==='loyal') target=Math.max(target,50);
     m.morale = clamp(m.morale + (target-m.morale)*(m.trait==='steady'?0.12:0.25), 0, 100);
-    const g = (m.age<33?0.22:m.age<43?0.12:m.age<53?0.05:0) + (m.trait==='climber'?0.15:0) + c.people.training/300*0.08;
+    const g = (m.age<33?0.22:m.age<43?0.12:m.age<53?0.05:0) + (m.trait==='climber'?0.15:0) + c.people.training/300*0.08 + acadFx(c).mgr;
     for (const k of RATING_KEYS) m.r[k] = Math.min(96, m.r[k] + g*(0.5+rnd(s)));
     if (s.t%12===11) m.age++;
     if (m.trait==='hype' && loc.status==='open'){ const br=c.brand[loc.cityId]; if (br) br.aw=clamp(br.aw+0.004,0,0.98); }
@@ -2585,7 +2588,7 @@ function refreshPool(s){
   if (chance(s,0.35)){ const open=EXEC_IDS.filter(r=>!p.execs[r]); if (open.length) s.pool.push(Object.assign(makeExec(s,pick(s,open),q),{expires:s.t+3})); }
   // promotions from within: a standout barista at a well-trained location
   for (const loc of openLocs(p)){
-    if (loc.skill>0.68 && (p.people.training>=60 || (loc.manager&&loc.manager.trait==='mentor')) && chance(s,0.12)){
+    if (loc.skill>0.68 && (p.people.training>=60 || (p.acad&&p.acad.tier) || (loc.manager&&loc.manager.trait==='mentor')) && chance(s,Math.min(0.4,0.12*acadFx(p).promo))){ if (p.acad&&p.acad.tier) p.acad.promos++;
       const c = makeManager(s,q-4,loc.cityId,{known:true,tag:'internal',discount:0.85,age:rint(s,22,31),trait:chance(s,0.5)?'loyal':undefined});
       c.r.people=Math.min(95,c.r.people+8); c.expires=s.t+3; s.pool.push(c);
       addNews(s,`${c.name}, a star barista at your ${CITY[loc.cityId].name} café, is ready to step up as a manager.`,'player',false);
@@ -3229,7 +3232,7 @@ function simulateStores(s){
       const lf = site.traffic*F.traffic*loc.ramp*(loc.popup?loc.popup.buzz:1)*(0.85+0.3*loc.sat/100)*(0.85+0.15*loc.condition)*en.fx.sales*sf;
       // beyond what the quality justifies, customers balk: a soft ceiling on pricing power
       const over = pi/Math.pow(tierQ(s,c)*(loc.fq||1)*F.q,0.8) - 1.1, balk = over>0 ? Math.exp(-2.5*over) : 1;
-      en.pi=pi; en.A = Math.pow(q,E.a)*Math.pow(b,E.b)*Math.pow(lf,E.c)*Math.pow(1/pi,eEff)*balk*modMult(s,'attract',cityId,c.id,loc.id)*(1+menu[c.id].draw)*tdem[c.id]*(c.target?segAttract(s,c,cityId):1)*(loc.hours?hoursFx(s,loc).draw:1)*rvAttract(loc)*celebMult(s,c);
+      en.pi=pi; en.A = Math.pow(q,E.a)*Math.pow(b,E.b)*Math.pow(lf,E.c)*Math.pow(1/pi,eEff)*balk*modMult(s,'attract',cityId,c.id,loc.id)*gradeMult(loc)*(1+menu[c.id].draw)*tdem[c.id]*(c.target?segAttract(s,c,cityId):1)*(loc.hours?hoursFx(s,loc).draw:1)*rvAttract(loc)*celebMult(s,c);
       sumA += en.A; sumAPI += en.A*pi;
     }
     const avgPI = sumAPI/sumA;
@@ -3528,6 +3531,10 @@ function bookMonth(s,c,m){
   if (c.isPlayer && c.rvProg) b.overhead+=rvProgCost(s,c);   // answering reviews
   if (c.isPlayer && c.celeb && c.celeb.cur) b.marketing+=c.celeb.cur.fee;   // the celebrity's monthly fee
   if (c.loyalty) bookLoyalty(s,c,b);   // rewards given away, running costs, membership fees
+  if (c.isPlayer && c.deliv && c.deliv.tier) bookDelivery(s,c,b);   // delivery orders, the apps' commission, drivers
+  if (c.isPlayer && c.insp && c.insp.prog) b.overhead+=safetyCost(s,c);   // the food safety program
+  if (c.isPlayer && c.spons && c.spons.deals.length) b.marketing+=sponsorMonthly(c);   // sponsorship fees
+  if (c.isPlayer && c.acad && c.acad.tier) b.overhead+=acadCost(s,c);   // the training academy
   // one-off revenue (catering etc.)
   if (b.extraRevenue){ b.revenue+=b.extraRevenue; b.revByProduct.other=(b.revByProduct.other||0)+b.extraRevenue; b.cogs+=b.extraCogs; }
   b.marketing += marketingSpend(c);
@@ -3603,7 +3610,7 @@ function updatePeople(s,c,m){
   for (const loc of openLocs(c).concat(openFr(c))){
     const r = m.locs[loc.id]; if (!r) continue;
     const u = r.util, fx = r.fx || mgrFx(s,c,loc);
-    let target = 55 + 120*(loc.staff.wage-1) + fx.morale + (c.people.culture-30)/2 + (loc.union?6:0) - (loc.strike?15:0) + (loc.hours?hoursFx(s,loc).morale:0)
+    let target = 55 + 120*(loc.staff.wage-1) + fx.morale + (c.people.culture-30)/2 + (loc.union?6:0) - (loc.strike?15:0) + acadFx(c).morale + (loc.hours?hoursFx(s,loc).morale:0)
       + (c.labor ? (c.labor.stance==='coop'&&loc.union?3:0) - (c.labor.stance==='hard'?3:0) : 0);
     if (u>0.9) target -= 90*Math.min(0.6,u-0.9);
     if (u<0.45) target -= 6;
@@ -3614,7 +3621,7 @@ function updatePeople(s,c,m){
       if (cut>0.1) c.rep=clamp(c.rep-cut*6/Math.max(1,c.locations.length),0,100); }
     loc.lowMorale = loc.morale<42 ? (loc.lowMorale||0)+1 : 0;
     // frontline skill: training and mentoring build it, turnover drains it
-    const trainEff = (0.01 + c.people.training/300*0.03)*(loc.manager&&loc.manager.trait==='mentor'?2:1);
+    const trainEff = (0.01 + c.people.training/300*0.03)*(loc.manager&&loc.manager.trait==='mentor'?2:1)*acadFx(c).train;
     loc.skill = clamp(loc.skill + trainEff*(1-loc.skill) - (loc.quits/Math.max(1,loc.staff.fte))*0.5*(loc.skill-0.3), 0.3, 1);
     // customer satisfaction
     const ind=IND(s), q=tierQ(s,c)*(loc.fq||1)*fmtOf(s,loc).q*(ind.model==='users'?(c.appQ||0.85):1);
@@ -4200,7 +4207,7 @@ function hasTech(c,id){ return !!c.tech && c.tech[id]!=null; }
 const FX_ADD = new Set(['sat','morale','cardFee','quality','reach','pitch','lead','netShare']);
 const FXC = new WeakMap();
 function techFx(s,c){
-  const sp=c.supply, ft=c.isPlayer?founderTraitOn(s):null, key = s.t+'|'+(ft||'')+'|'+Object.keys(c.tech||{}).length+'|'+Object.keys(c.suppliers||{}).length+'|'+(c.bg||'')+'|'+s.industry+'|'+(sp?sp.vendor+(sp.backup?'b':'')+sp.contract.kind+(sp.contract.until||''):'')+'|'+(c.loyalty?c.loyalty.tier+c.loyalty.gen+Math.round(c.loyalty.mat*20):'');
+  const sp=c.supply, ft=c.isPlayer?founderTraitOn(s):null, key = s.t+'|'+(ft||'')+'|'+Object.keys(c.tech||{}).length+'|'+Object.keys(c.suppliers||{}).length+'|'+(c.bg||'')+'|'+s.industry+'|'+(sp?sp.vendor+(sp.backup?'b':'')+sp.contract.kind+(sp.contract.until||''):'')+'|'+(c.loyalty?c.loyalty.tier+c.loyalty.gen+Math.round(c.loyalty.mat*20):'')+'|'+(c.acad?c.acad.tier+c.acad.focus:'');
   const hit = FXC.get(c); if (hit && hit.key===key) return hit.fx;
   const ind=IND(s), fx={demand:1,freq:1,prod:1,overhead:1,wear:1,churn:1,viral:1,userCost:1,arpu:1,holding:1,hype:1,capacity:1,velocity:1,build:1,breach:1,copackFee:1,
     sat:0,morale:0,cardFee:0,quality:0,reach:0,pitch:0,lead:0,netShare:0,cogs:[]};
@@ -4214,6 +4221,7 @@ function techFx(s,c){
   else if (ft==='perfectionist'){ fx.sat+=4; fx.cogs.push(()=>1.02); }
   if (sp){ const m=supplyCostMult(s,c); fx.cogs.push(()=>m); if (isApp(s)) fx.userCost*=m; fx.sat+=supplySat(c); }
   const lf=loyaltyFxOf(c); if (lf){ fx.demand*=lf.demand; fx.freq*=lf.freq; fx.sat+=lf.sat; fx.churn*=lf.churn; }
+  if (c.acad && c.acad.tier){ const af=acadFx(c); fx.sat+=af.sat; fx.prod*=af.prod; }
   FXC.set(c,{key,fx});
   return fx;
 }
@@ -5690,6 +5698,28 @@ function INDUSTRY_EVENTS(){ return [
    {label:'Build two new haunted mazes', desc:'Sets, makeup and a hundred scare actors.', cost:s=>E$(s,6000), resolve:s=>{ pMod(s,'attract',1.12,2,'Halloween haunt'); return 'October nights sell out.'; }},
    {label:'Decorate and keep it family-friendly', desc:'Pumpkins and trick-or-treat trails.', cost:s=>E$(s,1500), resolve:s=>{ pMod(s,'attract',1.04,2,'Fall festival'); return 'Families come for the pumpkin patch.'; }},
    {label:'Close early for the season', desc:'Save on staff.', cost:()=>0, resolve:()=>'The park goes quiet after Labor Day.'},
+  ]},
+ // ---- delivery apps, inspections, sponsorships ----
+ {id:'delivery_hike', cat:'Problem', choice:true, cd:18, weight:s=>{ const D=player(s).deliv; return D&&(D.tier===1||D.tier===2)&&D.mat>=0.5?0.25:0; },
+  title:'The delivery app raises its cut', text:s=>`The biggest delivery app emails restaurants and shops: from next month its commission goes up 3 points, to ${Math.round(player(s).deliv.rate*100)+3}%.`,
+  data:()=>({}), options:[
+   {label:'Accept it', desc:'Every delivery order earns a little less.', cost:()=>0, resolve:s=>{ const D=player(s).deliv; D.rate=Math.min(0.36,round2(D.rate+0.03)); delivLog(D,s.t,`The app raised its commission to ${Math.round(D.rate*100)}%.`); return 'You grumble and pay.'; }},
+   {label:'Join the owners\' protest', desc:'Local owners threaten to pull out together. It might work.', cost:s=>E$(s,1500), resolve:s=>{ const D=player(s).deliv; if (chance(s,0.5)){ delivLog(D,s.t,'The owners\' protest made the app back down.'); repA(s,1); return 'The app backs down for local businesses. A small win.'; } D.rate=Math.min(0.36,round2(D.rate+0.03)); D.snub=s.t+1; delivLog(D,s.t,`The protest failed. Commission now ${Math.round(D.rate*100)}%.`); return 'The app shrugs off the protest, raises the rate anyway and pushes the protesters down its listings for a month.'; }},
+   {label:'Drop that app', desc:'Stay on the others, or come off delivery if it was the only one.', cost:()=>0, resolve:s=>{ const D=player(s).deliv; if (D.tier===2){ D.tier=1; D.mat*=0.7; delivLog(D,s.t,'Dropped the app that raised its rates.'); return 'You stay on the other apps, with fewer orders.'; } D.tier=0; D.mat=0; delivLog(D,s.t,'Came off delivery after the rate hike.'); return 'You come off delivery. The counter is all you have now.'; }},
+  ]},
+ {id:'inspector_tip', cat:'Problem', choice:true, cd:24, weight:s=>inspFit(s)&&openLocs(player(s)).length>=2&&s.t>8?0.12:0,
+  title:'A tip about the inspectors', text:s=>`A friend in city hall says inspectors are planning a sweep of every ${IND(s).loc} in town next month.`,
+  data:()=>({}), options:[
+   {label:'Deep clean everywhere', desc:'Overtime crews and a mock inspection at every location.', cost:s=>Math.round(E$(s,800)*openLocs(player(s)).length), resolve:s=>{ for (const l of openLocs(player(s))) l.condition=Math.min(1,(l.condition??1)+0.05); for (const l of openLocs(player(s))) if (l.grade==='C'||l.grade==='F') l.grade='B'; return 'Every location sparkles. The inspectors find little to write up.'; }},
+   {label:'Business as usual', desc:'Your managers know the rules.', cost:()=>0, resolve:s=>{ const c=player(s); let bad=0; for (const l of openLocs(c)) if (inspScore(s,c,l)<70 && chance(s,0.5)){ l.grade='C'; bad++; } return bad?`The sweep writes up ${bad} location${bad===1?'':'s'}: C grades go up in the windows.`:'The sweep comes and goes. Your managers did know the rules.'; }},
+  ]},
+ {id:'team_pitch', cat:'Opportunity', choice:true, cd:18, weight:s=>{ const c=player(s); return s.t>4 && !(c.spons&&c.spons.deals.some(d=>d.kind==='team'&&d.cityId===c.home))?0.12:0; },
+  title:'The youth team needs a sponsor', text:s=>`The ${sponsName(s,'team',player(s).home,player(s))} lost their sponsor. The coach asks if ${player(s).name} would put its name on the jerseys this season, at a discount.`,
+  data:()=>({}), options:[
+   {label:'Sponsor the team', desc:'Twelve months on the jerseys at 40% off.', cost:()=>0, resolve:s=>{ const c=player(s), S0=sponsState(c), fee=Math.round(sponsFee(s,'team',c.home)*0.6/100)*100, name=sponsName(s,'team',c.home,c);
+      S0.deals.push({id:'sp'+(s.nextPid++), kind:'team', cityId:c.home, name, fee, start:s.t, until:s.t+12}); S0.n++; sponsLog(S0,s.t,`Signed ${name} at a discount (${fmtMoney(fee)} a month).`); repA(s,1); return `The kids take the field in ${c.name} jerseys. Parents notice.`; }},
+   {label:'Buy them equipment instead', desc:'A one-time gift. No logo, but goodwill.', cost:s=>E$(s,2000), resolve:s=>{ repA(s,1); return 'The coach thanks you in the local paper.'; }},
+   {label:'Decline', desc:'Not this year.', cost:()=>0, resolve:()=>'Another business takes the jerseys.'},
   ]},
  // ---- grocery ----
  {id:'egg_prices', cat:'Problem', choice:false, inds:['grocery'], cd:24, weight:()=>0.2,
@@ -8320,6 +8350,196 @@ function loyaltyMonth(s,ctx){
       addNews(s,`${r.name} launches its own ${loyaltyName(s,r.loyalty.tier).toLowerCase()}.`,'rival',false,r.id);
       if (p.loyalty.log){ p.loyalty.log.unshift({t:s.t, text:`${r.name} copies your program.`}); p.loyalty.log=p.loyalty.log.slice(0,8); } }
 }
+/* ------------------------------ INSPECTIONS ------------------------- */
+// Inspectors drop in on food, child care, kennel and ride businesses about once a year per location, unannounced.
+// The grade depends on how well trained and motivated the crew is, the state of the building, the manager and
+// the company's safety program. A good grade in the window brings people in; a failed one closes the doors.
+const INSPECT = {
+  coffee:{name:'Health inspection', who:'health inspector', fail:'shut down by the health department'},
+  food:{name:'Health inspection', who:'health inspector', fail:'shut down by the health department'},
+  bakery:{name:'Health inspection', who:'health inspector', fail:'shut down by the health department'},
+  grocery:{name:'Health inspection', who:'health inspector', fail:'shut down by the health department'},
+  brewery:{name:'Health inspection', who:'health inspector', fail:'shut down by the health department'},
+  hotels:{name:'Health and fire inspection', who:'inspector', fail:'closed by the city after a failed inspection'},
+  petcare:{name:'Sanitation inspection', who:'animal-welfare inspector', fail:'closed after a failed kennel inspection'},
+  daycare:{name:'Licensing inspection', who:'state licensing inspector', fail:'closed by the state licensing board'},
+  themepark:{name:'Ride safety inspection', who:'state ride inspector', fail:'closed after rides failed a safety inspection'},
+};
+const SAFETY_TIERS = [
+  {name:'None',               run:0,    pts:0,  lvl:0, desc:'Managers handle it themselves. Fine while you are small and careful.'},
+  {name:'Checklists',         run:250,  pts:7,  lvl:0, desc:'Daily cleaning and temperature logs at every location.'},
+  {name:'Safety manager',     run:700,  pts:13, lvl:1, desc:'A safety manager tours every location and fixes problems before inspectors find them.'},
+  {name:'Certified program',  run:1500, pts:20, lvl:2, desc:'Outside audits, certified staff and mock inspections. Grades rarely slip.'},
+];
+const GRADE_FX = {A:1.03, B:1, C:0.95, F:0.85};
+function inspFit(s){ return INSPECT[s.industry]||null; }
+function inspState(c){ return c.insp ||= {prog:0, log:[], n:0, a:0, fails:0, streak:0, best:0}; }
+function safetyWhy(s,k){ const T0=SAFETY_TIERS[k]; if (!T0) return 'Unknown program'; if (!inspFit(s)) return 'Your industry has no inspections'; if (stageReached(s)<T0.lvl) return `Opens once you are a ${SIZE_STAGES[T0.lvl].name.toLowerCase()}`; return null; }
+function setSafety(s,k){ k=+k; const why=safetyWhy(s,k); if (why) return {ok:false, why}; const I=inspState(player(s)); if (I.prog===k) return {ok:false, why:'That program is already running'};
+  I.prog=k; inspLog(I,s.t,k?`Safety program set to ${SAFETY_TIERS[k].name.toLowerCase()}.`:'Safety program ended.');
+  return {ok:true, msg:k?`${SAFETY_TIERS[k].name}: ${SAFETY_TIERS[k].desc}`:'Safety program ended. Grades now depend on each manager.'}; }
+function safetyCost(s,c){ const I=c.insp; if (!I||!I.prog) return 0; return Math.round(SAFETY_TIERS[I.prog].run*priceLevel(s)*openLocs(c).length); }
+function inspLog(I,t,text){ I.log.unshift({t,text}); I.log=I.log.slice(0,10); }
+function inspScore(s,c,loc){ const I=c.insp, m=loc.manager;
+  return 52 + ((loc.skill??0.5)-0.3)/0.7*24 + ((loc.condition??1)-0.6)*30 + ((loc.morale??60)-55)/5 + (m?((m.r.ops||50)-50)/5:-6)
+    + (I?SAFETY_TIERS[I.prog].pts:0) + (acadFx(c).insp||0); }
+function inspGrade(sc){ return sc>=84?'A':sc>=70?'B':sc>=56?'C':'F'; }
+function gradeMult(loc){ return loc.grade ? (GRADE_FX[loc.grade]||1) : 1; }
+function inspRoll(s,key,pr){ return ((hashSeed(s.seed+':insp:'+key+':'+s.t)>>>0)%100000)/100000 < pr; }
+function inspGauss(s,key){ const u=((hashSeed(s.seed+':ig:'+key+':'+s.t)>>>0)%100000)/100000, v=((hashSeed(s.seed+':ih:'+key+':'+s.t)>>>0)%100000)/100000;
+  return Math.sqrt(-2*Math.log(Math.max(1e-6,u)))*Math.cos(2*Math.PI*v); }
+function inspectionsMonth(s,ctx){ const c=player(s), F=inspFit(s); if (!c.alive || !F) return; const I=inspState(c), pl=priceLevel(s);
+  for (const loc of openLocs(c)){ if (loc.popup) continue;
+    const age=s.t-(loc.openedT??0), due = loc.grade==='F' ? 1 : (loc.inspT==null ? (age>=3?0.12:0) : (s.t-loc.inspT>=8?0.11:0.02));
+    if (!inspRoll(s,loc.id,due)) continue;
+    const sc=inspScore(s,c,loc)+inspGauss(s,loc.id)*11, g=inspGrade(sc), was=loc.grade, where=`${CITY[loc.cityId].name} ${IND(s).loc}`;
+    loc.grade=g; loc.inspT=s.t; I.n++;
+    if (g==='A'){ I.a++; I.streak++; I.best=Math.max(I.best,I.streak); } else I.streak=0;
+    if (g==='F'){ I.fails++; const again=was==='F', fine=Math.round((again?9000:2500)*pl);
+      payNow(c,fine,'other',`${F.name} fine`);
+      addMod(s,{kind:'capacity', companyId:c.id, locId:loc.id, mult:again?0.08:0.55, months:1, label:`${F.name}: closed`});
+      loc.sat=clamp(loc.sat-(again?10:5),0,100); c.rep=clamp(c.rep-(again?2.5:1),0,100);
+      const text = again ? `${c.name}'s ${where} is ${F.fail} for the month after failing again.` : `${c.name}'s ${where} fails its ${F.name.toLowerCase()} and closes for several days.`;
+      addNews(s,text,'player',true); if (ctx) ctx.headlines.push({text,kind:'player',w:again?6:4});
+      inspLog(I,s.t,`${where}: failed${again?' again, closed for the month':''} (${fmtMoney(fine)} fine). Re-inspection next month.`);
+      if (again && chance(s,0.35)) newCase(s,c,IND(s).kind==='brand'?'product':'injury',ctx); }
+    else inspLog(I,s.t,`${where}: grade ${g}${was&&was!==g?` (was ${was})`:''}.`);
+  }
+  // rivals get inspected too: a rival's failure in one of your cities sends you some of its customers
+  const mine=new Set(openLocs(c).map(l=>l.cityId));
+  for (const r of s.companies) if (r.alive && !r.isPlayer && inspRoll(s,'rv'+r.id,0.012)){ const ls=openLocs(r).filter(l=>mine.has(l.cityId)); if (!ls.length) continue;
+    const l=ls[(hashSeed(s.seed+r.id+s.t)>>>0)%ls.length]; addMod(s,{kind:'attract', companyId:r.id, cityId:l.cityId, mult:0.85, months:2, label:'Failed inspection'});
+    addNews(s,`${r.name}'s ${CITY[l.cityId].name} ${IND(s).loc} fails its ${F.name.toLowerCase()}.`,'rival',false,r.id); }
+}
+
+/* ------------------------------ DELIVERY APPS ----------------------- */
+// List on delivery apps for orders from people who would never walk in. The apps take a big cut of every order.
+// Big chains can push the rate down; national ones can run their own app and drivers.
+const DELIVERY_FIT = {food:1.25, coffee:0.8, bakery:0.9, grocery:0.7, brewery:0.45, petcare:0.4};
+const DELIVERY_TIERS = [
+  {name:'Not listed',          lift:0,    rate:0,   lvl:0, desc:'No delivery. Every sale happens at the counter.'},
+  {name:'One app',             lift:0.07, rate:1,   lvl:0, desc:'Listed on the biggest delivery app.'},
+  {name:'Every app',           lift:0.12, rate:1,   lvl:0, desc:'Listed everywhere. More orders, and more cold-food complaints.'},
+  {name:'Own app and drivers', lift:0.10, rate:0,   lvl:3, setup:350000, fixed:30000, drivers:0.14, desc:'Your own ordering app and drivers. No commission, but you pay the drivers and the app team; orders grow as people install it.'},
+];
+function delivFit(s){ return DELIVERY_FIT[s.industry]||0; }
+function delivState(c){ return c.deliv ||= {tier:0, rate:0.30, mat:0, snub:-1, negT:-99, own:0, log:[]}; }
+function delivWhy(s,k){ const T0=DELIVERY_TIERS[k]; if (!T0) return 'Unknown option'; if (!delivFit(s)) return 'Delivery does not fit your industry'; if (stageReached(s)<T0.lvl) return `Opens once you are a ${SIZE_STAGES[T0.lvl].name.toLowerCase()}`; return null; }
+function delivScale(c){ return Math.max(1,Math.sqrt(openLocs(c).length/10)); }
+function setDelivery(s,k){ const p=player(s), D=delivState(p); k=+k; const why=delivWhy(s,k); if (why) return {ok:false, why}; if (D.tier===k) return {ok:false, why:'Already set that way'};
+  const T0=DELIVERY_TIERS[k];
+  if (k===3 && !D.own){ const cost=Math.round(T0.setup*priceLevel(s)*delivScale(p)); if (p.cash<cost) return {ok:false, why:'Not enough cash to build the app'};
+    payNow(p,cost,'other','Delivery app and fleet'); D.own=1; delivLog(D,s.t,`Built your own delivery app and driver fleet (${fmtMoney(cost)}).`); D.mat=0; }
+  else if (!D.tier || k===3 || D.tier===3) D.mat = k===3 ? D.mat*0.3 : 0;
+  const was=D.tier; D.tier=k; if (k!==3 || was) delivLog(D,s.t, k?`Delivery set to ${T0.name.toLowerCase()}.`:'Stopped delivery.');
+  return {ok:true, msg:k?`${T0.name}. ${T0.desc}`:'No longer on delivery apps.'}; }
+function delivLog(D,t,text){ D.log.unshift({t,text}); D.log=D.log.slice(0,8); }
+function negotiateWhy(s,c){ const D=c.deliv; if (!D || !(D.tier===1||D.tier===2)) return 'Only while you are on the apps'; if (openLocs(c).length<8) return 'The apps only negotiate with chains of 8 or more locations';
+  if (s.t-D.negT<12) return `You can try again in ${12-(s.t-D.negT)} month${12-(s.t-D.negT)===1?'':'s'}`; if (D.rate<=0.18) return 'Your rate is already as low as the apps go'; return null; }
+function negotiateOdds(s,c){ return clamp(0.35+openLocs(c).length/120+(c.execs.cfo?c.execs.cfo.skill/400:0),0.2,0.85); }
+function negotiateDelivery(s){ const p=player(s), why=negotiateWhy(s,p); if (why) return {ok:false, why}; const D=p.deliv; D.negT=s.t;
+  if (inspRoll(s,'neg',negotiateOdds(s,p))){ const was=D.rate; D.rate=Math.max(0.18,round2(D.rate-0.04)); delivLog(D,s.t,`Negotiated the commission down from ${Math.round(was*100)}% to ${Math.round(D.rate*100)}%.`);
+    return {ok:true, msg:`The apps agree: commission drops to ${Math.round(D.rate*100)}%.`}; }
+  D.snub=s.t+2; delivLog(D,s.t,'Rate talks failed. The apps push your listings down for two months.');
+  return {ok:true, msg:'The apps refuse, and quietly bury your listings for two months.'}; }
+function delivCalc(s,c,base){ const D=c.deliv; if (!D || !D.tier) return null; const T0=DELIVERY_TIERS[D.tier], fit=delivFit(s); if (!fit) return null;
+  const orders=base*T0.lift*fit*D.mat*(s.t<D.snub?0.5:1);
+  const comm=orders*1.35*D.rate*T0.rate, drivers=orders*(T0.drivers||0), fixed=T0.fixed?T0.fixed*priceLevel(s)*delivScale(c):0, pack=orders*0.03;
+  return {orders, comm, drivers, fixed, pack}; }
+function bookDelivery(s,c,b){ const R=b.revByProduct, base=Math.max(0,b.revenue-(R.gov||0)-(R.franchise||0)-(R.licensing||0)-(R.loyalty||0)-(R.delivery||0)), k=delivCalc(s,c,base); if (!k) return;
+  const cr = b.revenue>0 ? Math.min(0.8,b.cogs/b.revenue) : 0.3;
+  b.revenue+=k.orders; R.delivery=(R.delivery||0)+k.orders; b.cogs+=k.orders*cr+k.pack; b.overhead+=k.comm+k.drivers+k.fixed; c.lastDelivery=k; }
+function deliveryMonth(s){ const c=player(s); if (!c.alive || !c.deliv || !c.deliv.tier) return; const D=c.deliv;
+  D.mat=Math.min(1,round2(D.mat+(D.tier===3?0.1:0.25)));
+  if (D.tier===2) for (const l of openLocs(c)) l.sat=clamp(l.sat-0.15,0,100); }
+
+/* ------------------------------ SPONSORSHIPS ------------------------ */
+// Put your name on a local team, a festival, a pro team or a stadium. Sponsorship builds awareness in one city
+// for as long as the deal runs. Teams win and lose, and sometimes embarrass their sponsors.
+const SPONSOR_KINDS = {
+  team:    {name:'Local team',         fee:3500,   months:12, aw:0.006, rep:0.04, lvl:0, desc:'Youth league or minor-league jerseys. Cheap, local and friendly.'},
+  festival:{name:'City festival',      fee:0,      once:30000, months:1, aw:0.05, rep:0.3, lvl:0, desc:'Title sponsor of the summer festival: one big month of attention.'},
+  pro:     {name:'Pro team partner',   fee:32000,  months:24, aw:0.012, rep:0.1, lvl:2, desc:'Official partner of a professional team: signs, ads on the broadcast and players at your openings.'},
+  naming:  {name:'Stadium naming rights', fee:140000, months:60, aw:0.02, rep:0.18, lvl:3, nat:0.0015, desc:'Your name on the stadium for five years. Every game, every broadcast, every weather report.'},
+};
+const SPONSOR_MASCOTS = ['Comets','Foxes','Thunder','Hawks','Rapids','Miners','Pilots','Rockets','Stingers','Bison','Owls','Mariners','Knights','Coyotes','Lynx','Sparks'];
+function sponsState(c){ return c.spons ||= {deals:[], log:[], spent:0, n:0}; }
+function sponsCities(s,c){ const set=new Set(openLocs(c).map(l=>l.cityId)); if (c.home) set.add(c.home); if (isBrand(s)) for (const id in c.brand||{}) if ((c.brand[id].aw||0)>0.02) set.add(id); return [...set].filter(id=>CITY[id]); }
+function sponsCityMult(id){ const cy=CITY[id]; return cy ? clamp(Math.sqrt(cy.pop/4),0.5,2.4) : 1; }
+function sponsFee(s,kind,cityId){ const K=SPONSOR_KINDS[kind]; return Math.round((K.once||K.fee)*priceLevel(s)*sponsCityMult(cityId)/100)*100; }
+function sponsName(s,kind,cityId,c){ const cy=CITY[cityId].name, m=SPONSOR_MASCOTS[(hashSeed(s.seed+':m:'+cityId)>>>0)%SPONSOR_MASCOTS.length];
+  return kind==='team' ? `${cy} Youth ${m}` : kind==='festival' ? `${cy} Summer Festival` : kind==='pro' ? `${cy} ${m}` : `${(c.name||'').replace(/ (Co|Inc|LLC)\.?$/,'')} ${(hashSeed(s.seed+cityId)>>>0)%2?'Field':'Arena'}`; }
+function sponsorWhy(s,kind,cityId){ const K=SPONSOR_KINDS[kind], c=player(s); if (!K) return 'Unknown sponsorship'; if (!CITY[cityId]) return 'Unknown city';
+  if (stageReached(s)<K.lvl) return `Opens once you are a ${SIZE_STAGES[K.lvl].name.toLowerCase()}`;
+  if (!sponsCities(s,c).includes(cityId)) return 'Only in cities where people know you';
+  const S0=sponsState(c); if (S0.deals.some(d=>d.cityId===cityId && d.kind===kind)) return 'You already have that deal there';
+  if (kind==='festival' && ![4,5,6,7].includes(s.t%12)) return 'Festivals are booked for May through August';
+  if (kind==='naming' && S0.deals.some(d=>d.kind==='naming')) return 'One stadium at a time';
+  if (c.cash<sponsFee(s,kind,cityId)*(K.once?1:2)) return 'Not enough cash';
+  return null; }
+function signSponsor(s,kind,cityId){ const why=sponsorWhy(s,kind,cityId); if (why) return {ok:false, why}; const c=player(s), S0=sponsState(c), K=SPONSOR_KINDS[kind], fee=sponsFee(s,kind,cityId), name=sponsName(s,kind,cityId,c);
+  if (K.once){ payNow(c,fee,'marketing',`${name} sponsorship`); S0.spent+=fee; }
+  S0.deals.push({id:'sp'+(s.nextPid++), kind, cityId, name, fee:K.once?0:fee, start:s.t, until:s.t+K.months}); S0.n++;
+  sponsLog(S0,s.t,`Signed ${name} (${K.once?fmtMoney(fee):fmtMoney(fee)+' a month for '+K.months+' months'}).`);
+  if (kind==='naming' || kind==='pro') addNews(s, kind==='naming'?`${c.name} buys naming rights: the ${CITY[cityId].name} stadium becomes ${name}.`:`${c.name} signs on as official partner of the ${name}.`,'player',true);
+  return {ok:true, msg:K.once?`${name}: your name is on the festival this month.`:`${name} signed for ${K.months} months at ${fmtMoney(fee)} a month.`}; }
+function dropSponsor(s,id){ const c=player(s), S0=sponsState(c), d=S0.deals.find(x=>x.id===id); if (!d) return {ok:false, why:'No such deal'};
+  const left=Math.max(0,d.until-s.t), pen=d.scandal?0:Math.round(d.fee*Math.min(6,left)*0.5);
+  if (pen>c.cash) return {ok:false, why:'Not enough cash to pay the exit fee'};
+  if (pen) payNow(c,pen,'marketing',`${d.name} exit fee`); S0.deals=S0.deals.filter(x=>x!==d);
+  sponsLog(S0,s.t,`Ended ${d.name} early${pen?` (${fmtMoney(pen)} exit fee)`:''}.`);
+  if (d.kind==='naming' && !d.scandal) c.rep=clamp(c.rep-1,0,100);
+  return {ok:true, msg:`${d.name} ended${pen?`. Exit fee: ${fmtMoney(pen)}`:''}.`}; }
+function sponsExitFee(s,d){ return d.scandal?0:Math.round(d.fee*Math.min(6,Math.max(0,d.until-s.t))*0.5); }
+function sponsLog(S0,t,text){ S0.log.unshift({t,text}); S0.log=S0.log.slice(0,10); }
+function sponsorMonthly(c){ const S0=c.spons; return S0 ? S0.deals.reduce((a,d)=>a+(d.fee||0),0) : 0; }
+function sponsorMonth(s,ctx){ const c=player(s); if (!c.alive || !c.spons) return; const S0=c.spons;
+  for (const d of S0.deals.slice()){ const K=SPONSOR_KINDS[d.kind], br=c.brand[d.cityId];
+    if (br) br.aw=clamp(br.aw+K.aw*(1-br.aw),0,0.98);
+    if (K.nat) for (const id in c.brand) c.brand[id].aw=clamp(c.brand[id].aw+K.nat*(1-c.brand[id].aw),0,0.98);
+    c.rep=clamp(c.rep+K.rep,0,100); S0.spent+=d.fee||0;
+    if (d.kind==='festival') addMod(s,{kind:'attract', companyId:c.id, cityId:d.cityId, mult:1.12, months:1, label:'Festival sponsor'});
+    if ((d.kind==='pro'||d.kind==='naming') && inspRoll(s,'champ'+d.id,0.012)){ if (br) br.aw=clamp(br.aw+0.04,0,0.98); c.rep=clamp(c.rep+1.5,0,100);
+      const text=`The ${d.kind==='naming'?CITY[d.cityId].name+' home team':d.name} win the championship. ${d.kind==='naming'?`Fans celebrate at ${d.name}.`:`${c.name}'s logo is in every photo.`}`;
+      addNews(s,text,'player',true); if (ctx) ctx.headlines.push({text,kind:'player',w:4}); sponsLog(S0,s.t,`${d.name}: championship!`); }
+    if (d.kind!=='festival' && !d.scandal && inspRoll(s,'scan'+d.id,0.006)){ d.scandal=1; c.rep=clamp(c.rep-1.5,0,100);
+      const text=`Scandal at the ${d.name}: fans ask why ${c.name} still sponsors them.`; addNews(s,text,'player',true); if (ctx) ctx.headlines.push({text,kind:'player',w:4});
+      sponsLog(S0,s.t,`${d.name}: scandal. You can end the deal now with no exit fee.`); }
+    if (s.t+1>=d.until){ S0.deals=S0.deals.filter(x=>x!==d); if (d.kind!=='festival') sponsLog(S0,s.t,`${d.name} deal ended.`); }
+  }
+}
+
+/* ------------------------------ TRAINING ACADEMY -------------------- */
+// A company training program, then a full academy: courses that make the crew better at the job, grow
+// managers faster and fill manager jobs from inside. Pick what the courses focus on.
+const ACADEMY_TIERS = [
+  {name:'No academy',       setup:0,      run:0,     train:1,   mgr:0,    promo:1,   morale:0, insp:0, lvl:0, desc:'Training happens on the job, paid from the training budget.'},
+  {name:'Training program', setup:40000,  run:5000,  train:1.4, mgr:0.04, promo:1.6, morale:2, insp:2, lvl:1, desc:'Online courses, a trainer who travels between locations and a manager-in-training track.'},
+  {name:'Company academy',  setup:600000, run:38000, train:1.9, mgr:0.09, promo:2.6, morale:5, insp:4, lvl:3, desc:'A training campus with full-time instructors. People join you to come here.'},
+];
+const ACADEMY_FOCUS = {
+  service:   {name:'Service',    desc:'Courses on hospitality and getting it right. Customers notice.'},
+  efficiency:{name:'Efficiency', desc:'Courses on doing the job faster with less waste. Each person serves more.'},
+  leadership:{name:'Leadership', desc:'Courses for future managers. More promotions from inside, and managers grow faster.'},
+};
+function acadState(c){ return c.acad ||= {tier:0, focus:'service', grads:0, promos:0, log:[]}; }
+function acadWhy(s,k){ const T0=ACADEMY_TIERS[k]; if (!T0) return 'Unknown option'; if (stageReached(s)<T0.lvl) return `Opens once you are a ${SIZE_STAGES[T0.lvl].name.toLowerCase()}`; return null; }
+function acadScale(c){ return Math.max(1,Math.sqrt(openLocs(c).length/10)); }
+function setAcademy(s,k,focus){ const p=player(s), A=acadState(p);
+  if (focus!=null){ if (!ACADEMY_FOCUS[focus]) return {ok:false, why:'Unknown focus'}; A.focus=focus; return {ok:true, msg:`Courses now focus on ${ACADEMY_FOCUS[focus].name.toLowerCase()}.`}; }
+  k=+k; const why=acadWhy(s,k); if (why) return {ok:false, why}; if (A.tier===k) return {ok:false, why:'Already running'};
+  const T0=ACADEMY_TIERS[k], cost=Math.round(T0.setup*priceLevel(s)*acadScale(p));
+  if (k>A.tier){ if (p.cash<cost) return {ok:false, why:'Not enough cash'}; payNow(p,cost,'other',`${T0.name} setup`); }
+  const was=A.tier; A.tier=k; A.log.unshift({t:s.t, text:k>was?`Opened the ${T0.name.toLowerCase()} (${fmtMoney(cost)}).`:k?`Scaled back to the ${T0.name.toLowerCase()}.`:'Closed the academy.'}); A.log=A.log.slice(0,8);
+  if (k<was) for (const l of openLocs(p)) l.morale=clamp(l.morale-4,0,100);
+  return {ok:true, msg:k>was?`${T0.name} opened for ${fmtMoney(cost)}.`:k?`Scaled back to the ${T0.name.toLowerCase()}.`:'Academy closed. Staff are disappointed.'}; }
+function acadFx(c){ const A=c&&c.acad; if (!A || !A.tier) return {train:1, mgr:0, promo:1, morale:0, insp:0, sat:0, prod:1};
+  const T0=ACADEMY_TIERS[A.tier], f=A.focus;
+  return {train:T0.train, mgr:T0.mgr*(f==='leadership'?1.6:1), promo:T0.promo*(f==='leadership'?1.5:1), morale:T0.morale, insp:T0.insp,
+    sat:f==='service'?A.tier*1.5:0, prod:f==='efficiency'?1+A.tier*0.025:1}; }
+function acadCost(s,c){ const A=c.acad; if (!A || !A.tier) return 0; return Math.round(ACADEMY_TIERS[A.tier].run*priceLevel(s)*acadScale(c)); }
+function academyMonth(s){ const c=player(s); if (!c.alive || !c.acad || !c.acad.tier) return; const A=c.acad;
+  const fte=openLocs(c).reduce((a,l)=>a+(l.staff?l.staff.fte:0),0); A.grads+=Math.max(1,Math.round(fte*0.015*A.tier)); }
 /* ------------------------------ GOVERNMENT CONTRACTS --------------- */
 // Cities, states and the federal government put work out to tender. Bid low, fair or high; win on price,
 // reputation and your track record. Contracts pay a fixed monthly amount for years, but inflation eats the
@@ -9758,6 +9978,10 @@ const MILESTONES = [
   {id:'players1m', name:'A million players', desc:'1,000,000 monthly players.', inds:['gamedev'], test:(s,p)=>totalUsers(p)>=1e6},
   {id:'guests1m', name:'A million guests', desc:'Welcome 1,000,000 park guests in a year.', inds:['themepark'], test:(s,p,h)=>sum(h.slice(-12).map(x=>x.visits||0))>=1000000},
   {id:'parks5', name:'Five parks', desc:'Run 5 theme parks at once.', inds:['themepark'], test:(s,p)=>p.locations.filter(l=>l.status==='open'&&!l.hq).length>=5},
+  {id:'straightA', name:'Straight A\'s', desc:'Earn 15 A grades from inspectors in a row.', test:(s,p)=>!!p.insp&&p.insp.best>=15},
+  {id:'naming', name:'Your name in lights', desc:'Buy the naming rights to a stadium.', test:(s,p)=>!!p.spons&&p.spons.deals.some(d=>d.kind==='naming')},
+  {id:'academy', name:'Class of hundreds', desc:'Graduate 500 people from your training academy.', test:(s,p)=>!!p.acad&&p.acad.grads>=500},
+  {id:'delivery100k', name:'Out for delivery', desc:'Sell $100,000 of delivery orders in a month.', test:(s,p)=>!!p.lastDelivery&&p.deliv&&p.deliv.tier>0&&p.lastDelivery.orders>=100000},
   {id:'loaves1m', name:'A million loaves', desc:'Serve 1,000,000 bakery customers in a year.', inds:['bakery'], test:(s,p,h)=>sum(h.slice(-12).map(x=>x.visits||0))>=1000000},
   {id:'bakery20', name:'Twenty bakeries', desc:'Run 20 bakeries at once.', inds:['bakery'], test:(s,p)=>p.locations.filter(l=>l.status==='open'&&!l.hq).length>=20},
   {id:'chairs100k', name:'Hundred thousand chairs', desc:'Serve 100,000 salon appointments in a year.', inds:['salon'], test:(s,p,h)=>sum(h.slice(-12).map(x=>x.visits||0))>=100000},
@@ -9948,6 +10172,7 @@ function endMonth(s){
   reviewsMonth(s,ctx);   // this month's customers leave their reviews
   celebMonth(s,ctx);   // fame drifts, scandals break, deals come up for renewal
   loyaltyMonth(s,ctx);   // programs fill up with members; rivals copy yours
+  if (p.alive){ inspectionsMonth(s,ctx); deliveryMonth(s); sponsorMonth(s,ctx); academyMonth(s); }   // inspectors, delivery apps, sponsorships, the academy
   if (p.alive) subBrandMonth(s);   // merged brands fade into yours
   if (p.alive) esopMonth(s,ctx);   // option grants vest; leavers return unvested options; the rich may cash out
   if (p.alive && s.t%12===11) startExecReview(s,ctx);   // December closes the year: time for executive reviews
@@ -10421,6 +10646,15 @@ function adviceAll(s){
   }
   // goods brands: stock
   if (ind.model==='goods' && (last.stockout||0)>0.12) add({id:'stock', pri:72, icon:'📦', area:'Operations', title:'You are running out of stock', text:`${fmtPct(last.stockout,0)} of buyers found nothing to buy last month. Order more, or let automatic reorders cover more months.`, go:'ops'});
+  // inspections: a failing grade, and no safety program
+  if (inspFit(s) && !(p.insp&&p.insp.prog)){ const bad=ls.filter(l=>l.grade==='C'||l.grade==='F').length;
+    if (bad || ls.length>=4) add({id:'safety', pri:bad?66:38, icon:'🧽', area:'Operations', title:'Start a safety program', text:bad?`${bad} location${bad===1?' has':'s have'} a C or failing grade in the window, which keeps customers away. Daily checklists cost about ${fmtMoney(SAFETY_TIERS[1].run*pl)} per location a month and lift every grade.`:`With ${ls.length} locations, one failed inspection is a matter of time. Daily checklists cost about ${fmtMoney(SAFETY_TIERS[1].run*pl)} per location a month.`, btn:'Start checklists', ok:true, run:()=>setSafety(s,1)}); }
+  // delivery apps
+  if (delivFit(s) && !(p.deliv&&p.deliv.tier) && s.t>=4 && ls.length) add({id:'delivery', pri:34, icon:'🛵', area:'Operations', title:'List on a delivery app', text:`Delivery brings orders from people who never walk in, about ${Math.round(DELIVERY_TIERS[1].lift*delivFit(s)*100)}% more sales once they find you. The app keeps about 30% of each order, so margins are thin.`, btn:'List on one app', ok:true, run:()=>setDelivery(s,1)});
+  // sponsorships, once the business is established
+  if (z>=1 && !(p.spons&&p.spons.deals.length) && p.cash>sponsFee(s,'team',p.home)*6) add({id:'sponsor', pri:28, icon:'🏟️', area:'Marketing', title:'Sponsor a local team', text:`A youth team in ${CITY[p.home].name} would put your name on its jerseys for about ${fmtMoney(sponsFee(s,'team',p.home))} a month: steady awareness and goodwill at home.`, go:'mkt'});
+  // the academy
+  if (!(p.acad&&p.acad.tier) && !acadWhy(s,1) && ls.length>=5) add({id:'academy', pri:32, icon:'🎓', area:'People', title:'Start a training program', text:`With ${ls.length} locations, a company training program grows crew skill 40% faster, develops managers and fills manager jobs from inside. About ${fmtMoney(ACADEMY_TIERS[1].run*pl*acadScale(p))} a month.`, go:'people'});
   const hidden=s.adviceHidden||{};
   return out.filter(o=>!(hidden[o.id]!=null && s.t-hidden[o.id]<6)).sort((a,b)=>b.pri-a.pri);
 }
@@ -10688,6 +10922,10 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   RV_PROGS, RV_RATE, rvOf, rvProg, rvProgCost, setRvProg, rvAttract, rvAvg, rvDiagnose, reviewsMonth,
   WX_KINDS, CITY_HAZARD, WX_INS, WX_SEV, wxState, wxOf, cityRisk, wxPremium, wxPlanCost, setWxInsurance, buyWxPlan, wxOutlook, weatherMonth, wxStrike,
   HOURS, HOURS_IDS, HOURS_DRAW, hoursOn, hoursFixed, hoursWhy, hoursKey, hoursFx, setHours, hoursPreview, hoursAdvice,
+  INSPECT, SAFETY_TIERS, inspFit, safetyWhy, setSafety, safetyCost, inspScore, gradeMult,
+  DELIVERY_TIERS, delivFit, delivWhy, setDelivery, negotiateWhy, negotiateOdds, negotiateDelivery, delivCalc, delivScale,
+  SPONSOR_KINDS, sponsCities, sponsFee, sponsName, sponsorWhy, signSponsor, dropSponsor, sponsExitFee, sponsorMonthly,
+  ACADEMY_TIERS, ACADEMY_FOCUS, acadWhy, setAcademy, acadFx, acadCost, acadScale,
   rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, MERGE_PREMIUMS, rivalWorth, playerWorth, rivalDebt, mergeWhy, mergeTerms, proposeMerger, completeMerger, resolveCulture, absorbRival, ESOP_MGR_PCT, ESOP_SWAP, esopState, esopVal, vestFrac, grantsFor, personEquity, esopBoost, swapPayWhy, swapPay, refreshWhy, refreshPct, refreshGrant, setMgrPlan, staffGrantWhy, staffGrant, esopMonth, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
@@ -11381,7 +11619,7 @@ function renderOps(){
   </div>
   <div class="sp"></div>${delegNote('cfo','suppliers','supplier contracts')}${supplyCard()}
   <div class="sp"></div>${govCard()}
-  <div class="sp"></div>${recallCard()}${wxCard()}`;
+  <div class="sp"></div>${recallCard()}${wxCard()}${(()=>{ const x=inspCard()+delivCard(); return x?x.replace(/<div class="card">/g,'<div class="sp"></div><div class="card">'):''; })()}`;
 }
 /* ---- industry signature panels ---- */
 function renderSignature(){
@@ -11622,6 +11860,7 @@ function renderMkt(){
       </tbody></table></div>
   </div>
   <div class="sp"></div>${loyaltyCard()}
+  <div class="sp"></div>${sponsCard()}
   <div class="sp"></div>${reviewsCard()}
   <div class="sp"></div>${celebCard()}
   <div class="sp"></div>${showCard()}
@@ -12560,6 +12799,101 @@ function celAction(d){ let r;
   else if (d.cel==='renew') r=BE.renewCeleb(S,12);
   else if (d.cel==='collab') r=BE.celebCollab(S);
   if (r) afterAction(r.ok?r.msg:r.why); }
+/* ------------------------------ INSPECTIONS + DELIVERY -------------- */
+function inspCard(){
+  const F=BE.inspFit(S); if (!F) return '';
+  const p=P(), I=p.insp||{prog:0, log:[], n:0, a:0, fails:0, streak:0, best:0}, locs=BE.openLocs(p).filter(l=>!l.popup);
+  const tiers=BE.SAFETY_TIERS.map((X,k)=>{ const w=BE.safetyWhy(S,k); return `<button class="${I.prog===k?'on':''}" data-insp="prog" data-v="${k}" ${w?'disabled':''} data-tip="${esc(X.desc+(X.run?` About ${fmtMoney(X.run*BE.priceLevel(S))} per location a month.`:'')+(w?' '+w+'.':''))}">${esc(X.name)}</button>`; }).join('');
+  const cnt={A:0,B:0,C:0,F:0,'-':0}; for (const l of locs) cnt[l.grade||'-']++;
+  const gcls=g=>g==='A'?'good':g==='B'?'':g==='C'?'warn':g==='F'?'bad':'dim';
+  const rows=locs.slice().sort((a,b)=>BE.inspScore(S,p,a)-BE.inspScore(S,p,b)).slice(0,8).map(l=>{ const sc=Math.round(BE.inspScore(S,p,l));
+    return `<tr><td>${esc(locName(l))}</td><td><span class="pill ${gcls(l.grade)}">${l.grade||'not yet'}</span></td><td class="n">${l.inspT!=null?esc(dateLabel(S,l.inspT)):'—'}</td>
+      <td class="n"><span class="${sc>=84?'good':sc<62?'bad':sc<70?'warn':''}">${sc}</span></td></tr>`; }).join('');
+  return `<div class="card"><h3>${esc(F.name)}s<span class="r">${I.n?`${I.n} so far · ${I.a} A grade${I.a===1?'':'s'}${I.fails?` · ${I.fails} failed`:''}`:'none yet'}</span></h3>
+    <div class="row between" style="align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px"><span>${T('Safety program','Raises every location\'s score. Grades also depend on crew skill, morale, the state of the building and the manager.')}</span><div class="seg">${tiers}</div></div>
+    <p class="hint" style="margin-top:0">${esc(BE.SAFETY_TIERS[I.prog].desc)}${I.prog?` ${fmtMoney(BE.safetyCost(S,p))} a month.`:''} A ${esc(F.who)} comes by each location about once a year, unannounced. An A in the window brings in 3% more customers; a C costs 5%. A failed inspection closes the location for days, with a fine and a re-inspection the next month. Fail twice and it stays closed for the month.</p>
+    ${locs.length?`<div class="row" style="gap:10px;margin:6px 0 10px;flex-wrap:wrap">${['A','B','C','F'].map(g=>`<span class="pill ${gcls(g)}">${g==='F'?'Failed':g}: ${cnt[g]}</span>`).join('')}${cnt['-']?`<span class="pill">Not inspected: ${cnt['-']}</span>`:''}${I.best>=3?`<span class="hint">Best run of A grades: ${I.best}</span>`:''}</div>
+    <div class="tbl-scroll"><table class="compact"><thead><tr><th>${locs.length>8?'Most at risk':'Location'}</th><th>Grade</th><th class="n">Last inspected</th><th class="n">${T('Score now','What an inspection would likely score today, before the luck of the day. 84+ is an A; under 56 fails.')}</th></tr></thead><tbody>${rows}</tbody></table></div>`:''}
+    ${(I.log||[]).length?`<h4 style="margin:12px 0 6px">Recent inspections</h4><ul class="dlglog">${I.log.slice(0,4).map(x=>`<li><span class="hint">${esc(dateLabel(S,x.t))}</span> · ${esc(x.text)}</li>`).join('')}</ul>`:''}</div>`;
+}
+function delivCard(){
+  if (!BE.delivFit(S)) return '';
+  const p=P(), D=p.deliv||{tier:0, rate:0.30, mat:0, snub:-1, own:0, log:[]}, pl=BE.priceLevel(S), sc=BE.delivScale(p), k=p.lastDelivery;
+  const tiers=BE.DELIVERY_TIERS.map((X,i)=>{ const w=BE.delivWhy(S,i);
+    const tip=i===0?X.desc:i===3?`${X.desc} Build: ${fmtMoney(X.setup*pl*sc)}${D.own?' (already built)':''}. Drivers cost ${Math.round(X.drivers*100)}% of delivery sales, plus ${fmtMoney(X.fixed*pl*sc)} a month for the app.`:`${X.desc} About ${Math.round(X.lift*BE.delivFit(S)*100)}% more sales once customers find you, at a ${Math.round(D.rate*100)}% commission.`;
+    return `<button class="${D.tier===i?'on':''}" data-dlv="tier" data-v="${i}" ${w?'disabled':''} data-tip="${esc(tip+(w?' '+w+'.':''))}">${esc(X.name)}</button>`; }).join('');
+  const nw=BE.negotiateWhy(S,p), odds=Math.round(BE.negotiateOdds(S,p)*100);
+  const body = D.tier ? `<div class="row" style="align-items:center;gap:10px;margin:8px 0"><span class="hint" style="width:150px">${T('Customers found you','Orders build up over a few months as people discover your listing.')}</span><div class="meter good" style="flex:1"><i style="width:${Math.round(D.mat*100)}%"></i></div><span class="mono">${Math.round(D.mat*100)}%</span></div>
+      <div class="kv" style="max-width:440px">
+        <div class="k">Delivery sales</div><div class="v mono good">${k?fmtMoney(k.orders):'—'}/mo</div>
+        ${D.tier<3?`<div class="k">${T('Commission','The apps charge on every delivery order, including regulars who used to walk in and now order through the app.')} (${Math.round(D.rate*100)}%)</div><div class="v mono bad">${k?fmtMoney(k.comm):'—'}/mo</div>`:`<div class="k">Drivers and app</div><div class="v mono bad">${k?fmtMoney(k.drivers+k.fixed):'—'}/mo</div>`}
+        <div class="k">Packaging</div><div class="v mono">${k?fmtMoney(k.pack):'—'}/mo</div>
+      </div>
+      ${S.t<D.snub?`<p class="hint bad">The apps are burying your listings after the failed rate talks: half the usual orders until ${esc(dateLabel(S,D.snub))}.</p>`:''}
+      ${D.tier<3?`<div class="row" style="gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap"><button class="btn sm" data-dlv="neg" ${nw?'disabled':''} data-tip="${esc(nw?nw+'.':`About ${odds}% chance to cut the rate by 4 points. If they refuse, they bury your listings for two months. A CFO helps.`)}">Negotiate the rate</button><span class="hint">${nw?esc(nw):`${odds}% chance`}</span></div>`:''}
+      ${D.tier===2?'<p class="hint" style="margin-bottom:0">Every app means more cold, late orders: satisfaction slips a little each month.</p>':''}`
+    : `<p class="hint" style="margin-bottom:0">Delivery apps bring orders from people who would never walk in, without using your seats. The apps keep about ${Math.round(D.rate*100)}% of every order, so delivery earns far less per sale than the counter.</p>`;
+  return `<div class="card"><h3>Delivery apps<span class="r">${esc(BE.DELIVERY_TIERS[D.tier].name)}</span></h3>
+    <div class="seg">${tiers}</div>${body}
+    ${(D.log||[]).length?`<h4 style="margin:12px 0 6px">History</h4><ul class="dlglog">${D.log.slice(0,4).map(x=>`<li><span class="hint">${esc(dateLabel(S,x.t))}</span> · ${esc(x.text)}</li>`).join('')}</ul>`:''}</div>`;
+}
+function inspAction(d){ const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||''); if (d.insp==='prog') return r(BE.setSafety(S,d.v)); }
+function delivAction(d){ const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+  if (d.dlv==='neg') return r(BE.negotiateDelivery(S));
+  if (d.dlv==='tier'){ const k=+d.v, D=P().deliv||{own:0}, X=BE.DELIVERY_TIERS[k];
+    if (k===3 && !D.own){ askConfirm('Build your own delivery app?',`Costs ${fmtMoney(Math.round(X.setup*BE.priceLevel(S)*BE.delivScale(P())))} up front, then ${fmtMoney(Math.round(X.fixed*BE.priceLevel(S)*BE.delivScale(P())))} a month plus drivers. Orders start low and grow as people install it.`,()=>r(BE.setDelivery(S,k)),'Build it'); return; }
+    return r(BE.setDelivery(S,k)); } }
+/* ------------------------------ SPONSORSHIPS ----------------------- */
+let sponsCity=null;
+function sponsCard(){
+  const p=P(), S0=p.spons||{deals:[], log:[], spent:0}, cities=BE.sponsCities(S,p); if (!cities.length) return '';
+  if (!cities.includes(sponsCity)) sponsCity=cities.includes(p.home)?p.home:cities[0];
+  const sel=`<select data-sponscity>${cities.map(id=>`<option value="${id}" ${id===sponsCity?'selected':''}>${esc(BE.CITY[id].name)}</option>`).join('')}</select>`;
+  const opts=Object.entries(BE.SPONSOR_KINDS).map(([k,K])=>{ const w=BE.sponsorWhy(S,k,sponsCity), fee=BE.sponsFee(S,k,sponsCity);
+    return `<div class="sponsopt"><div><b>${esc(K.name)}</b> <span class="hint">${esc(BE.sponsName(S,k,sponsCity,p))}</span><div class="hint">${esc(K.desc)}</div></div>
+      <button class="btn sm" data-spons="sign" data-k="${k}" ${w?'disabled':''} data-tip="${esc(w?w+'.':(K.once?`One payment of ${fmtMoney(fee)}.`:`${fmtMoney(fee)} a month for ${K.months} months. Ending early costs up to six months at half the fee.`))}">${K.once?fmtMoney(fee):fmtMoney(fee)+'/mo'}</button></div>`; }).join('');
+  const deals=S0.deals.map(d=>{ const K=BE.SPONSOR_KINDS[d.kind], left=Math.max(0,d.until-S.t), pen=BE.sponsExitFee(S,d), aw=(p.brand[d.cityId]||{}).aw||0;
+    return `<tr><td><b>${esc(d.name)}</b><div class="hint">${esc(K.name)} · ${esc(BE.CITY[d.cityId].name)}${d.scandal?' · <span class="bad">scandal</span>':''}</div></td><td class="n">${d.fee?fmtMoney(d.fee)+'/mo':'paid'}</td><td class="n">${left} mo</td><td class="n">${fmtPct(aw,0)}</td>
+      <td class="n">${d.kind==='festival'?'':`<button class="btn sm" data-spons="drop" data-id="${d.id}" data-tip="${esc(pen?`Exit fee: ${fmtMoney(pen)}.`:'No exit fee.')}">End</button>`}</td></tr>`; }).join('');
+  return `<div class="card"><h3>Sponsorships<span class="r">${S0.deals.length?`${S0.deals.length} active · ${fmtMoney(BE.sponsorMonthly(p))}/mo`:'none'}</span></h3>
+    <p class="hint" style="margin-top:0">Sponsorship builds awareness in one city every month the deal runs, and a little reputation. Pro teams win championships, and sometimes embarrass their sponsors.</p>
+    ${deals?`<div class="tbl-scroll"><table class="compact"><thead><tr><th>Deal</th><th class="n">Fee</th><th class="n">Left</th><th class="n">${T('Awareness','Awareness of your brand in that city.')}</th><th></th></tr></thead><tbody>${deals}</tbody></table></div>`:''}
+    <div class="row between" style="align-items:center;margin:10px 0 6px"><h4 style="margin:0">New deal</h4>${sel}</div>
+    <div class="sponsopts">${opts}</div>
+    ${(S0.log||[]).length?`<h4 style="margin:12px 0 6px">History</h4><ul class="dlglog">${S0.log.slice(0,4).map(x=>`<li><span class="hint">${esc(dateLabel(S,x.t))}</span> · ${esc(x.text)}</li>`).join('')}</ul>`:''}</div>`;
+}
+function sponsAction(d){ const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+  if (d.spons==='sign'){ const K=BE.SPONSOR_KINDS[d.k];
+    if (K.months>=24){ askConfirm(`Sign the ${K.name.toLowerCase()} deal?`,`${fmtMoney(BE.sponsFee(S,d.k,sponsCity))} a month for ${K.months} months. Ending early costs up to six months at half the fee.`,()=>r(BE.signSponsor(S,d.k,sponsCity)),'Sign'); return; }
+    return r(BE.signSponsor(S,d.k,sponsCity)); }
+  if (d.spons==='drop') return r(BE.dropSponsor(S,d.id)); }
+/* ------------------------------ ACADEMY ----------------------------- */
+function acadCard(){
+  const p=P(), A=p.acad||{tier:0, focus:'service', grads:0, promos:0, log:[]}, pl=BE.priceLevel(S), sc=BE.acadScale(p), fx=BE.acadFx(p);
+  const tiers=BE.ACADEMY_TIERS.map((X,k)=>{ const w=BE.acadWhy(S,k);
+    return `<button class="${A.tier===k?'on':''}" data-acad="tier" data-v="${k}" ${w?'disabled':''} data-tip="${esc(X.desc+(k?` Setup ${fmtMoney(X.setup*pl*sc)}, then ${fmtMoney(X.run*pl*sc)} a month.`:'')+(w?' '+w+'.':''))}">${esc(X.name)}</button>`; }).join('');
+  const foci=Object.entries(BE.ACADEMY_FOCUS).map(([k,F])=>`<button class="${A.focus===k?'on':''}" data-acad="focus" data-v="${k}" data-tip="${esc(F.desc)}">${esc(F.name)}</button>`).join('');
+  const body = A.tier ? `<div class="row between" style="align-items:center;margin:8px 0;flex-wrap:wrap;gap:8px"><span>${T('Course focus','What the courses concentrate on. Switch any time.')}</span><div class="seg">${foci}</div></div>
+      <div class="kv" style="max-width:440px">
+        <div class="k">Crew skill growth</div><div class="v good">×${fx.train.toFixed(1)}</div>
+        <div class="k">Manager growth</div><div class="v good">+${Math.round(fx.mgr*100/0.12)}%</div>
+        <div class="k">Promotions from inside</div><div class="v good">×${fx.promo.toFixed(1)}</div>
+        <div class="k">Staff morale</div><div class="v good">+${fx.morale}</div>
+        ${fx.sat?`<div class="k">Satisfaction</div><div class="v good">+${fx.sat}</div>`:''}${fx.prod>1?`<div class="k">Productivity</div><div class="v good">+${Math.round((fx.prod-1)*100)}%</div>`:''}
+        ${BE.inspFit(S)?`<div class="k">Inspection scores</div><div class="v good">+${fx.insp}</div>`:''}
+        <div class="k">Running cost</div><div class="v mono">${fmtMoney(BE.acadCost(S,p))}/mo</div>
+        <div class="k">Graduates so far</div><div class="v mono">${fmtNum(A.grads)}${A.promos?` · ${A.promos} promoted to manager`:''}</div>
+      </div>`
+    : `<p class="hint" style="margin-bottom:0">The training budget pays for on-the-job training. A training program, then a full academy, makes the crew better at the job faster, grows managers and puts your best people forward for promotion.</p>`;
+  return `<div class="card"><h3>Training academy<span class="r">${esc(BE.ACADEMY_TIERS[A.tier].name)}</span></h3><div class="seg">${tiers}</div>${body}
+    ${(A.log||[]).length?`<h4 style="margin:12px 0 6px">History</h4><ul class="dlglog">${A.log.slice(0,3).map(x=>`<li><span class="hint">${esc(dateLabel(S,x.t))}</span> · ${esc(x.text)}</li>`).join('')}</ul>`:''}</div>`;
+}
+function acadAction(d){ const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+  if (d.acad==='focus') return r(BE.setAcademy(S,null,d.v));
+  if (d.acad==='tier'){ const k=+d.v, cur=(P().acad||{tier:0}).tier, X=BE.ACADEMY_TIERS[k];
+    if (k<cur){ askConfirm(k?'Scale back the academy?':'Close the academy?','Staff morale drops at every location. The setup cost is not refunded.',()=>r(BE.setAcademy(S,k)),k?'Scale back':'Close it'); return; }
+    if (k>cur && X.setup>100000){ askConfirm(`Open the ${X.name.toLowerCase()}?`,`${fmtMoney(Math.round(X.setup*BE.priceLevel(S)*BE.acadScale(P())))} to set up, then ${fmtMoney(Math.round(X.run*BE.priceLevel(S)*BE.acadScale(P())))} a month.`,()=>r(BE.setAcademy(S,k)),'Open it'); return; }
+    return r(BE.setAcademy(S,k)); } }
 /* ------------------------------ GOVERNMENT CONTRACTS --------------- */
 function govCard(){
   const p=P(), why=BE.govWhy(S);
@@ -12803,7 +13137,7 @@ function renderPeople(){
     <p class="hint" style="margin-bottom:0">Executives cost real money and stock options from your own stake. Worth it once you run several ${esc(ind.loc)}s; a stretch with one.</p></div>
   ${BE.regionsOn(S)?`<div class="sp"></div>${directorsCard()}`:''}
   <div class="sp"></div>
-  ${delegationCard()}<div class="sp"></div>${execReviewCard()}<div class="sp"></div>${esopCard()}<div class="sp"></div>${laborCard()}<div class="sp"></div>${boardCard()}
+  ${delegationCard()}<div class="sp"></div>${acadCard()}<div class="sp"></div>${execReviewCard()}<div class="sp"></div>${esopCard()}<div class="sp"></div>${laborCard()}<div class="sp"></div>${boardCard()}
   <div class="sp"></div>
   <div class="card"><h3>Hiring pool<span class="r"><button class="btn sm" data-pp="recruit" data-tip="Three strong manager candidates with narrow, reliable rating estimates.">Recruiting firm · ${fmtMoney(6000*pl)}</button></span></h3>
     ${mgrs.length?`<div class="row between" style="margin:2px 0 6px"><h4 style="margin:0">Manager candidates</h4>${mgrs.length>1?`<div class="seg">${[['compact','Compact'],['full','Detailed']].map(([v,l])=>`<button class="${pView===v?'on':''}" data-mgrv="poolView:${v}">${l}</button>`).join('')}</div>`:''}</div><div class="tbl-scroll"><table class="${pView==='compact'?'compact':''}"><thead><tr><th>Candidate</th><th>Ops</th><th>People</th><th>Sales</th><th>Cost</th><th class="n">Asks</th><th class="n">Available</th><th></th></tr></thead><tbody>${mgrs.map(candRow).join('')}</tbody></table></div>`:'<p class="muted">No manager candidates right now. New people apply every month; better culture attracts better ones.</p>'}
@@ -13898,7 +14232,15 @@ function sandboxStepHTML(){ const SB=BE.SANDBOX, sb=setup.sb;
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.19', title:'Pet care, child care, video game studios and theme parks', tag:'new', items:[
+  {v:'1.20', title:'Inspections, delivery apps, sponsorships and a training academy', tag:'new', items:[
+    'Inspections: health inspectors visit restaurants, cafés, bakeries, grocers, breweries and hotels, a state licensing inspector visits child care centers, kennel inspectors visit pet care and ride inspectors visit theme parks. About once a year per location, unannounced. The grade depends on crew skill, morale, the state of the building and the manager. An A in the window brings in 3% more customers; a C costs 5%; a failed inspection closes the location for days with a fine, and failing the re-inspection closes it for the month.',
+    'Safety programs (Operations): daily checklists, a safety manager or a certified program with outside audits. Each costs a little per location and lifts every grade. Rivals fail inspections too, and send you some of their customers when they do.',
+    'Delivery apps (Operations, for restaurants, cafés, bakeries, grocers, breweries and pet care): list on one app or all of them for orders from people who would never walk in, at a 30% commission. Chains of 8 or more can negotiate the rate down, at the risk of being buried in the listings. National companies can build their own app and driver fleet.',
+    'Sponsorships (Marketing): a local youth team, the summer city festival, a pro team partnership or stadium naming rights. Each builds awareness in its city every month it runs. Pro teams win championships and occasionally embarrass their sponsors; ending a deal early costs an exit fee, unless there was a scandal.',
+    'Training academy (People): a training program for small businesses, then a full company academy for national ones. Crew skills grow faster, managers develop faster, more managers are promoted from inside, and morale rises. Choose what the courses focus on: service, efficiency or leadership.',
+    'New pop-ups: a delivery app raises its commission, a tip that inspectors are planning a sweep, and a youth team looking for a sponsor. Four new achievements and new advisor suggestions for each system.',
+  ]},
+  {v:'1.19', title:'Pet care, child care, video game studios and theme parks', items:[
     'Four new industries, for eighteen in all. Pet care: start with one grooming shop. Grooming and doggy daycare bring dogs in every week, a wall of food and treats adds margin, boarding sells out every holiday, and a vet clinic adds big tickets. Pet insurance sells nationwide once you are big enough.',
     'Child care centers: start with one small storefront center. Families enroll for years, so enrollment is the business: tuition is paid monthly, back-to-school in August and September brings most new families, and teachers set both your capacity and your costs. New centers open with families from the waitlist already enrolled.',
     'Video game studios: start with a 3-person indie studio and one game. Like the app studio, it lives on players, servers and funding rounds. Sell skins and season passes, add expansions, esports and a mobile edition, and license your engine to other studios.',
@@ -14036,13 +14378,12 @@ const PATCH_PLANNED = [
   ['Game launches and sequels', 'For game studios: plan a big release with trailers, a launch date and reviews, then decide when to start the sequel while the first game still has players.'],
   ['New rides and attractions', 'For theme parks: pick a new coaster, water ride or themed land each winter, build it before summer, and watch the opening-day crowds.'],
   ['Waitlists and tours', 'For child care: a visible waitlist for each center, parent tours that convert into enrollments, and sibling discounts that keep families longer.'],
-  ['Health inspections and safety', 'Inspectors visit food, coffee, bakery and grocery locations. Clean kitchens earn a grade in the window; a failed inspection can close a location for days and make the news.'],
-  ['Delivery apps', 'List on delivery apps for extra orders, at a steep commission. Negotiate rates, run your own drivers, or build your own app once you are big enough.'],
   ['Product launches', 'Plan a launch for a new product: teasers, a launch event and early buyers. Hit the date for a burst of sales, or miss it and disappoint.'],
-  ['Sponsorships', 'Sponsor a local team, a stadium or a festival: years of awareness in one city, with naming rights for the biggest deals.'],
   ['Industry awards night', 'An annual awards show for your industry. Enter categories, campaign for votes, and win trophies that lift reputation and recruiting.'],
+  ['Catering and corporate orders', 'For food, coffee and bakeries: offices and events order in bulk. Hire a catering manager, quote big jobs and juggle them with the daily rush.'],
+  ['Price wars', 'A rival slashes prices in one of your cities. Match them, ignore them or out-quality them, and see who runs out of cash first.'],
+  ['City hall', 'Zoning boards, permits and ballot measures. Show up to council meetings, and a new location can open on time instead of a year late.'],
   ['Second industry', 'Start a second business in a different industry under the same holding company, sharing cash, executives and your reputation.'],
-  ['Staff training academy', 'Build a company academy: courses for managers and crew that raise skill and morale, and a pipeline of promotions from inside.'],
 ]
 function patchNotesHTML(){
   return `<div class="card" style="margin-bottom:14px"><h3>Coming next <span class="pill warn">planned</span></h3>
@@ -14274,7 +14615,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-wx],[data-rvp],[data-cel],[data-celmor],[data-hrsall]');
+  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-wx],[data-rvp],[data-cel],[data-celmor],[data-hrsall],[data-insp],[data-dlv],[data-spons],[data-acad]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -14298,6 +14639,10 @@ document.addEventListener('click', e=>{
   if (d.pop){ popAction(d); return; }
   if (d.popf && t.tagName!=='SELECT'){ popForm[d.popf]=+d.v; renderScreen(); return; }
   if (d.loy){ loyaltyAction(d); return; }
+  if (d.insp){ inspAction(d); return; }
+  if (d.dlv){ delivAction(d); return; }
+  if (d.spons){ sponsAction(d); return; }
+  if (d.acad){ acadAction(d); return; }
   if (d.esop){ esopAction(d); return; }
   if (d.merge){ mergeAction(d); return; }
   if (d.spin){ spinAction(d); return; }
@@ -14484,6 +14829,7 @@ document.addEventListener('change', e=>{
   if (t.dataset.ipofloat!=null){ ipoForm.float=(+t.value)/100; renderScreen(); return; }
   if (t.dataset.iposec!=null){ ipoForm.secondary=(+t.value)/100; renderScreen(); return; }
   if (t.dataset.priceinput){ const v=parseFloat(t.value); if (isFinite(v)&&v>0){ const k=t.dataset.priceinput; P().prices[k]=BE.round2(clamp(v,0.25,Math.max(99,priceRef(k)*10))); } t.value=pxStr(P().prices[t.dataset.priceinput],t.dataset.priceinput); updateOps(); }
+  if (t.dataset.sponscity!=null){ sponsCity=t.value; renderScreen(); return; }
   if (t.dataset.ch){ renderTopbar(); }
   if (t.dataset.training!=null){ renderScreen(); }
   if (t.dataset.loanamt!=null){ const ct=BE.creditTerms(S,P()); const v=parseMoney(t.value); finUI.amt=clamp(Math.round(v/1000)*1000||5000,5000,Math.max(5000,ct.max)); renderScreen(); }

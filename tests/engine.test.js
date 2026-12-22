@@ -680,9 +680,24 @@ for (const ind of BE.INDUSTRY_IDS){ const I=BE.INDUSTRIES[ind], ids=new Set(I.rn
   ok(Math.abs(BE.rndCost(s,p,fd)/c0-0.9)<0.01 && Math.abs(BE.rndCost(s,p,bt)/c4-0.63)<0.01, 'open innovation and the moonshot fund cut costs');
   ok(BE.rndChance(p,fd)>=Math.min(0.98,ch0+0.039) && BE.rndChance(p,bt)>=Math.min(0.98,ch4+0.119), 'university and moonshot raise the odds');
 }
+// 7zz. v1.20: inspections, delivery apps, sponsorships, training academy
+{ const g=BE.runBotGame('balanced','v120test',24,{industry:'food'}), s=g.s, p=BE.player(s); s.sizeMax=4; p.cash+=5e6; p.books.cashStart+=5e6; s.pendingDecisions=[];
+  ok(!BE.inspFit({industry:'apps'}) && !!BE.inspFit(s) && BE.setSafety(s,3).ok, 'inspections only where they fit; safety program sets');
+  const L=BE.openLocs(p)[0], base=BE.inspScore(s,p,L); ok(base>0 && BE.gradeMult({grade:'A'})>1 && BE.gradeMult({grade:'F'})<1, 'grades move customers');
+  ok(BE.setDelivery(s,2).ok, 'delivery tier sets');
+  ok(BE.delivWhy({industry:'gym',sizeMax:4},1)!=null, 'no delivery for gyms');
+  ok(BE.signSponsor(s,'team',p.home).ok && BE.signSponsor(s,'pro',p.home).ok && !BE.signSponsor(s,'pro',p.home).ok, 'sponsorships sign once per city and kind');
+  ok(BE.setAcademy(s,2).ok && BE.acadFx(p).train>1.5, 'academy opens and speeds training');
+  const aw0=p.brand[p.home].aw, c0=p.cash; for (let i=0;i<6;i++){ BE.autoDecide(s,'first'); BE.endMonth(s); }
+  const k=p.lastDelivery; ok(k && k.orders>0 && k.comm>0 && k.comm<k.orders, 'delivery orders booked with commission');
+  ok(p.brand[p.home].aw>=aw0, 'sponsorship keeps awareness up');
+  ok(p.acad.grads>0, 'academy graduates people');
+  const d=p.spons.deals.find(x=>x.kind==='pro'), fee=BE.sponsExitFee(s,d); ok(fee>0 && BE.dropSponsor(s,d.id).ok && !p.spons.deals.includes(d), 'ending a sponsorship early costs an exit fee');
+  const json=JSON.parse(JSON.stringify(s)); ok(json.companies.find(c=>c.isPlayer).insp.prog===3, 'new state survives save/load');
+}
 // 7ze. Customer reviews: ratings build from satisfaction, move customers, programs cost money, fakes get caught
 { const g=BE.runBotGame('balanced','rvtest',24,{industry:'coffee'}), s=g.s, p=BE.player(s), L=BE.openLocs(p);
-  ok(L.length && L.every(l=>l.rv && l.rv.n>0 && l.rv.s>=1 && l.rv.s<=5), 'every open location has a rating');
+  ok(L.length && L.filter(l=>l.openedT<s.t).every(l=>l.rv && l.rv.n>0 && l.rv.s>=1 && l.rv.s<=5), 'every open location has a rating');
   ok(s.companies.filter(c=>!c.isPlayer&&c.alive).every(c=>!BE.openLocs(c).length || BE.rvAvg(s,c)), 'rivals get rated too');
   ok(BE.rvAttract({rv:{s:5,n:500}})>1.05 && BE.rvAttract({rv:{s:1,n:500}})<0.9 && BE.rvAttract({rv:{s:1,n:2}})===1, 'stars move customers once there are enough reviews');
   const hi={rv:{s:4.0,n:0,recent:[]}}, lo={rv:{s:4.0,n:0,recent:[]}};

@@ -562,6 +562,15 @@ Eighteen industries now. The four new ones:
 
 Each has 42 or 43 R&D projects, a research-unlocked product, 25 new events in total, two achievements and entries in every per-industry table. Engine changes: `isApp(s)` replaces app-studio-only checks so game studios behave like apps, `ind.startMembers` replaces the hard-coded 800 starting members, and `satA` adjusts location satisfaction from events.
 
+### Update 1.20: inspections, delivery apps, sponsorships and a training academy
+
+- **Inspections** (`INSPECT`, `SAFETY_TIERS`, `inspectionsMonth`): food, hotel, child care, pet care and theme park locations are inspected about once a year on their own dice. Score = crew skill, condition, morale, manager ops rating, safety program and academy, plus noise. A/B/C/F grades scale location attraction (`gradeMult`: 1.03/1/0.95/0.85). An F closes the location for part of the month (capacity modifier) with a fine and a re-inspection next month; a second F closes it for the month and may bring a lawsuit. Rivals fail too, and lose customers in that city.
+- **Delivery apps** (`DELIVERY_TIERS`, `bookDelivery`): extra revenue = in-store revenue × lift × industry fit × maturity. Commission is charged on 1.35× the orders, because regulars switch to the app too. Rate negotiation needs 8+ locations; the own app and fleet needs a national company.
+- **Sponsorships** (`SPONSOR_KINDS`, `sponsorMonth`): team, festival (May through August, one-off), pro team (growing company) and naming rights (national). Each adds awareness in its city monthly; naming rights add a little everywhere. Championships and scandals happen on their own dice. Exit fee = half the fee for up to six months.
+- **Training academy** (`ACADEMY_TIERS`, `acadFx`): multiplies crew skill growth, adds manager rating growth, promotion odds, morale and inspection points; the focus adds satisfaction, productivity or more leadership growth.
+
+Three events (`delivery_hike`, `inspector_tip`, `team_pitch`), four achievements and advisor suggestions. All new state is created lazily, so old saves load unchanged.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

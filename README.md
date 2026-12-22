@@ -587,6 +587,15 @@ Three events (`delivery_hike`, `inspector_tip`, `team_pitch`), four achievements
 - **Design rules**: checked against a UI/UX rule set (contrast 4.5:1, text at least 12px, targets at least 24px, pointer cursors, one primary action per screen, selection not shown by colour alone, reduced motion, pausable ticker).
 - **Charts**: series colours in UI code mapped to deeper equivalents; gridlines lightened.
 
+### Update 1.23: Themes, dark mode and Settings
+
+- A **Settings** menu, opened from the sidebar or the main menu. Choices are saved in the browser (`businessEmpire.settings`) and apply to every save slot.
+- **Six themes**: Modern Ledger (default), Ledger Dark, Broadsheet, Terminal, Poster and Executive desk. Themes are `html[data-theme]` CSS blocks that override the colour, type and radius tokens, plus a few component rules. Chart series and gridline colours are now CSS variables, so every chart follows the theme. Ledger themes and Executive desk keep the company colour as the highlight (lightened on dark themes and darkened on light ones). Broadsheet, Terminal and Poster use their own fixed highlight.
+- **Display options**: text size (zoom on the main area, pop-ups and menus), a compact layout, and shortcut-key hints on or off.
+- **Effects**: news ticker, counting numbers, confetti and the crisis glow can each be turned off. Animation can be reduced in the game alone (`data-motion="reduce"`).
+- **Gameplay**: an optional check before ending a month.
+- Every theme was audited for 4.5:1 text contrast on 11 screens.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

@@ -19,6 +19,11 @@
   --primary:#1f4d43; --primary-2:#2a5f53; --on-primary:#fff; --side-text:#dbe7e2; --side-dim:#a8c5bb;
   --serif:"Caladea","Bitstream Charter","Charter","Iowan Old Style",Georgia,serif;
   --accent:#a96c2d; --accent-ink:#fff;
+  --field:#fff; --tickbg:#efeadf; --end-bg:var(--primary); --end-ink:#fff; --end-hover:var(--primary-2);
+  --grid:#e6e0d3; --grid0:#bfb6a3;
+  --c-blue:#2f6db5; --c-green:#2a8a4f; --c-amber:#b97c0c; --c-purple:#7d52c7; --c-teal:#1f9488; --c-pink:#c4488f; --c-lime:#5d9a2a; --c-orange:#d0602a;
+  --c-gray:#8b8f8c; --c-busy:#2a7a48; --c-slow:#8a5a00; --c-red:#b3261e; --c-steel:#4a74a8; --c-indep:#9a958a; --c-index:#7d8597; --c-tax:#a9a294;
+  --zoom:1;
   --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
   --r:8px;
   --ui:"Inter","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
@@ -62,7 +67,7 @@ h2{font-size:20px} h3{font-size:15px} h4{font-size:13px;color:var(--muted);text-
 #topbar .spacer{flex:1}
 #topbar .stat,#topbar .btn,#topbar .pill{white-space:nowrap;flex:none}
 #topbar .co{flex:0 1 auto;min-width:0} #topbar .co .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#ticker{grid-column:2;overflow:hidden;white-space:nowrap;background:#efeadf;border-bottom:1px solid var(--line);font:12px var(--mono);color:var(--muted);display:flex;align-items:center;position:relative}
+#ticker{grid-column:2;overflow:hidden;white-space:nowrap;background:var(--tickbg);border-bottom:1px solid var(--line);font:12px var(--mono);color:var(--muted);display:flex;align-items:center;position:relative}
 #ticker .lab{background:var(--accent);color:var(--accent-ink);font-weight:700;padding:0 10px;height:100%;display:flex;align-items:center;z-index:2;letter-spacing:.1em}
 #ticker .track{display:inline-block;padding-left:100%;animation:tick 70s linear infinite}
 #ticker .track span{margin-right:48px}
@@ -112,7 +117,7 @@ select option{background:var(--panel2);color:var(--text)}
 .tech.compact{padding:6px 10px;margin-bottom:6px}
 .stars{color:#a86f00;letter-spacing:1px;white-space:nowrap} .rvlist .rv{padding:5px 0;border-top:1px solid var(--line2);font-size:13.5px} .rvlist .rv:first-child{border-top:0}
 .wxhaz{display:inline-block;font-size:12px;padding:1px 7px;border-radius:10px;border:1px solid var(--line2);margin:1px 2px 1px 0;white-space:nowrap} .wxhaz.l3{border-color:#e0a49c;color:var(--bad)} .wxhaz.l2{border-color:#e3c77a;color:var(--warn)} .tech.compact b{font-size:13px;cursor:help}
-.tech.done{border-color:#9cc7a8;background:#eef6f0} .tech.locked{opacity:.55} .tech.active{border-color:#c9a74a}
+.tech.done{border-color:var(--good);background:var(--good-bg)} .tech.locked{opacity:.55} .tech.active{border-color:#c9a74a}
 tr.selrow td{background:var(--panel3)}
 table.hover tbody tr:hover td{background:var(--panel2)}
 .mapcity:hover circle{stroke:var(--text)}
@@ -422,7 +427,9 @@ input[type=range]{min-height:24px}
 #nav button.on .ico{color:var(--primary)}
 #nav .k{color:var(--side-dim)} #nav button.on .k{color:var(--muted)}
 #nav .badge{background:#f2b84b;color:#2a1e00;font-weight:700}
-#sidefoot{border-top:1px solid rgba(255,255,255,.12)}
+#sidefoot{border-top:1px solid rgba(255,255,255,.12);display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#sidefoot .btn.wide{grid-column:1/3}
+#sidefoot .btn.sm{padding:6px 4px;text-align:center;white-space:nowrap}
 #sidefoot .btn{background:transparent;color:var(--side-text);border-color:rgba(255,255,255,.22)}
 #sidefoot .btn:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.4);color:#fff}
 #sidebar :focus-visible{outline-color:#f2c27b}
@@ -431,9 +438,9 @@ input[type=range]{min-height:24px}
 #topbar{background:var(--panel)}
 #topbar .co .nm{font-family:var(--serif);font-size:17px}
 .stat .l{font-size:12px;letter-spacing:.08em;color:var(--muted)}
-#topbar .stat.cash .v{font-size:20px;color:var(--primary)} #topbar .stat.cash .v.bad{color:var(--bad)}
-.endbtn,.btn.primary.endbtn,#topbar .btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
-#topbar .btn.primary:hover{background:var(--primary-2);filter:none}
+#topbar .stat.cash .v{font-size:20px;color:var(--cash-ink,var(--primary))} #topbar .stat.cash .v.bad{color:var(--bad)}
+.endbtn,.btn.primary.endbtn,#topbar .btn.primary{background:var(--end-bg);border-color:var(--end-bg);color:var(--end-ink)}
+#topbar .btn.primary:hover{background:var(--end-hover);filter:none}
 #topbar .btn:not(.primary){background:var(--panel)}
 #ticker .lab{background:var(--primary);color:#fff}
 #ticker .track b{color:var(--text);font-weight:600}
@@ -445,10 +452,200 @@ h2,#modal h2,.pagehead h2{font-family:var(--serif);font-weight:700;letter-spacin
 .card,.kpi{box-shadow:0 1px 0 rgba(28,35,33,.03)}
 .btn{background:var(--panel)}
 .btn:hover{border-color:var(--text)}
-input[type=number],input[type=text],select,.pxin{background:#fff}
+input[type=number],input[type=text],select,.pxin{background:var(--field)}
 .alert{background:var(--bg2)}
 .alert.bad{background:var(--bad-bg)}
 .kpi .v{font-size:21px}
+
+/* ===== Settings ===== */
+#main,#modal .box,#setup .wrap{zoom:var(--zoom)}
+#modal .box{max-height:calc(90vh / var(--zoom));max-width:calc(94vw / var(--zoom))}
+html[data-ticker=off] #app{grid-template-rows:56px 1fr} html[data-ticker=off] #ticker{display:none}
+html[data-keys=off] #nav .k{display:none}
+html[data-tint=off] #crisis-tint{display:none!important}
+html[data-density=compact] #main{padding:14px 18px 30px} html[data-density=compact] .card{padding:12px}
+html[data-density=compact] .grid{gap:12px} html[data-density=compact] th,html[data-density=compact] td{padding:4px 8px}
+html[data-density=compact] .kpis{gap:8px;margin-bottom:12px} html[data-density=compact] .kpi{padding:7px 10px} html[data-density=compact] .pagehead{margin-bottom:10px}
+html[data-density=compact] .card > h3{margin-bottom:8px}
+html[data-motion=reduce] *,html[data-motion=reduce] *::before,html[data-motion=reduce] *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+html[data-motion=reduce] #ticker .track{animation:none!important;padding-left:12px}
+.setgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:6px}
+.thcard{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:6px;border:1px solid var(--line2);border-radius:8px;padding:8px;background:var(--panel);position:relative}
+.thcard:hover{border-color:var(--text)} .thcard:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+.thcard.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.thcard.on::after{content:'✓';position:absolute;top:-8px;right:-8px;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font:700 12px/20px Inter,sans-serif;text-align:center;box-shadow:0 0 0 2px var(--panel)}
+.thprev{height:64px;border-radius:4px;display:grid;grid-template-columns:22% 1fr;overflow:hidden;border:1px solid rgba(0,0,0,.15)}
+.thprev .sd{display:flex;flex-direction:column;gap:4px;padding:6px 4px}
+.thprev .sd i{display:block;height:5px;border-radius:2px;opacity:.85}
+.thprev .mn{padding:6px;display:flex;flex-direction:column;gap:4px}
+.thprev .mn b{display:block;height:9px;width:55%;border-radius:2px}
+.thprev .mn span{display:flex;gap:4px;flex:1} .thprev .mn span i{flex:1;border-radius:2px}
+.thcard .t{font-weight:600;font-size:14px} .thcard .s{font-size:12px;color:var(--muted);line-height:1.35}
+.setrow{display:flex;align-items:center;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}
+.setrow:last-child{border-bottom:0}
+.setrow .lbl{flex:1} .setrow .lbl b{display:block;font-weight:600} .setrow .lbl span{font-size:12px;color:var(--muted)}
+.setsec{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:16px 0 2px}
+
+/* ===== Theme: Ledger Dark ===== */
+html[data-theme=ledger-dark]{
+  --bg:#101518; --bg2:#151b1f; --panel:#192025; --panel2:#1f272d; --panel3:#283138; --line:#2b353c; --line2:#3d4951;
+  --text:#e8ebe6; --muted:#aab4af; --dim:#96a29c;
+  --good:#4cc38a; --bad:#f2766b; --warn:#e8b04a; --info:#6aa8f0;
+  --good-bg:#15301f; --bad-bg:#3a1d1a; --warn-bg:#352a12; --info-bg:#172a40;
+  --primary:#13302a; --primary-2:#1c4038; --side-text:#d3e2dc; --side-dim:#93b5a9;
+  --cash-ink:#7fd6bb; --field:#12181c; --tickbg:#0d1114; --end-bg:#2f7a68; --end-hover:#38907a;
+  --grid:#232d34; --grid0:#4a5860;
+  --c-blue:#6aa8f0; --c-green:#4cc38a; --c-amber:#e8b04a; --c-purple:#b08cf0; --c-teal:#4fd1c1; --c-pink:#ef8cc4; --c-lime:#9ad46a; --c-orange:#f29a5e;
+  --c-gray:#9aa3a0; --c-busy:#7fd3a0; --c-slow:#e8b04a; --c-red:#f2766b; --c-steel:#8fb3e0; --c-indep:#6f7a76; --c-index:#8f98a8; --c-tax:#a8b0ad;
+  color-scheme:dark}
+html[data-theme=ledger-dark] #nav button.on{background:var(--panel2);color:#fff;box-shadow:inset 3px 0 0 var(--accent)}
+html[data-theme=ledger-dark] #nav button.on .ico{color:var(--accent)} html[data-theme=ledger-dark] #nav button.on .k{color:var(--side-dim)}
+html[data-theme=ledger-dark] .tag.rival{background:#3a2430;color:#f4a6b8} html[data-theme=ledger-dark] .stagetag{color:#c9b6ff;background:#2a2245}
+html[data-theme=ledger-dark] .stars{color:#e8b04a} html[data-theme=ledger-dark] tr.you td{background:rgba(232,176,74,.12)}
+html[data-theme=ledger-dark] .tech.capstone{border-color:#6c5aa8;box-shadow:inset 0 0 0 1px #2a2245}
+
+/* ===== Theme: Broadsheet ===== */
+html[data-theme=broadsheet]{
+  --bg:#f3ecdc; --bg2:#efe6d0; --panel:#fbf6e7; --panel2:#f3ecdc; --panel3:#e6dbc0; --line:#d6c9a8; --line2:#9c8f72;
+  --text:#1d1a16; --muted:#4a443a; --dim:#5a5345;
+  --good:#2f5d34; --bad:#a3261b; --warn:#7a5200; --info:#1f4e8a;
+  --good-bg:#e2ecd9; --bad-bg:#f4dcd4; --warn-bg:#f5e6c2; --info-bg:#dde6f0;
+  --primary:#1d1a16; --primary-2:#3a342b; --side-text:#1d1a16; --side-dim:#5a5345;
+  --ui:"Bitstream Charter","Charter","Iowan Old Style",Georgia,serif; --mono:"Courier 10 Pitch","Courier New",ui-monospace,monospace;
+  --serif:"Caladea","Bitstream Charter",Georgia,serif; --r:0;
+  --field:#fffaf0; --tickbg:#e9dfc7; --end-bg:#1d1a16; --end-hover:#3a342b;
+  --grid:#dccfb0; --grid0:#8f8268;
+  --c-blue:#1d1a16; --c-green:#a3261b; --c-amber:#7a5200; --c-purple:#5b3f86; --c-teal:#2a6b64; --c-pink:#8c2f5c; --c-lime:#4d6b1f; --c-orange:#9a4a1c;
+  --c-gray:#7d766a; --c-busy:#2f5d34; --c-slow:#7a5200; --c-red:#a3261b; --c-steel:#3d5a80; --c-indep:#a39a86; --c-index:#6f6a5e; --c-tax:#a39a86}
+html[data-theme=broadsheet] body{background-image:radial-gradient(rgba(120,95,50,.07) 1px,transparent 1px);background-size:3px 3px}
+html[data-theme=broadsheet] #sidebar{background:#ebe2cc;border-right:1px solid var(--text)}
+html[data-theme=broadsheet] #brand{border-bottom:3px double var(--text);color:var(--text);font-size:17px}
+html[data-theme=broadsheet] #brand .be{color:var(--muted)} html[data-theme=broadsheet] #brand rect{fill:var(--bad)}
+html[data-theme=broadsheet] #nav button{text-transform:uppercase;letter-spacing:.06em;font-size:13px;border-radius:0}
+html[data-theme=broadsheet] #nav button:hover{background:rgba(29,26,22,.07);color:var(--text)}
+html[data-theme=broadsheet] #nav button.on{background:var(--text);color:#f3ecdc} html[data-theme=broadsheet] #nav button.on .ico{color:#f3ecdc}
+html[data-theme=broadsheet] #nav button.on .k{color:#cfc4a8} html[data-theme=broadsheet] #nav .k{color:var(--dim)}
+html[data-theme=broadsheet] #sidefoot{border-top:1px solid var(--text)}
+html[data-theme=broadsheet] #sidefoot .btn{color:var(--text);border-color:var(--line2)} html[data-theme=broadsheet] #sidefoot .btn:hover{background:rgba(29,26,22,.07);color:var(--text);border-color:var(--text)}
+html[data-theme=broadsheet] #sidebar :focus-visible{outline-color:var(--info)}
+html[data-theme=broadsheet] #topbar{background:var(--bg);border-bottom:3px double var(--text)}
+html[data-theme=broadsheet] .stat .l,html[data-theme=broadsheet] .kpi .l,html[data-theme=broadsheet] th{font-family:var(--mono);letter-spacing:.12em}
+html[data-theme=broadsheet] .card{border:1px solid var(--line2);box-shadow:2px 2px 0 var(--panel3)}
+html[data-theme=broadsheet] .card > h3{border-bottom:2px solid var(--text);padding-bottom:5px;font-size:19px}
+html[data-theme=broadsheet] .pagehead h2{font-size:36px}
+html[data-theme=broadsheet] .pagehead{border-bottom:1px solid var(--text);padding-bottom:10px}
+html[data-theme=broadsheet] .btn{border-color:var(--text);border-radius:0}
+html[data-theme=broadsheet] #topbar .btn.primary{box-shadow:3px 3px 0 var(--bad);font-family:var(--serif)}
+html[data-theme=broadsheet] .alert{border-radius:0;background:#fbf6e7;box-shadow:2px 2px 0 var(--panel3)}
+html[data-theme=broadsheet] .seg,html[data-theme=broadsheet] .tier,html[data-theme=broadsheet] .opt,html[data-theme=broadsheet] .choice,html[data-theme=broadsheet] input,html[data-theme=broadsheet] select{border-radius:0}
+html[data-theme=broadsheet] tr.tot td{border-bottom:3px double var(--text)}
+
+/* ===== Theme: Terminal ===== */
+html[data-theme=terminal]{
+  --bg:#050403; --bg2:#0b0905; --panel:#0a0805; --panel2:#15100a; --panel3:#2a1f0a; --line:#3a2c0c; --line2:#5e4813;
+  --text:#f4e2b8; --muted:#e8a800; --dim:#c08f12;
+  --good:#3cff7a; --bad:#ff6b5e; --warn:#ffb000; --info:#4ad6ff;
+  --good-bg:#0c2a14; --bad-bg:#3a120e; --warn-bg:#2e2205; --info-bg:#082a33;
+  --primary:#000; --primary-2:#15100a; --side-text:#ffb000; --side-dim:#b8860b;
+  --ui:"JetBrains Mono","DejaVu Sans Mono",ui-monospace,monospace; --serif:var(--ui); --r:0;
+  --field:#000; --tickbg:#100c03; --end-bg:#3cff7a; --end-ink:#000; --end-hover:#7dffa6;
+  --grid:#241b06; --grid0:#5e4813;
+  --c-blue:#ffb000; --c-green:#3cff7a; --c-amber:#4ad6ff; --c-purple:#c792ff; --c-teal:#4fe0d0; --c-pink:#ff7ac6; --c-lime:#b6f05a; --c-orange:#ff8c42;
+  --c-gray:#a89a7a; --c-busy:#7dffa6; --c-slow:#ffb000; --c-red:#ff6b5e; --c-steel:#8fc8ff; --c-indep:#6b5a35; --c-index:#a89a7a; --c-tax:#a89a7a;
+  color-scheme:dark}
+html[data-theme=terminal] body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:200;background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px)}
+html[data-theme=terminal] h2,html[data-theme=terminal] .card > h3,html[data-theme=terminal] h4,html[data-theme=terminal] .pagehead h2{text-transform:uppercase;letter-spacing:.06em}
+html[data-theme=terminal] .pagehead h2{font-size:24px;color:var(--warn)}
+html[data-theme=terminal] .card > h3{font-size:13px;color:#000;background:#c08f12;display:flex;margin:-16px -16px 12px;padding:4px 16px}
+html[data-density=compact][data-theme=terminal] .card > h3{margin:-12px -12px 10px;padding:4px 12px}
+html[data-theme=terminal] .card > h3 .r{color:#1a1200} html[data-theme=terminal] .card > h3 .cbtn{color:#000}
+html[data-theme=terminal] .card{border-color:var(--line)}
+html[data-theme=terminal] #sidebar{background:#000;border-right:1px solid var(--line)}
+html[data-theme=terminal] #brand{color:var(--warn);border-bottom:1px solid var(--line)} html[data-theme=terminal] #brand rect{fill:var(--warn)}
+html[data-theme=terminal] #nav button{text-transform:uppercase;font-size:13px;border-radius:0}
+html[data-theme=terminal] #nav button:hover{background:#1a1406;color:#ffcf5a}
+html[data-theme=terminal] #nav button.on{background:var(--warn);color:#000} html[data-theme=terminal] #nav button.on .ico{color:#000}
+html[data-theme=terminal] #nav .k{background:var(--warn);color:#000;padding:0 4px;font-weight:700} html[data-theme=terminal] #nav button.on .k{background:#000;color:var(--warn)}
+html[data-theme=terminal] #sidefoot{border-top:1px solid var(--line)} html[data-theme=terminal] #sidefoot .btn{color:var(--warn);border-color:var(--line2);text-transform:none;letter-spacing:-.03em;font-size:12px;padding:6px 2px}
+html[data-theme=terminal] #topbar{background:var(--warn);border-bottom:0}
+html[data-theme=terminal] #topbar,html[data-theme=terminal] #topbar .stat .l,html[data-theme=terminal] #topbar .stat .v,html[data-theme=terminal] #topbar .muted,html[data-theme=terminal] #topbar .nm{color:#000!important}
+html[data-theme=terminal] #topbar .pill{background:#000;color:var(--good)}
+html[data-theme=terminal] #topbar .btn:not(.primary){background:#000;color:var(--warn);border-color:#000}
+html[data-theme=terminal] #ticker .lab{background:var(--warn);color:#000} html[data-theme=terminal] #ticker{color:var(--text)}
+html[data-theme=terminal] .btn{border-radius:0;text-transform:uppercase;letter-spacing:.03em;background:var(--panel2)}
+html[data-theme=terminal] .alert{border-radius:0;background:var(--panel2)}
+html[data-theme=terminal] .seg,html[data-theme=terminal] .tier,html[data-theme=terminal] .opt,html[data-theme=terminal] .choice,html[data-theme=terminal] input,html[data-theme=terminal] select,html[data-theme=terminal] .kpi{border-radius:0}
+html[data-theme=terminal] .kpi .v{color:#fff}
+html[data-theme=terminal] .tag.rival{background:#3a1430;color:#ff9ad6} html[data-theme=terminal] .stagetag{color:#d6b8ff;background:#24163d}
+html[data-theme=terminal] tr.you td{background:rgba(255,176,0,.12)} html[data-theme=terminal] .stars{color:var(--warn)}
+
+/* ===== Theme: Poster ===== */
+html[data-theme=poster]{
+  --bg:#f2efe6; --bg2:#e9e5d9; --panel:#f2efe6; --panel2:#e7e3d6; --panel3:#dcd7c7; --line:#111; --line2:#111;
+  --text:#111; --muted:#3d3b36; --dim:#4f4c45;
+  --good:#1d6b33; --bad:#c8240f; --warn:#6e5300; --info:#1d4ed8;
+  --good-bg:#d9ead8; --bad-bg:#f6d9d3; --warn-bg:#f7e7a6; --info-bg:#dbe3fb;
+  --primary:#111; --primary-2:#2a2a2a; --side-text:#d8d5cc; --side-dim:#9a978e;
+  --ui:"Inter Display","Inter",system-ui,sans-serif; --serif:"Inter Display","Inter",sans-serif; --r:0;
+  --field:#fff; --tickbg:#111; --end-bg:#111; --end-hover:#c8240f;
+  --grid:#d6d1c2; --grid0:#111;
+  --c-blue:#111; --c-green:#c8240f; --c-amber:#1d4ed8; --c-purple:#6d28d9; --c-teal:#0f766e; --c-pink:#be185d; --c-lime:#4d7c0f; --c-orange:#c2410c;
+  --c-gray:#8a877d; --c-busy:#1d6b33; --c-slow:#6e5300; --c-red:#c8240f; --c-steel:#1d4ed8; --c-indep:#a8a498; --c-index:#6b685f; --c-tax:#a8a498}
+html[data-theme=poster] h2,html[data-theme=poster] .pagehead h2{font-weight:900;letter-spacing:-.035em}
+html[data-theme=poster] .pagehead h2{font-size:40px;line-height:1}
+html[data-theme=poster] .card > h3{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.14em}
+html[data-theme=poster] .card,html[data-theme=poster] .kpi{border:1px solid #111;box-shadow:none}
+html[data-theme=poster] .kpi .v{font:900 28px var(--ui);letter-spacing:-.04em}
+html[data-theme=poster] .kpi .l,html[data-theme=poster] .stat .l{font-weight:700;letter-spacing:.12em;color:#111}
+html[data-theme=poster] .kpis .kpi:first-child{background:#f5c400}
+html[data-theme=poster] .kpis .kpi:nth-child(2){background:#111;color:#f2efe6} html[data-theme=poster] .kpis .kpi:nth-child(2) .l,html[data-theme=poster] .kpis .kpi:nth-child(2) .d{color:#d8d5cc}
+html[data-theme=poster] .kpis .kpi:nth-child(2) .good{color:#6fe08f} html[data-theme=poster] .kpis .kpi:nth-child(2) .bad{color:#ff8a7a}
+html[data-theme=poster] #sidebar{background:#111}
+html[data-theme=poster] #brand{font-family:var(--ui);font-weight:900;font-size:18px;letter-spacing:-.02em} html[data-theme=poster] #brand rect{fill:#f5c400}
+html[data-theme=poster] #nav button{border-radius:0;font-weight:600}
+html[data-theme=poster] #nav button.on{background:#c8240f;color:#fff} html[data-theme=poster] #nav button.on .ico,html[data-theme=poster] #nav button.on .k{color:#fff}
+html[data-theme=poster] #nav .badge{background:#f5c400;color:#111}
+html[data-theme=poster] #topbar{border-bottom:1px solid #111}
+html[data-theme=poster] #topbar .stat.cash .v{font:900 22px var(--ui);color:#111;letter-spacing:-.03em}
+html[data-theme=poster] #ticker{color:#d8d5cc;border-bottom:1px solid #111} html[data-theme=poster] #ticker .track b{color:#fff} html[data-theme=poster] #ticker .lab{background:#c8240f;color:#fff}
+html[data-theme=poster] .btn{border-radius:0;border-color:#111;font-weight:700}
+html[data-theme=poster] #topbar .btn.primary{font-weight:800}
+html[data-theme=poster] .alert{border-radius:0;background:#fff;border:1px solid #111;border-left-width:6px}
+html[data-theme=poster] .alert.bad{background:#fff}
+html[data-theme=poster] .seg,html[data-theme=poster] .tier,html[data-theme=poster] .opt,html[data-theme=poster] .choice,html[data-theme=poster] input,html[data-theme=poster] select,html[data-theme=poster] #modal .box{border-radius:0}
+html[data-theme=poster] #modal .box{border:2px solid #111}
+
+/* ===== Theme: Executive desk ===== */
+html[data-theme=desk]{
+  --bg:#e9dab6; --bg2:#f4ecd8; --panel:#fffdf6; --panel2:#f4ecd8; --panel3:#e9dcbc; --line:#e3d6b8; --line2:#c4b089;
+  --text:#2a2118; --muted:#5a4c3c; --dim:#6a5c4b;
+  --good:#2f6b3a; --bad:#a3261b; --warn:#7a5200; --info:#1f4fa0;
+  --good-bg:#e2efdc; --bad-bg:#fbe0e3; --warn-bg:#fff3a6; --info-bg:#e1e9f6;
+  --primary:#4e3019; --primary-2:#6b4428; --side-text:#f6e7c8; --side-dim:#dcc49a;
+  --field:#fffdf6; --tickbg:#3e2715; --end-bg:#d9aa45; --end-ink:#2a1e00; --end-hover:#e8bf60;
+  --grid:#e8dcc0; --grid0:#b9a57e;
+  --c-blue:#1f4fa0; --c-green:#2f6b3a; --c-amber:#a86f00; --c-red:#a3261b; --c-busy:#2f6b3a; --c-slow:#7a5200}
+html[data-theme=desk] #app{background:#5b3a22}
+html[data-theme=desk] #sidebar,html[data-theme=desk] #ticker{background-color:#5b3a22;background-image:repeating-linear-gradient(92deg,rgba(0,0,0,.08) 0 2px,transparent 2px 9px),linear-gradient(180deg,#6b4428,#4e3019)}
+html[data-theme=desk] #ticker{color:#ecdcbc;border-bottom:1px solid #3a2414} html[data-theme=desk] #ticker .track b{color:#fff} html[data-theme=desk] #ticker .lab{background:#c0392b;color:#fff}
+html[data-theme=desk] #brand{border-bottom:1px solid rgba(0,0,0,.25)} html[data-theme=desk] #brand rect{fill:#e2c48a}
+html[data-theme=desk] #nav{gap:4px}
+html[data-theme=desk] #nav button{background:#d9b97b;color:#2a2118;border-radius:5px 5px 2px 2px;box-shadow:0 2px 3px rgba(0,0,0,.35);font-weight:600;font-size:13px}
+html[data-theme=desk] #nav button:nth-of-type(2n){background:#e2c48a}
+html[data-theme=desk] #nav button:hover{background:#ecd29c;color:#2a2118}
+html[data-theme=desk] #nav button.on{background:#f6e6b8;color:#2a2118;transform:translateX(6px);box-shadow:0 3px 6px rgba(0,0,0,.4)}
+html[data-theme=desk] #nav button .ico,html[data-theme=desk] #nav button.on .ico{color:#5a3d20} html[data-theme=desk] #nav .k,html[data-theme=desk] #nav button.on .k{color:#4a2f17}
+html[data-theme=desk] #nav .navgrp{color:#ecd5aa}
+html[data-theme=desk] #sidefoot .btn{background:#ece3cf;color:#2a2118;border-color:#3a2414} html[data-theme=desk] #sidefoot .btn:hover{background:#fff7e4;color:#2a2118}
+html[data-theme=desk] #topbar{background:#f0dfb6;border-bottom:3px solid #3a2414}
+html[data-theme=desk] #main{background:#e9dab6;box-shadow:inset 0 0 0 8px #4e3019,inset 0 0 40px rgba(78,48,25,.35)}
+html[data-theme=desk] .card{border:0;border-radius:2px;box-shadow:0 3px 8px rgba(60,35,15,.25)}
+html[data-theme=desk] .kpi{border:0;border-top:3px solid #c0392b;border-radius:2px;box-shadow:0 2px 6px rgba(60,35,15,.25)}
+html[data-theme=desk] .alert{background:#fff3a6;border-left:0;border-radius:2px;box-shadow:0 3px 6px rgba(60,35,15,.25);font-family:var(--serif);font-size:14px}
+html[data-theme=desk] .alert.bad{background:#ffc9d6} html[data-theme=desk] .alert.info{background:#dbeefc} html[data-theme=desk] .alert.good{background:#d9f2c9}
+html[data-theme=desk] #topbar .btn.primary{background:radial-gradient(circle at 35% 25%,#fff3c4,#d9aa45 45%,#a77a1e);border-color:#7a5a14;box-shadow:0 2px 4px rgba(0,0,0,.35)}
+html[data-theme=desk] .btn{background:#fffdf6;border-color:#8a744f}
+html[data-theme=desk] #modal .box{border-radius:2px}
 /* Narrow screens (down to 1024px): fewer columns, tighter spacing. Kept last so it wins. */
 @media (max-width:1100px){ #topbar{gap:10px} #topbar .tbwide,#topbar .co .sub{display:none} .endbtn{padding:9px 12px} }
 @media (max-width:1240px){ .rbar{min-width:74px} .rbar b{min-width:28px} #topbar{gap:14px} #topbar .stat.narrowhide{display:none} .g3{grid-template-columns:repeat(2,minmax(0,1fr))} .g4{grid-template-columns:repeat(2,minmax(0,1fr))} }
@@ -462,9 +659,10 @@ input[type=number],input[type=text],select,.pxin{background:#fff}
     <nav id="nav"></nav>
     <div id="sidefoot">
       <button class="btn sm" data-act="help">Help &amp; tour</button>
+      <button class="btn sm" data-act="settings">Settings</button>
       <button class="btn sm" data-act="saves">Save / Load</button>
       <button class="btn sm ghost" data-act="retire">Retire / sell</button>
-  <button class="btn sm ghost" data-act="menu">Main menu</button>
+      <button class="btn sm ghost wide" data-act="menu">Main menu</button>
     </div>
   </aside>
   <header id="topbar"></header>
@@ -11294,8 +11492,31 @@ const P = ()=> BE.player(S);
 const IND = ()=> BE.IND(S);
 const hist = ()=> S.history.months;
 const lastRec = ()=> hist()[hist().length-1] || null;
+// ---- Themes and settings (saved in this browser, shared by every save slot) ----
+const THEMES = [
+  {id:'ledger', name:'Modern Ledger', desc:'Warm paper, ink text and a deep green sidebar. The default.', pv:['#1f4d43','#f4f1ea','#fffdf8','#a96c2d','#dbe7e2']},
+  {id:'ledger-dark', name:'Ledger Dark', desc:'The same look for late nights: charcoal pages and soft green.', dark:true, pv:['#13302a','#101518','#192025','#e8b04a','#d3e2dc']},
+  {id:'broadsheet', name:'Broadsheet', desc:'A financial newspaper: serif type, ruled columns and red ink.', accent:'#a3261b', pv:['#ebe2cc','#f3ecdc','#fbf6e7','#a3261b','#1d1a16']},
+  {id:'terminal', name:'Terminal', desc:'A trading-floor terminal: amber on black, all monospace.', dark:true, accent:'#ffb000', pv:['#000000','#050403','#15100a','#ffb000','#ffb000']},
+  {id:'poster', name:'Poster', desc:'Swiss poster design: heavy type, hard black lines, primary colours.', accent:'#c8240f', pv:['#111111','#f2efe6','#f5c400','#c8240f','#d8d5cc']},
+  {id:'desk', name:'Executive desk', desc:'A wooden desk with manila folders, paper and sticky notes.', pv:['#5b3a22','#e9dab6','#fffdf6','#d9aa45','#e2c48a']},
+];
+const SET_DEF = {theme:'ledger', textSize:'1', density:'normal', motion:'system', ticker:true, countUp:true, celebrate:true, crisisTint:true, confirmEnd:false, keyHints:true};
+let SET = Object.assign({}, SET_DEF, metaGet('settings',{}));
+if (!THEMES.some(t=>t.id===SET.theme)) SET.theme='ledger';
+let accentSrc = null;
+const themeOf = ()=> THEMES.find(t=>t.id===SET.theme) || THEMES[0];
+function applySettings(){
+  const h=document.documentElement;
+  h.dataset.theme=SET.theme; h.dataset.density=SET.density; h.dataset.motion=SET.motion;
+  h.dataset.ticker=SET.ticker?'on':'off'; h.dataset.keys=SET.keyHints?'on':'off'; h.dataset.tint=SET.crisisTint?'on':'off';
+  h.style.setProperty('--zoom', SET.textSize);
+  setAccent(accentSrc || BE.COLORS[0]);
+}
+function setSetting(k,v){ SET[k]=v; metaSet('settings',SET); applySettings(); if (typeof queueFit==='function') queueFit(); }
 function setAccent(color){
-  color=accentFor(color);
+  accentSrc=color; const th=themeOf();
+  color=th.accent || accentFor(color);
   document.documentElement.style.setProperty('--accent', color);
   const c = color.replace('#',''); const r=parseInt(c.substr(0,2),16), g=parseInt(c.substr(2,2),16), b=parseInt(c.substr(4,2),16);
   document.documentElement.style.setProperty('--accent-ink', (r*0.299+g*0.587+b*0.114)>150 ? '#111' : '#fff');
@@ -11398,7 +11619,7 @@ function lineChartRaw({w=560,h=200,series,labels,fmt=fmtMoney,zero=true,area=fal
   const X = i => pl + (n===1? W/2 : i*W/(n-1));
   const Y = v => pt + H - (v-lo)/(hi-lo)*H;
   let g = '';
-  for (const t of ticks) g += `<line x1="${pl}" x2="${w-pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t===0?'#bfb6a3':'#e6e0d3'}" /><text x="${pl-6}" y="${Y(t)+3}" text-anchor="end">${fmt(t)}</text>`;
+  for (const t of ticks) g += `<line x1="${pl}" x2="${w-pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t===0?'var(--grid0)':'var(--grid)'}" /><text x="${pl-6}" y="${Y(t)+3}" text-anchor="end">${fmt(t)}</text>`;
   const lw=Math.max(...labels.map(l=>String(l).length))*7.3+16, step = Math.max(1, Math.ceil(n/6));
   let lastX=-1e9; labels.forEach((l,i)=>{ const an=n>1&&i===n-1?'end':(i===0&&n>1?'start':'middle'), cx=an==='start'?X(i)+lw/2:an==='end'?X(i)-lw/2:X(i); if (String(l) && cx-lastX>=lw){ lastX=cx; g+=`<text x="${X(i)}" y="${h-6}" text-anchor="${an}">${l}</text>`; } });
   for (const s of series){
@@ -11423,7 +11644,7 @@ function barChartRaw({w=560,h=160,vals,labels,fmt=fmtMoney,name='Value'}){
   const ticks = niceTicks(Math.min(0,...vals), Math.max(0,...vals));
   const lo=ticks[0], hi=ticks[ticks.length-1], Y=v=>pt+H-(v-lo)/(hi-lo)*H, bw=W/n;
   let g='';
-  for (const t of ticks) g+=`<line x1="${pl}" x2="${w-pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t===0?'#bfb6a3':'#e6e0d3'}"/><text x="${pl-6}" y="${Y(t)+3}" text-anchor="end">${fmt(t)}</text>`;
+  for (const t of ticks) g+=`<line x1="${pl}" x2="${w-pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t===0?'var(--grid0)':'var(--grid)'}"/><text x="${pl-6}" y="${Y(t)+3}" text-anchor="end">${fmt(t)}</text>`;
   const lw=Math.max(...labels.map(l=>String(l).length))*7.3+16, step=Math.max(1,Math.ceil(n/6)); let lastX=-1e9;
   vals.forEach((v,i)=>{ const x=pl+i*bw+bw*0.15, y=Math.min(Y(v),Y(0)), hh=Math.max(1,Math.abs(Y(v)-Y(0)));
     g+=`<rect x="${x}" y="${y}" width="${bw*0.7}" height="${hh}" fill="${v>=0?'var(--good)':'var(--bad)'}" opacity=".85" rx="1.5" data-tip="<b>${esc(labels[i])}</b>\n${esc(name)}: ${fmt(v)}"/>`;
@@ -11441,7 +11662,7 @@ function donut({slices,size=150,center=''}){
     a=a2; }
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${g}<text x="${cx}" y="${cy+4}" text-anchor="middle" style="fill:var(--text);font:600 13px var(--mono)">${center}</text></svg>`;
 }
-const PALETTE = ['#2f6db5','#b97c0c','#7d52c7','#1f9488','#c4488f','#5d9a2a','#d0602a','#8b8f8c'];
+const PALETTE = ['var(--c-blue)','var(--c-amber)','var(--c-purple)','var(--c-teal)','var(--c-pink)','var(--c-lime)','var(--c-orange)','var(--c-gray)'];
 
 /* ------------------------------ SHELL ------------------------------- */
 const SCREENS = [
@@ -11728,7 +11949,7 @@ function adviceCard(){
 function seasonCard(){
   if (S.gameOver) return '';
   const o=BE.seasonOutlook(S,6), mx=Math.max(...o.months.map(m=>m.mult),1.2);
-  const col={peak:'var(--good)',busy:'#2a7a48',normal:'var(--muted)',slow:'#8a5a00',quiet:'#b3261e'}, word={peak:'Peak',busy:'Busy',normal:'Normal',slow:'Slow',quiet:'Quiet'};
+  const col={peak:'var(--good)',busy:'var(--c-busy)',normal:'var(--muted)',slow:'var(--c-slow)',quiet:'var(--c-red)'}, word={peak:'Peak',busy:'Busy',normal:'Normal',slow:'Slow',quiet:'Quiet'};
   const bars=o.months.map((m,i)=>`<div class="sbar" data-tip="${MONTHS_UI[m.month]}: demand about ${fmtPct(m.mult-1,0).replace(/^(?!-)/,'+')} vs. an average month">
       <div class="sb" style="height:${Math.round(14+m.mult/mx*56)}px;background:${col[m.tag]}"></div><div class="sm">${i===0?'<b>'+MONTHS_UI[m.month]+'</b>':MONTHS_UI[m.month]}</div><div class="st" style="color:${col[m.tag]}">${word[m.tag]}</div></div>`).join('');
   const ni=o.months.findIndex(m=>m.tag==='peak'||m.tag==='quiet'), nxt=o.months[ni], p=P(), mn=nxt&&MONTHS_UI[nxt.month];
@@ -11772,7 +11993,7 @@ function renderHQ(){
     {name:'Cost of goods',value:r.cogs,color:PALETTE[0]},{name:'Payroll',value:r.payroll,color:PALETTE[1]},
     {name:'Rent',value:r.rent,color:PALETTE[2]},{name:'Marketing',value:r.marketing,color:PALETTE[3]},
     {name:'Overhead',value:r.overhead,color:PALETTE[4]},{name:'One-time items',value:r.other,color:PALETTE[6]},
-    {name:'Depreciation',value:r.dep,color:PALETTE[7]},{name:'Taxes',value:r.tax,color:'#a9a294'},
+    {name:'Depreciation',value:r.dep,color:PALETTE[7]},{name:'Taxes',value:r.tax,color:'var(--c-tax)'},
     {name:'Profit',value:Math.max(0,r.ni),color:'var(--good)'}] : [];
   const news = S.news.slice(0,6);
   return `
@@ -11780,8 +12001,8 @@ function renderHQ(){
   ${renderKPIs()}
   <div class="grid g21">
     <div class="card" style="align-self:start"><h3>Revenue, profit and cash<span class="r">last ${h.length||0} months</span></h3>
-      ${lineChart({series:[{name:'Revenue',color:'#2f6db5',vals:h.map(x=>x.rev)},{name:'Net income',color:'#2a8a4f',vals:h.map(x=>x.ni)},{name:'Cash',color:'#b97c0c',vals:h.map(x=>x.cash),dash:true}],labels,h:220})}
-      <div class="legend" style="margin-top:6px"><span><i style="background:#2f6db5"></i>Revenue</span><span><i style="background:#2a8a4f"></i>Net income</span><span><i style="background:#b97c0c"></i>Cash (dashed)</span></div>
+      ${lineChart({series:[{name:'Revenue',color:'var(--c-blue)',vals:h.map(x=>x.rev)},{name:'Net income',color:'var(--c-green)',vals:h.map(x=>x.ni)},{name:'Cash',color:'var(--c-amber)',vals:h.map(x=>x.cash),dash:true}],labels,h:220})}
+      <div class="legend" style="margin-top:6px"><span><i style="background:var(--c-blue)"></i>Revenue</span><span><i style="background:var(--c-green)"></i>Net income</span><span><i style="background:var(--c-amber)"></i>Cash (dashed)</span></div>
     </div>
     <div class="card" style="align-self:start"><h3>To do<span class="r">${al.length} item${al.length===1?'':'s'}</span></h3><div class="alerts">${(todoAll?al:al.slice(0,8)).map(a=>`<div class="alert ${a.cls}"><div>${esc(a.text)}</div>${a.go?`<button class="btn sm go" data-screen="${a.go}">Open</button>`:''}${a.act?`<button class="btn sm go primary" data-act="${a.act}">${a.btn}</button>`:''}</div>`).join('')}</div>
       ${al.length>8?`<button class="btn sm ghost" style="margin-top:8px" data-todoall="1">${todoAll?'Show fewer':`Show all ${al.length}`}</button>`:''}</div>
@@ -11975,7 +12196,7 @@ function sigApps(){
       <div class="kpi" data-tip="Share of users who stop using the app each month. Satisfaction, ad load and app quality drive it."><div class="l">Churn</div><div class="v ${r&&r.churn>0.08?'bad':''}">${r?fmtPct(r.churn||0,1):'—'}</div><div class="d">per month</div></div>
       <div class="kpi" data-tip="Average revenue per user per month."><div class="l">ARPU</div><div class="v">${r&&r.users?'$'+(r.rev/r.users).toFixed(2):'—'}</div><div class="d">per month</div></div>
       <div class="kpi"><div class="l">Runway</div><div class="v ${run<6?'bad':''}">${run===Infinity?'∞':run.toFixed(1)+' mo'}</div><div class="d">${burn?fmtMoney(burn)+'/mo burn':'cash-positive'}</div></div>
-    </div>${lineChart({series:[{name:'Users',color:'#2f6db5',vals:h.map(x=>x.users||0)}],labels:chartLabels(h),h:140,fmt:fmtNum})}</div>
+    </div>${lineChart({series:[{name:'Users',color:'var(--c-blue)',vals:h.map(x=>x.users||0)}],labels:chartLabels(h),h:140,fmt:fmtNum})}</div>
     <div class="card"><h3>Funding<span class="r">${done.length?done.map(x=>x.round).join(' · '):'bootstrapped'}</span></h3>
       ${!off?'<p class="muted">Every venture round is done. From here, growth pays for itself.</p>':off.locked?`<p><b>${off.round.name}</b>: ${esc(off.why)}.</p><div class="meter good"><i style="width:${clamp(users/off.round.minUsers*100,0,100)}%"></i></div><div class="hint mono">${fmtNum(users)} / ${fmtNum(off.round.minUsers)} users</div>`:
       `<p style="margin-top:0"><b>${esc(off.investor)}</b> will lead your <b>${off.round.name}</b>.</p><div class="kv"><div class="k">Raise</div><div class="v">${fmtMoney(off.amount)}</div><div class="k">${T('Pre-money valuation','What investors say the company is worth before their money goes in. Faster user growth earns a higher price.')}</div><div class="v">${fmtMoney(off.pre)}</div><div class="k">You give up</div><div class="v">${fmtPct(off.pct,0)} of the company</div></div>
@@ -12135,8 +12356,8 @@ function renderMkt(){
   </div>
   <div class="sp"></div>
   <div class="grid g2">
-    <div class="card" style="align-self:start"><h3>Awareness and reputation</h3>${lineChart({series:[{name:'Awareness',color:'var(--accent)',vals:h.map(x=>x.aw*100),area:true},{name:'Reputation',color:'#7d52c7',vals:h.map(x=>x.rep)}],labels:chartLabels(h),fmt:v=>Math.round(v)+'',h:200})}
-      <div class="legend" style="margin-top:6px"><span><i style="background:var(--accent)"></i>Awareness %</span><span><i style="background:#7d52c7"></i>Reputation</span></div></div>
+    <div class="card" style="align-self:start"><h3>Awareness and reputation</h3>${lineChart({series:[{name:'Awareness',color:'var(--accent)',vals:h.map(x=>x.aw*100),area:true},{name:'Reputation',color:'var(--c-purple)',vals:h.map(x=>x.rep)}],labels:chartLabels(h),fmt:v=>Math.round(v)+'',h:200})}
+      <div class="legend" style="margin-top:6px"><span><i style="background:var(--accent)"></i>Awareness %</span><span><i style="background:var(--c-purple)"></i>Reputation</span></div></div>
     ${Object.keys(p.brand).length>1?`<div class="card"><h3>Brand by city<span class="r">budget is split by number of locations</span></h3>
       <table><thead><tr><th>City</th><th class="n">Locations</th><th class="n">Budget share</th><th class="n">Awareness</th><th class="n">Last month</th></tr></thead><tbody>
       ${Object.entries(p.brand).sort((a,b)=>b[1].aw-a[1].aw).map(([id,br])=>{ const n=BE.locsIn(p,id).length, fr=BE.frUnits(p).filter(u=>u.cityId===id).length, w=n+fr*0.5, tot=p.locations.length+BE.frUnits(p).length*0.5;
@@ -12850,7 +13071,7 @@ function loyaltyAction(d){
 /* ------------------------------ POP-UPS ----------------------------- */
 let popForm={city:null, kind:null, months:null, delay:1};
 function popSeasonStrip(delay,months){
-  const o=BE.seasonOutlook(S,8), col={peak:'var(--good)',busy:'#2a7a48',normal:'var(--muted)',slow:'#8a5a00',quiet:'#b3261e'}, word={peak:'Peak',busy:'Busy',normal:'Normal',slow:'Slow',quiet:'Quiet'};
+  const o=BE.seasonOutlook(S,8), col={peak:'var(--good)',busy:'var(--c-busy)',normal:'var(--muted)',slow:'var(--c-slow)',quiet:'var(--c-red)'}, word={peak:'Peak',busy:'Busy',normal:'Normal',slow:'Slow',quiet:'Quiet'};
   return `<div class="popstrip">${o.months.map((m,i)=>{ const on=i>=delay && i<delay+months;
     return `<div class="${on?'on':''}" data-tip="${MONTHS_UI[m.month]}: demand about ${fmtPct(m.mult-1,0).replace(/^(?!-)/,'+')} vs. an average month${on?'. Your pop-up is open.':''}"><b>${MONTHS_UI[m.month]}</b><span style="color:${col[m.tag]}">${word[m.tag]}</span></div>`; }).join('')}</div>`; }
 function popupLocActs(l){
@@ -13553,7 +13774,7 @@ function finCapital(){
 function finOwnership(){
   const p=P(), cap=p.cap, val=p.valuation;
   const rows=[['You (founder)',cap.founder],['Employee options',cap.options],...cap.investors.map(iv=>[iv.name+' · '+iv.round,iv.pct])];
-  const colors=['var(--accent)','#7d52c7','#b97c0c','#2a8a4f','#c4488f','#2f6db5'];
+  const colors=['var(--accent)','var(--c-purple)','var(--c-amber)','var(--c-green)','var(--c-pink)','var(--c-blue)'];
   return `<div class="card"><h3>Ownership</h3>
     <div class="row" style="gap:16px;align-items:center">${donut({slices:rows.map((r,i)=>({name:r[0],value:r[1]*Math.max(val,1),color:colors[i%colors.length]})),size:120,center:fmtPct(cap.founder,0)})}
       <div style="flex:1;min-width:230px"><table><tbody>${rows.map((r,i)=>`<tr><td><span class="dot" style="background:${colors[i%colors.length]}"></span>${esc(r[0])}</td><td class="n">${fmtPct(r[1],1)}</td><td class="n dim">${fmtMoney(r[1]*Math.max(0,val))}</td></tr>`).join('')}</tbody></table></div></div>
@@ -13646,8 +13867,8 @@ function renderFin(){
       </tbody></table>
       <p class="hint" style="margin-bottom:0">Assets = liabilities + equity. ${Math.abs(bs.check)<1?'<span class="good">Balanced ✓</span>':'<span class="bad">Out of balance by '+fmtFull(bs.check)+'</span>'}</p>
     </div>
-    <div class="card"><h3>Cash and debt</h3>${lineChart({series:[{name:'Cash',color:'#b97c0c',vals:h.map(x=>x.cash),area:true},{name:'Debt',color:'#b3261e',vals:h.map(x=>x.debt||0)}],labels:chartLabels(h),h:180})}
-      <div class="legend" style="margin-top:6px"><span><i style="background:#b97c0c"></i>Cash</span><span><i style="background:#b3261e"></i>Debt</span></div>
+    <div class="card"><h3>Cash and debt</h3>${lineChart({series:[{name:'Cash',color:'var(--c-amber)',vals:h.map(x=>x.cash),area:true},{name:'Debt',color:'var(--c-red)',vals:h.map(x=>x.debt||0)}],labels:chartLabels(h),h:180})}
+      <div class="legend" style="margin-top:6px"><span><i style="background:var(--c-amber)"></i>Cash</span><span><i style="background:var(--c-red)"></i>Debt</span></div>
       <div class="sp"></div>${finOwnership()}</div>
   </div>
   <div class="sp"></div>
@@ -13682,7 +13903,7 @@ function renderComp(){
       <td class="n">${c.alive?Math.round(c.rep):'—'}</td></tr>`;
   }).join('');
   const shareSeries = cos.map(c=>({name:c.name, color:c.color, vals:h.map(x=>(x.shares[c.id]||0)*100), width:c.isPlayer?3:2}));
-  shareSeries.push({name:'Independents', color:'#9a958a', vals:h.map(x=>x.indepShare*100), dash:true});
+  shareSeries.push({name:'Independents', color:'var(--c-indep)', vals:h.map(x=>x.indepShare*100), dash:true});
   const rivals = cos.filter(c=>!c.isPlayer).concat(others);
   const intel=!!p.intel || BE.scouting(p,S.t), ic=BE.intelCost(S), gc=BE.rivalGestureCost(S);
   const intelRow=r=>{ if (!r.alive) return '';
@@ -13732,8 +13953,8 @@ function renderHistory(){
       return `<tr><td>${y.year}</td><td class="n">${fmtMoney(y.rev)}</td><td class="n ${signCls(y.ni)}">${fmtMoney(y.ni)}</td><td class="n">${val!=null?fmtMoney(val):'<span class="dim" data-tip="Not recorded in saves from before this update.">—</span>'}</td><td class="n">${nw!=null?fmtMoney(nw):'<span class="dim">—</span>'}</td><td class="n">${y.locs??last.locs??'—'}</td></tr>`; }).join('');
     const allMom=(S.moments||[]).slice().reverse(), mom=allMom.slice(0,30+histMore);
     body=`<div class="grid" style="grid-template-columns:minmax(440px,1fr) minmax(0,1.3fr)"><div class="card" style="align-self:start"><h3>Valuation and net worth<span class="r">whole run</span></h3>
-        ${lineChart({series:[{name:'Valuation',color:'var(--accent)',vals:hh.map(x=>x.valuation||0),width:2},{name:'Net worth',color:'#4a74a8',vals:hh.map(x=>x.netWorth||0),width:2}],labels:chartLabels(hh),h:220})}
-        <div class="legend" style="margin-top:6px"><span><i style="background:var(--accent)"></i>Valuation</span><span><i style="background:#4a74a8"></i>Founder net worth</span></div>
+        ${lineChart({series:[{name:'Valuation',color:'var(--accent)',vals:hh.map(x=>x.valuation||0),width:2},{name:'Net worth',color:'var(--c-steel)',vals:hh.map(x=>x.netWorth||0),width:2}],labels:chartLabels(hh),h:220})}
+        <div class="legend" style="margin-top:6px"><span><i style="background:var(--accent)"></i>Valuation</span><span><i style="background:var(--c-steel)"></i>Founder net worth</span></div>
         <h4 style="margin-top:14px">Year by year</h4><div style="overflow-x:auto"><table><thead><tr><th>Year</th><th class="n">Revenue</th><th class="n">Profit</th><th class="n">Value</th><th class="n">Net worth</th><th class="n">Locations</th></tr></thead><tbody>${yrows||'<tr><td colspan="6" class="muted">Your first year is under way.</td></tr>'}</tbody></table></div></div>
       <div class="card" style="align-self:start"><h3>Key moments<span class="r">${allMom.length} in all</span></h3>${mom.length?`<div class="news">${mom.map(n=>`<div class="it"><div class="when">${dateLabel(S,n.t)}</div><div>${esc(n.text)}</div></div>`).join('')}</div>${allMom.length>mom.length?`<button class="btn sm ghost" style="margin-top:8px" data-hmore="1">Show ${Math.min(40,allMom.length-mom.length)} more</button>`:''}`:'<p class="muted">Your story starts now.</p>'}</div></div>`;
   }
@@ -13793,7 +14014,7 @@ function renderMarkets(){
     const news = S.news.filter(n=>(co && n.co===co.id) || n.text.includes(q.name) || n.text.includes('('+q.tk+')')).slice(0,6);
     body = `<div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap">${qs.map(x=>`<button class="btn sm ${x.tk===q.tk?'primary':''}" data-mktsel="${esc(x.tk)}">${esc(x.tk)}</button>`).join('')}</div>
       <div class="grid g12"><div class="card"><h3>${esc(q.name)} <span class="mono dim">${esc(q.tk)}</span><span class="r mono">${fmtPx(q.price)} <span class="${signCls(chg(q.hist,1))}">${fmtPct(chg(q.hist,1),1)}</span></span></h3>
-        ${lineChart({series:[{name:q.tk,color:q.kind==='player'?'var(--accent)':co?co.color:'#4a74a8',vals:hh,width:2}],labels:monthLabels(hh.length),fmt:v=>fmtPx(v),h:240,zero:false})}</div>
+        ${lineChart({series:[{name:q.tk,color:q.kind==='player'?'var(--accent)':co?co.color:'var(--c-steel)',vals:hh,width:2}],labels:monthLabels(hh.length),fmt:v=>fmtPx(v),h:240,zero:false})}</div>
       <div class="card"><h3>Key numbers</h3><div class="kv"><div class="k">Sector</div><div class="v">${esc(q.sector)}</div><div class="k">Market cap</div><div class="v">${fmtMoney(q.price*q.shares)}</div>
         <div class="k">Shares outstanding</div><div class="v">${fmtNum(q.shares)}</div><div class="k">P/E</div><div class="v">${q.pe&&q.pe>0&&q.pe<300?q.pe.toFixed(1):'n/m'}</div>
         <div class="k">EPS (12 months)</div><div class="v">${fmtPx(q.kind==='market'?q.eps*12/12:q.eps)}</div><div class="k">12-month change</div><div class="v ${signCls(chg(q.hist,12))}">${fmtPct(chg(q.hist,12),1)}</div>
@@ -14018,7 +14239,7 @@ function firmFund(f){
   const F=S.firm, st=BE.FUND_STRATS[f.strategy], V=BE.fundValue(S,f), nav=BE.fundNav(S,f), pl=BE.priceLevel(S);
   const mine=f.gpUnits*nav, outside=V-mine, r12=BE.fundRet(f,12), ix12=BE.fundIdxRet(f,12), ex=BE.fundExcess(f);
   const n=Math.min(60,f.navHist.length), nh=f.navHist.slice(-n), ih=f.idxHist.slice(-n), base=ih[0]||1, k=nh[0]||100;
-  const chart=n>1?lineChart({series:[{name:'Fund',color:'var(--accent)',vals:nh,width:2},{name:st.bond?'Bond index':'EMX index',color:'#7d8597',vals:ih.map(x=>x/base*k),dash:true}],labels:monthLabels(n),fmt:v=>v.toFixed(0),h:220,zero:false}):'<p class="muted">The chart starts after the fund\'s first month.</p>';
+  const chart=n>1?lineChart({series:[{name:'Fund',color:'var(--accent)',vals:nh,width:2},{name:st.bond?'Bond index':'EMX index',color:'var(--c-index)',vals:ih.map(x=>x/base*k),dash:true}],labels:monthLabels(n),fmt:v=>v.toFixed(0),h:220,zero:false}):'<p class="muted">The chart starts after the fund\'s first month.</p>';
   const feeBtn=(key,step,val,fmt)=>`<button class="btn sm" data-fm="fee" data-fid="${f.id}" data-k="${key}" data-v="${-step}">−</button> <b style="display:inline-block;min-width:56px;text-align:center">${fmt(val)}</b> <button class="btn sm" data-fm="fee" data-fid="${f.id}" data-k="${key}" data-v="${step}">+</button>`;
   // holdings
   let hold='';
@@ -14264,9 +14485,42 @@ function showReview(rv, note){
   countUp();
   if (rv.milestones.length) confetti();
 }
+function settingsBody(){
+  const seg=(k,opts)=>`<div class="seg">${opts.map(([v,l])=>`<button class="${String(SET[k])===String(v)?'on':''}" data-set="${k}" data-v="${v}" aria-pressed="${String(SET[k])===String(v)}">${l}</button>`).join('')}</div>`;
+  const onoff=k=>seg(k,[[true,'On'],[false,'Off']]);
+  const row=(t,d,ctl)=>`<div class="setrow"><div class="lbl"><b>${t}</b><span>${d}</span></div>${ctl}</div>`;
+  const prev=t=>{ const [sd,bg,card,acc,txt]=t.pv; return `<div class="thprev" style="background:${bg}"><div class="sd" style="background:${sd}"><i style="background:${txt}"></i><i style="background:${txt};opacity:.5"></i><i style="background:${txt};opacity:.5"></i><i style="background:${txt};opacity:.5"></i></div><div class="mn"><b style="background:${acc}"></b><span><i style="background:${card};border:1px solid rgba(0,0,0,.12)"></i><i style="background:${card};border:1px solid rgba(0,0,0,.12)"></i><i style="background:${card};border:1px solid rgba(0,0,0,.12)"></i></span></div></div>`; };
+  return `<div class="setsec" style="margin-top:0">Theme</div>
+    <div class="setgrid">${THEMES.map(t=>`<button class="thcard ${SET.theme===t.id?'on':''}" data-set="theme" data-v="${t.id}" aria-pressed="${SET.theme===t.id}">${prev(t)}<div class="t">${t.name}</div><div class="s">${t.desc}</div></button>`).join('')}</div>
+    <p class="hint" style="margin:4px 0 0">Modern Ledger, Ledger Dark and Executive desk use your company colour for highlights. The other themes use their own.</p>
+    <div class="setsec">Display</div>
+    ${row('Text size','Makes the screens, pop-ups and menus bigger. The sidebar and top bar stay the same.',seg('textSize',[['1','Normal'],['1.1','Large'],['1.2','Larger']]))}
+    ${row('Layout','Compact fits more on screen with less space between cards and rows.',seg('density',[['normal','Comfortable'],['compact','Compact']]))}
+    ${row('Shortcut keys in the menu','Shows the key for each screen (1 to 9, 0, minus) next to its name.',onoff('keyHints'))}
+    <div class="setsec">Motion and effects</div>
+    ${row('Animation','Reduce stops scrolling, fading and moving effects. Follow system uses your computer setting.',seg('motion',[['system','Follow system'],['reduce','Reduce']]))}
+    ${row('News ticker','The scrolling Empire Street Journal headlines under the top bar.',onoff('ticker'))}
+    ${row('Counting numbers','Cash and valuation count up to their new value after each month.',onoff('countUp'))}
+    ${row('Celebrations','Confetti for big moments like an IPO, a funding round or a record.',onoff('celebrate'))}
+    ${row('Crisis glow','A red glow around the screen while your company is in a cash crisis.',onoff('crisisTint'))}
+    <div class="setsec">Gameplay</div>
+    ${row('Confirm before ending a month','Asks before End Month (and the Space or Enter key) closes the books.',onoff('confirmEnd'))}`;
+}
+function showSettings(){
+  openModal(`<div class="hd"><div class="k">Settings</div><h2>Settings</h2></div><div class="bd" id="setbody">${settingsBody()}</div>
+    <div class="ft"><span class="hint" style="margin-right:auto">Saved in this browser for every game.</span><button class="btn" data-set-reset="1">Reset to defaults</button><button class="btn primary" data-act="settings-done">Done</button></div>`,{closable:true});
+  $('#modalbox').classList.add('wide');
+}
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-set],[data-set-reset]'); if (!b) return;
+  if (b.dataset.setReset){ SET=Object.assign({},SET_DEF); metaSet('settings',SET); applySettings(); }
+  else { const k=b.dataset.set, raw=b.dataset.v; setSetting(k, raw==='true'?true:raw==='false'?false:raw); }
+  const body=$('#setbody'); if (body){ const y=body.parentElement.scrollTop; body.innerHTML=settingsBody(); body.parentElement.scrollTop=y; }
+  if (S && !$('#setup').classList.contains('on')){ renderNav(); renderTopbar(); }
+});
 function countUp(){
   $$('[data-count]').forEach(el=>{
-    const to=+el.dataset.count, txt=el.textContent; const from = parseMoney(txt);
+    const to=+el.dataset.count, txt=el.textContent;
+    if (!SET.countUp){ el.textContent=fmtMoney(to); return; } const from = parseMoney(txt);
     const t0=performance.now(), dur=700;
     const step=now=>{ const k=Math.min(1,(now-t0)/dur), e=1-Math.pow(1-k,3); el.textContent=fmtMoney(from+(to-from)*e); if(k<1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
@@ -14465,10 +14719,11 @@ function finAction(d){
 }
 
 /* ------------------------------ TURN FLOW --------------------------- */
-function doEndMonth(){
+function doEndMonth(force){
   if (!S || S.gameOver || modalOpen()) return;
   if (S.pendingDecisions.length){ showDecision(); return; }
   if (S.execReview && S.t>S.execReview.t+1){ showExecReview(); return; }
+  if (SET.confirmEnd && force!==true){ askConfirm(`End ${dateLabel(S)}?`,'The month closes: sales, costs, rivals and events all play out, and the books are final. You can turn this check off in Settings.',()=>doEndMonth(true),'End month'); return; }
   const before={cash:P().cash, val:P().valuation};
   const t0=performance.now();
   const rv = BE.endMonth(S);
@@ -14509,6 +14764,7 @@ function animateTop(before){
 
 /* ------------------------------ CONFETTI ---------------------------- */
 function confetti(){
+  if (!SET.celebrate) return;
   const cv=$('#confetti'), ctx=cv.getContext('2d'); cv.width=innerWidth; cv.height=innerHeight;
   const cols=[P().color,'#2fbf71','#f0b429','#4aa3ff','#ec6cb9','#fff'];
   const parts=Array.from({length:160},()=>({x:innerWidth/2,y:innerHeight/3,vx:(Math.random()-0.5)*14,vy:-Math.random()*12-4,r:Math.random()*6+3,c:cols[Math.floor(Math.random()*cols.length)],a:Math.random()*6,va:(Math.random()-0.5)*0.4}));
@@ -14593,7 +14849,19 @@ function sandboxStepHTML(){ const SB=BE.SANDBOX, sb=setup.sb;
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.22', title:'A new look: Modern Ledger', tag:'new', items:[
+  {v:'1.23', title:'Themes, dark mode and Settings', tag:'new', items:[
+    'New Settings menu: open it from the sidebar (under Help) or the main menu. Your choices are saved in this browser and apply to every save slot.',
+    'Six themes to pick from: Modern Ledger (the default), Ledger Dark, Broadsheet, Terminal, Poster and Executive desk. Each one restyles colours, type, corners, the sidebar, buttons and every chart.',
+    'Ledger Dark is the new dark mode: charcoal pages, soft green and bright highlights that stay easy to read at night.',
+    'Broadsheet reads like a financial newspaper, Terminal is amber-on-black monospace, Poster uses heavy Swiss-style type and hard black lines, and Executive desk puts your company on a wooden desk with manila folder tabs and sticky notes.',
+    'Text size: Normal, Large or Larger for the screens, pop-ups and menus.',
+    'Compact layout fits more on screen with tighter cards, tables and spacing.',
+    'Turn off the news ticker, the counting numbers, celebrations (confetti), the crisis glow or the shortcut keys in the menu.',
+    'Animation can follow your computer setting or be reduced in the game alone.',
+    'Optional check before ending a month, so a stray Space or Enter key never closes the books by accident.',
+    'Every theme was checked for readable text contrast on every screen.',
+  ]},
+  {v:'1.22', title:'A new look: Modern Ledger', items:[
     'The whole game has a new light, warm look, like a well-kept ledger: paper-coloured pages, ink-dark text, serif headings and a deep green sidebar.',
     'The sidebar groups the screens into Run the business, Money and growth, and Your record. Your current screen shows as a tab, and alerts show as an amber badge.',
     'Cash is the biggest number in the top bar, and End Month is the one solid button on every screen. Buttons inside cards are outlined, so the next step always stands out.',
@@ -14760,7 +15028,9 @@ const PATCH_PLANNED = [
   ['Mobile ordering', 'An order-ahead app for cafés and restaurants: shorter lines, more orders at the rush, and data on your regulars. Build it, or pay a platform.'],
   ['Esports team', 'For game studios: sign players, enter tournaments and build a fan base around your own game. Winning seasons bring players; losing ones cost money.'],
   ['Park hotels', 'For theme parks: build a resort hotel next to a park so guests stay for several days, with packages, themed rooms and a big boost in the off-season.'],
-  ['Dark mode', 'An optional dark version of the new look for late-night sessions, switchable from the main menu.'],
+  ['Theme editor', 'Build your own theme: pick the sidebar, page, card and highlight colours and the type, and save it next to the six built-in themes.'],
+  ['Colour-blind friendly charts', 'A setting that swaps chart and status colours for a palette that stays clear for every kind of colour vision, with patterns on bars.'],
+  ['Sound', 'Optional sound: a cash register at month end, a bell for decisions and a quiet desk ambience, each with its own volume in Settings.'],
   ['Custom dashboard', 'Pin the cards you check most (cash runway, a city, a rival) to the top of HQ and hide the rest.'],
   ['Second industry', 'Start a second business in a different industry under the same holding company, sharing cash, executives and your reputation.'],
 ]
@@ -14790,6 +15060,7 @@ function showMenu(){
         <div class="card"><h4>Hall of Fame</h4><p class="muted">${metaGet('hof',[]).length} finished careers · ${Object.keys(metaGet('ach',{})).length} of ${BE.ACHIEVEMENTS.length+1} achievements.</p><button class="btn" data-act="hof-menu">View</button></div>
         <div class="card"><h4>How to play</h4><p class="muted">New here? Read the rules in one page, or look up any term in the glossary. The guided tour starts with your first game.</p><button class="btn" data-act="help">Help</button></div>
         <div class="card"><h4>Patch notes · v${PATCH_NOTES[0].v}</h4><p class="muted">What's new: ${esc(PATCH_NOTES[0].title)}. Every past update, and what might come next.</p><button class="btn" data-setup="notes">Read</button></div>
+        <div class="card"><h4>Settings</h4><p class="muted">Pick one of six themes, including a dark mode, and change text size, layout, effects and more.</p><button class="btn" data-act="settings">Open settings</button></div>
       </div>
     </div>`;
     return;
@@ -14845,7 +15116,9 @@ function brandTarget(ctx){ return ctx==='rb' ? rbDraft : setup.brand; }
 function brandInd(ctx){ return ctx==='rb' ? S.industry : setup.industry; }
 // The interface accent follows the company color, lightened if it is too dark to read on the dark panels.
 function mixHex(a,b,t){ const pa=a.replace('#',''), pb=b.replace('#',''); return '#'+[0,2,4].map(i=>Math.round(parseInt(pa.substr(i,2),16)*(1-t)+parseInt(pb.substr(i,2),16)*t).toString(16).padStart(2,'0')).join(''); }
-function accentFor(col){ if (!/^#[0-9a-f]{6}$/i.test(col||'')) col='#d98b3a'; let t=0, c=col; while (lumOf(c)>108 && t<0.9){ t+=0.06; c=mixHex(col,'#000000',t); } return c; }
+function accentFor(col){ if (!/^#[0-9a-f]{6}$/i.test(col||'')) col='#d98b3a'; let t=0, c=col;
+  if (themeOf().dark){ while (lumOf(c)<130 && t<0.9){ t+=0.08; c=mixHex(col,'#ffffff',t); } return c; }
+  while (lumOf(c)>108 && t<0.9){ t+=0.06; c=mixHex(col,'#000000',t); } return c; }
 function brandIdeas(ctx){ const ind=brandInd(ctx); const city=ctx==='rb'?BE.CITY[S.home].name:BE.CITY[setup.city].name;
   return BE.suggestNames(ind,{city, avoid:ctx==='rb'?S.companies.map(c=>c.name):[]},Math.random,6); }
 function brandPreviewHTML(B,ctx,indId){
@@ -15158,6 +15431,8 @@ document.addEventListener('click', e=>{
     case 'saves-menu': showSaves(true); break;
     case 'export': exportSave(); break;
     case 'help': showHelp(); break;
+    case 'settings': showSettings(); break;
+    case 'settings-done': closeModal(); if (S && !$('#setup').classList.contains('on')) renderAll(); break;
     case 'rebrand': openRebrand(false); break;
     case 'guide': showGuide(); break;
     case 'glossary': showGlossary(); break;
@@ -15532,7 +15807,7 @@ function offerTour(){
 }
 
 window.BE_UI = {get state(){return S;}, endMonth:doEndMonth, go, startWith(o){ S=BE.newGame(o); startPlaying(); }, useState(st){ S=st; startPlaying(); }};   // useState: tests only
-setAccent(BE.COLORS[0]);
+applySettings();
 showMenu();
 })();
 </script>

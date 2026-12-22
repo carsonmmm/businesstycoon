@@ -544,6 +544,13 @@ Fourteen industries now. The four new ones:
 - All per-industry systems cover them: names, logos and taglines, opening hours (not breweries), weather effects, suppliers, segments, international fit, loyalty programs, government contracts, pop-ups and brand events, recalls, trade shows, celebrity fit, divisions, spin-offs, seasons and help. Eight new achievements.
 - Fix: the shelf model's capacity card now uses each industry's own wording and units.
 
+### Update 1.18.1: pop-ups that fit your business
+
+- Boards: angel and pre-seed backers (like the ones an app studio starts with) no longer take board seats; priced rounds, mergers and an IPO do. A new board's first meeting waits until the next quarter. Old saves with an angel-only board drop it.
+- A review of every shared event for industry and timing. Store-only events no longer reach brands and apps, food-safety events skip car dealers and car washes, and supplier events skip apps. Seasonal events (holiday party, summer interns, tourist season) only fire in their season, and early-company events wait a few months.
+- Event titles and option labels can now depend on the industry. The viral bad review, make-good offers, influencer offers, breakdowns, raise requests, lawsuits, green criticism and payment outages all use industry wording.
+- Fixes: two events shared the id `recall` (car dealers could see the drinks version); the old generic winter storm is retired in favor of the weather system.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

@@ -4917,7 +4917,7 @@ function INDUSTRY_EVENTS(){ return [
     resolve:s=>{ if (chance(s,0.25)) return 'A 200-slide deck and very little you did not already know.'; const k=0.96+rnd(s)*0.02; pMod(s,'cogs',k,12,'Efficiency program'); return `They find real savings: costs ${fmtPct(1-k,1)} lower for a year.`; }},
    {label:'No thanks', desc:'', cost:()=>0, resolve:()=>'You trust your own team.'},
   ]},
- {id:'exclusive_supplier', cat:'Opportunity', choice:true, size:[2,4], cd:30, weight:()=>0.15,
+ {id:'exclusive_supplier', cat:'Opportunity', choice:true, inds:['coffee','food','gym','sneakers','drinks','cars','grocery','hotels','clothing','bakery','salon','carwash','brewery'], size:[2,4], cd:30, weight:()=>0.15,
   title:'A supplier wants an exclusive deal', text:s=>`Your biggest supplier offers a volume discount if ${player(s).name} buys only from them for two years.`,
   data:()=>({}), options:[
    {label:'Sign for two years', desc:'Costs 4% lower for 24 months. If they stumble, you have no backup.', cost:()=>0,
@@ -5050,7 +5050,7 @@ function INDUSTRY_EVENTS(){ return [
  // ---- car dealerships ----
  {id:'chip_shortage', cat:'Problem', choice:false, inds:['cars'], cd:36, weight:s=>s.t>6?0.2:0,
   apply:s=>{ pMod(s,'cogs',1.04,4,'Chip shortage'); pMod(s,'demand',0.92,4,'Chip shortage'); return say(s,'ev_chip',['A chip shortage dries up new-car supply. Wholesale prices jump and lots look empty.','Automakers cut output for lack of chips: fewer cars to sell, and they cost more.'],{}); }},
- {id:'recall', cat:'Problem', choice:true, inds:['cars'], weight:s=>s.t>4?0.25:0,
+ {id:'model_recall', cat:'Problem', choice:true, inds:['cars'], weight:s=>s.t>4?0.25:0,
   title:'A big recall hits a popular model', text:()=>'An automaker recalls a best-selling model. Owners are lining up at service departments, angry.',
   data:()=>({}), options:[
    {label:'Extend service hours', desc:'Overtime now; satisfaction up and service customers stick.', cost:s=>E$(s,3000), resolve:s=>{ satA(s,5); repA(s,2); return 'Your service bays run late into the night. Owners notice.'; }},
@@ -5491,7 +5491,8 @@ const EVENTS = [
  {id:'machine_break', cat:'Problem', choice:true, kinds:['store'],
   weight:s=>{const l=pLoc(s); return l? 0.8 + (1-l.condition)*8 : 0;},
   title:'Espresso machine breaks down',
-  text:(s,d)=>`The main espresso machine at your ${CITY[d.city].name} café died in the middle of the morning rush. Customers are walking out.`,
+  text:(s,d)=>s.industry==='coffee' ? `The main espresso machine at your ${CITY[d.city].name} café died in the middle of the morning rush. Customers are walking out.`
+    : `The main espresso machine at your ${CITY[d.city].name} ${IND(s).loc} died at the busiest time of day. ${({hotels:'Guests are complaining at the front desk.',gym:'Members are grumbling.',carwash:'Cars are backing up into the street.',salon:'Clients are waiting with wet hair.'})[s.industry]||'Customers are walking out.'}`,
   data:s=>({city:pLoc(s).cityId, loc:pLoc(s).id}),
   options:[
    {label:'Rush repair', desc:'Pay a technician overtime to fix it today.', cost:s=>Math.round(4200*priceLevel(s)),
@@ -5500,9 +5501,9 @@ const EVENTS = [
     resolve:(s,d)=>{ addMod(s,{kind:'capacity',locId:d.loc,mult:0.65,months:1,label:'Backup espresso machine'}); return 'Parts arrive in three weeks. Capacity is down about a third next month.'; }},
   ]},
  {id:'raise_request', cat:'People', choice:true,
-  weight:s=>{const l=pLoc(s); if(!l) return 0; return l.staff.wage<1.08 ? 0.6 + Math.max(0,(60-l.morale)/20) : 0.15;},
+  weight:s=>{const l=pLoc(s); if(!l || s.t<4) return 0; return l.staff.wage<1.08 ? 0.6 + Math.max(0,(60-l.morale)/20) : 0.15;},
   title:'Your baristas ask for a raise',
-  text:(s,d)=>`A group of your best baristas says they can make ${fmtMoney(cityWage(s,d.city)*1.08)}/hr across the street. They want a raise or they will start looking.`,
+  text:(s,d)=>isBrand(s) ? `Your best people say rivals are paying 8% more. They want a raise or they will start looking.` : `A group of your best baristas says they can make ${fmtMoney(cityWage(s,d.city)*1.08)}/hr across the street. They want a raise or they will start looking.`,
   data:s=>({city:pLoc(s).cityId, loc:pLoc(s).id}),
   options:[
    {label:'Give an 8% raise', desc:'Wage level +8 points. Morale jumps and stays higher.', cost:()=>0,
@@ -5518,19 +5519,20 @@ const EVENTS = [
   weight:s=>pLoc(s)?0.6:0,
   apply:(s,ctx)=>{ const p=player(s), l=pLoc(s), aw=p.brand[l.cityId];
     if (l.sat>=64){ aw.aw=clamp(aw.aw+0.04,0,0.98); p.rep=clamp(p.rep+3,0,100);
-      return say(s,'ev_blog_good',['Food blogger raves about {co}: "best flat white in {city}."','{co} lands on a popular "hidden gems of {city}" list.'],{co:p.name,city:CITY[l.cityId].name}); }
+      return say(s,'ev_blog_good',[`${['coffee','food','bakery','grocery'].includes(s.industry)?'Food':'Local'} blogger raves about {co}: "${EV_PRAISE[s.industry]||'best in {city}'}."`,'{co} lands on a popular "hidden gems of {city}" list.'],{co:p.name,city:CITY[l.cityId].name}); }
     p.rep=clamp(p.rep-4*harsh(s),0,100);
-    return say(s,'ev_blog_bad',['Local food blogger pans {co}: "long lines, lukewarm latte."','A lukewarm review of {co} makes the rounds online.'],{co:p.name}); }},
+    return say(s,'ev_blog_bad',[s.industry==='coffee'?'Local food blogger pans {co}: "long lines, lukewarm latte."':`A local blogger pans {co}: "${EV_COMPLAINT[s.industry]||'disappointing'}."`,'A lukewarm review of {co} makes the rounds online.'],{co:p.name}); }},
  {id:'bad_review', cat:'Scandal & PR', choice:true,
   weight:s=>{const l=pLoc(s); return l? Math.max(0.05,(70-l.sat)/25) : 0;},
   title:'A bad review goes viral',
-  text:(s,d)=>{ const z=sizeTier(s), co=player(s).name; return z<=1 ? `A customer's video of a 25-minute wait and a burnt latte at ${co} has 40K views around town.`
-    : z<=2 ? `A customer's video of a 25-minute wait and a burnt latte at ${co} has 400K views, and the regional news picks it up.`
-    : `A video of a 25-minute wait and a burnt latte at ${co} is trending nationally. Cable news asks whether ${co} has grown too fast.`; },
+  text:(s,d)=>{ const z=sizeTier(s), co=player(s).name, what=EV_COMPLAINT[s.industry]||'a bad experience', at=isBrand(s)?'from':'at';
+    return z<=1 ? `A customer's video of ${what} ${at} ${co} has 40K views${isBrand(s)?'':' around town'}.`
+    : z<=2 ? `A customer's video of ${what} ${at} ${co} has 400K views, and the regional news picks it up.`
+    : `A video of ${what} ${at} ${co} is trending nationally. Cable news asks whether ${co} has grown too fast.`; },
   data:s=>({}),
   options:[
-   {label:'Apologize and comp drinks', desc:'Public apology plus a free-drink day. Costs money, limits damage.', cost:s=>E$(s,1800),
-    resolve:(s)=>{ player(s).rep=clamp(player(s).rep-2,0,100); return 'The apology lands well. Some people even come in for the free drink.'; }},
+   {label:s=>evMakeGood(s)[0], desc:s=>evMakeGood(s)[1]+' Costs money, limits damage.', cost:s=>E$(s,1800),
+    resolve:(s)=>{ player(s).rep=clamp(player(s).rep-2,0,100); return 'The apology lands well. '+evMakeGood(s)[2]; }},
    {label:'Push back publicly', desc:'Post your side of the story. Could win sympathy or backfire.', cost:()=>0,
     resolve:(s)=>{ const p=player(s), h=pLoc(s);
       if (h) p.brand[h.cityId].aw=clamp(p.brand[h.cityId].aw+0.02,0,0.98);
@@ -5547,9 +5549,9 @@ const EVENTS = [
  {id:'festival', cat:'Opportunity', choice:false, kinds:['store'],
   weight:s=>pLoc(s)?0.4:0,
   apply:(s)=>{ const c=player(s).home; addMod(s,{kind:'demand',cityId:c,mult:1.12,months:1,label:'City festival'});
-    return say(s,'ev_fest',['{city} gears up for a week-long street festival; foot traffic expected to surge.','Big convention coming to {city} next month. Cafés expect a rush.'],{city:CITY[c].name}); }},
+    return say(s,'ev_fest',['{city} gears up for a week-long street festival; foot traffic expected to surge.','Big convention coming to {city} next month. Local businesses expect a rush.'],{city:CITY[c].name}); }},
  {id:'storm', cat:'Problem', choice:false,
-  weight:s=>{ const m=s.t%12; const reg=CITY[player(s).home].region; return (m===11||m<=1) && reg!=='South' ? 0.5 : (m>=7&&m<=9&&reg==='South'?0.3:0); },
+  weight:()=>0,   // retired: the weather system (Operations) handles storms now; kept so old saves resolve
   apply:(s)=>{ const c=player(s).home; const south=CITY[c].region==='South';
     addMod(s,{kind:'demand',cityId:c,mult:1-0.16*harsh(s),months:1,label:south?'Hurricane':'Winter storm'});
     return south ? say(s,'ev_hurr',['Hurricane warning for {city}: businesses expect days of closures.'],{city:CITY[c].name})
@@ -5557,7 +5559,7 @@ const EVENTS = [
  {id:'catering', cat:'Opportunity', choice:true, inds:['coffee','food','bakery'],
   weight:s=>pLoc(s)?0.45:0,
   title:'Big catering order',
-  text:(s,d)=>`A tech company wants coffee and pastries for a 3-day conference: ${fmtMoney(d.rev)} in sales. Your café would be stretched thin that month.`,
+  text:(s,d)=>`A tech company wants ${({coffee:'coffee and pastries',food:'lunch for 300 people a day',bakery:'pastries and sandwich platters'})[s.industry]||'catering'} for a 3-day conference: ${fmtMoney(d.rev)} in sales. Your café would be stretched thin that month.`,
   data:s=>({rev:Math.round((7000+rnd(s)*7000)*priceLevel(s)), loc:pLoc(s).id}),
   options:[
    {label:'Accept the order', desc:'Booked next month. Capacity for walk-ins drops about 12%.', cost:()=>0,
@@ -5580,11 +5582,11 @@ const EVENTS = [
  {id:'influencer', cat:'Opportunity', choice:true,
   weight:s=>pLoc(s)?0.4:0,
   title:'Influencer collab offer',
-  text:(s,d)=>`${d.name}, a local creator with ${d.followers}K followers, offers a sponsored video series at your café.`,
+  text:(s,d)=>`${d.name}, a ${isBrand(s)?'':'local '}creator with ${d.followers}K followers, offers a sponsored video series ${s.industry==='apps'?'showing off your app':isBrand(s)?'featuring your '+IND(s).units:'at your '+IND(s).loc}.`,
   data:s=>({name:pick(s,FIRST)+' '+pick(s,LAST), followers:rint(s,40,300)}),
   options:[
    {label:'Pay for the series', desc:'Awareness boost, unless the videos flop.', cost:s=>Math.round(4500*priceLevel(s)),
-    resolve:(s)=>{ const p=player(s), c=p.home; if (chance(s,0.8)){ p.brand[c].aw=clamp(p.brand[c].aw+0.06,0,0.98); return 'The videos land. New faces at the counter all week.'; }
+    resolve:(s)=>{ const p=player(s), c=p.home; if (chance(s,0.8)){ p.brand[c].aw=clamp(p.brand[c].aw+0.06,0,0.98); return isBrand(s)?'The videos land. Sales jump all week.':'The videos land. New faces all week.'; }
       p.brand[c].aw=clamp(p.brand[c].aw+0.01,0,0.98); return 'The videos flop. Barely anyone noticed.'; }},
    {label:'No thanks', desc:'', cost:()=>0, resolve:()=>'You pass.'},
   ]},
@@ -5604,7 +5606,7 @@ const EVENTS = [
     if (chance(s,fail*harsh(s))){ p.rep=clamp(p.rep-6*harsh(s),0,100);
       addMod(s,{kind:'attract',companyId:'p',mult:0.9,months:1,label:'Failed inspection'});
       const fine=Math.round(2000*priceLevel(s)); p.books.other+=fine; p.books.paidNow+=fine; p.books.otherNotes.push('Health code fine'); p.cash-=fine;
-      return say(s,'ev_insp_bad',['{co} fails a surprise health inspection.','Health inspectors cite {co}; café fined.'],{co:p.name}); }
+      return say(s,'ev_insp_bad',['{co} fails a surprise health inspection.','Health inspectors cite {co} and issue a fine.'],{co:p.name}); }
     if (chance(s,0.4)) return say(s,'ev_insp_good',['{co} aces its health inspection.'],{co:p.name});
     return null; }},
  {id:'latte_art', cat:'People', choice:true, inds:['coffee'],
@@ -5631,7 +5633,7 @@ const EVENTS = [
   ]},
  {id:'supplier', cat:'Opportunity', choice:true, inds:['coffee','food','gym','sneakers','drinks','bakery','salon','carwash','brewery'],
   weight:s=>pLoc(s)?0.3:0,
-  title:'A cheaper bean supplier',
+  title:s=>s.industry==='coffee'?'A cheaper bean supplier':'A cheaper supplier',
   text:s=>s.industry==='coffee' ? 'A new importer offers beans and dairy at 10% below your current supplier for a year. Their quality record is thin.'
     : `A new supplier offers your ${IND(s).commodity||'materials'} at 10% below your current price for a year. Their quality record is thin.`,
   data:()=>({}),
@@ -5645,7 +5647,7 @@ const EVENTS = [
     if (chance(s,0.45*harsh(s))){ p.rep=clamp(p.rep-5,0,100); const l=pLoc(s); if(l) l.sat=clamp(l.sat-8,0,100);
       return say(s,'ev_sup_bad',['Customers complain of stale beans at {co}; the cheap supplier comes back to bite.'],{co:p.name}); }
     return say(s,'ev_sup_ok',['{co}\'s new supplier is working out fine, saving real money.'],{co:p.name}); }},
- {id:'heatwave', cat:'Economy', choice:false, inds:['coffee','food','gym','drinks','brewery'],
+ {id:'heatwave', cat:'Economy', choice:false, inds:['coffee','food','drinks','brewery'],
   weight:s=>{const m=s.t%12; return m>=5&&m<=7?0.5:0;},
   apply:(s)=>{ const c=player(s).home; addMod(s,{kind:'demand',cityId:c,mult:1.07,months:1,label:'Heat wave'});
     if (s.industry!=='coffee') return say(s,'ev_heat2',['Heat wave grips {city}; {w} expect a busy month.','Record temperatures in {city}.'],{city:CITY[c].name, w:IND(s).words.chains});
@@ -5653,7 +5655,7 @@ const EVENTS = [
  {id:'labor_short', cat:'People', choice:false,
   weight:s=>s.economy.phase==='expansion'||s.economy.phase==='peak'?0.3:0.05,
   apply:(s)=>{ const c=player(s).home; s.cityState[c].wageDrift=round2(s.cityState[c].wageDrift*1.04);
-    return say(s,'ev_labor',['Labor shortage in {city}: service wages climb 4%.','Restaurants and cafés in {city} scramble for workers as wages rise.'],{city:CITY[c].name}); }},
+    return say(s,'ev_labor',['Labor shortage in {city}: service wages climb 4%.','Employers in {city} scramble for workers as wages rise.'],{city:CITY[c].name}); }},
  {id:'best_of', cat:'Opportunity', choice:false,
   weight:s=>{const l=pLoc(s); return l && l.sat>76 ? 0.4 : 0;},
   apply:(s)=>{ const p=player(s), c=p.home; p.brand[c].aw=clamp(p.brand[c].aw+0.05,0,0.98); p.rep=clamp(p.rep+4,0,100);
@@ -5821,7 +5823,7 @@ const EVENTS = [
   weight:s=>contractLive(s,player(s)) ? 0 : 0.22,
   title:'Your supplier raises prices',
   data:s=>{ const v=vendorInfo(s,supplyOf(player(s)).vendor); return {vendor:v.vendor, good:v.good, pct:rint(s,4,8), win:chance(s,0.45)}; },
-  text:(s,d)=>`${d.vendor} says the cost of ${d.good} is up ${d.pct}% starting next month, citing fuel and labor.`,
+  text:(s,d)=>`${d.vendor} says the cost of ${d.good} is up ${d.pct}% starting next month, citing ${s.industry==='apps'?'demand for data-center chips':'fuel and labor'}.`,
   options:[
    {label:'Accept it', desc:(s,d)=>`Costs of goods +${d.pct}% for a year.`, cost:()=>0, resolve:(s,d)=>{ pMod(s,'cogs',1+d.pct/100,12,'Supplier price rise'); return 'You sign the new price sheet.'; }},
    {label:'Push back', desc:'Threaten to take your business elsewhere. They may blink.', cost:()=>0,
@@ -5874,7 +5876,7 @@ const EVENTS = [
   weight:s=>player(s).locations.some(l=>l.manager&&l.manager.trait==='hothead') ? 0.6 : 0,
   title:'Your manager blew up at the team',
   data:s=>{ const l=player(s).locations.find(l=>l.manager&&l.manager.trait==='hothead'); return {loc:l.id, mid:l.manager.id, name:l.manager.name}; },
-  text:(s,d)=>`${d.name} screamed at a barista in front of customers. Two staff are talking about quitting.`,
+  text:(s,d)=>`${d.name} screamed at a barista in front of ${isBrand(s)?'the whole team':'customers'}. Two staff are talking about quitting.`,
   options:[
    {label:'Formal reprimand', desc:'The team feels heard. The manager is stung.', cost:()=>0,
     resolve:(s,d)=>{ const l=findLoc(s,d.loc); if(l&&l.manager&&l.manager.id===d.mid){ l.manager.morale=clamp(l.manager.morale-15,0,100); l.morale=clamp(l.morale+4,0,100);} return 'Message received, on both sides.'; }},
@@ -5906,7 +5908,7 @@ const EVENTS = [
   apply:s=>{ s.economy.rate=clamp(s.economy.rate-0.5,0.5,9); addMod(s,{kind:'demand',mult:1.015,months:3,label:'Rate cut'});
     return say(s,'ev_cut',['The central bank cuts rates to support the economy.','Rate cut: loans get cheaper as policymakers try to lift spending.'],{}); }},
  {id:'gas_spike', cat:'Economy', choice:false, weight:()=>0.3,
-  apply:s=>{ if (isBrand(s)) pMod(s,'cogs',1.04,3,'Fuel surcharges'); else addMod(s,{kind:'demand',mult:0.97,months:2,label:'Gas prices'});
+  apply:s=>{ if (s.industry==='apps'){} else if (isBrand(s)) pMod(s,'cogs',1.04,3,'Fuel surcharges'); else addMod(s,{kind:'demand',mult:s.industry==='cars'?0.95:0.97,months:2,label:'Gas prices'});
     return say(s,'ev_gas',['Gas prices hit a two-year high; drivers cut back on trips.','Pain at the pump: fuel costs jump 18% in a month.'],{}); }},
  {id:'jobs_boom', cat:'Economy', choice:false, weight:s=>econ(s)==='expansion'?0.4:0.1,
   apply:s=>{ addMod(s,{kind:'demand',mult:1.03,months:2,label:'Hot jobs market'});
@@ -5914,10 +5916,10 @@ const EVENTS = [
  {id:'confidence_drop', cat:'Economy', choice:false, weight:s=>econ(s)==='peak'||econ(s)==='recession'?0.4:0.1,
   apply:s=>{ addMod(s,{kind:'demand',mult:0.97,months:2,label:'Nervous shoppers'});
     return say(s,'ev_conf',['Consumer confidence slides for a third month.','Survey: shoppers are the most pessimistic in years.'],{}); }},
- {id:'tariffs', cat:'Economy', choice:false, weight:s=>IND(s).kind==='brand'||s.industry==='coffee'?0.3:0.12,
+ {id:'tariffs', cat:'Economy', choice:false, weight:s=>s.industry==='apps'?0:IND(s).kind==='brand'||s.industry==='coffee'?0.3:0.12,
   apply:s=>{ for (const c of s.companies) if (c.alive) addMod(s,{kind:'cogs',companyId:c.id,mult:1.05,months:6,label:'Import tariffs'});
-    return say(s,'ev_tariff',['New import tariffs raise costs across the industry for six months.','Trade spat: tariffs hit imported {c}.'],{c:IND(s).commodity||'goods'}); }},
- {id:'min_wage', cat:'Economy', choice:false, weight:s=>pcity(s)&&s.t>6?0.25:0,
+    return say(s,'ev_tariff',['New import tariffs raise costs across the industry for six months.','Trade spat: new tariffs raise the cost of {c}.'],{c:IND(s).commodity||'goods'}); }},
+ {id:'min_wage', cat:'Economy', choice:false, weight:s=>pcity(s)&&s.t>6&&s.industry!=='apps'?0.25:0,
   apply:s=>{ const c=pcity(s); s.cityState[c].wageDrift=round2(s.cityState[c].wageDrift*1.04);
     return say(s,'ev_minwage',['{city} votes to raise the minimum wage 8%. Payrolls go up next month.','Higher minimum wage in {city} squeezes employers.'],{city:CITY[c].name}); }},
  {id:'tax_rebate', cat:'Economy', choice:false, weight:s=>econ(s)==='recession'||econ(s)==='recovery'?0.3:0.05,
@@ -5939,7 +5941,7 @@ const EVENTS = [
  {id:'viral_tiktok', cat:'Opportunity', choice:true, weight:s=>0.35+(player(s).marketing.social>0?0.2:0),
   title:'You are going viral', text:s=>`A 15-second video about ${player(s).name} has 3 million views overnight. People are asking where to find you.`,
   data:s=>({}), options:[
-   {label:'Lean in hard', desc:'Rush extra staff, stock and a follow-up video. Big boost while it lasts.', cost:s=>E$(s,6000),
+   {label:'Lean in hard', desc:s=>s.industry==='apps'?'Rush extra servers, support staff and a follow-up video. Big boost while it lasts.':'Rush extra staff, stock and a follow-up video. Big boost while it lasts.', cost:s=>E$(s,6000),
     resolve:s=>{ pMod(s,'attract',1.15,2,'Viral moment'); awA(s,0.03); if (IND(s).model==='goods') player(s).hype=clamp((player(s).hype||0)+0.15,0,1.5); return 'You ride the wave. Two very busy months.'; }},
    {label:'Enjoy it quietly', desc:'Free publicity, no extra spend.', cost:()=>0,
     resolve:s=>{ pMod(s,'attract',1.06,1,'Viral moment'); awA(s,0.015); return 'A nice bump that fades in a few weeks.'; }},
@@ -5965,14 +5967,14 @@ const EVENTS = [
    {label:'Just the kids\' clinic', desc:'A cheaper community tie-in.', cost:s=>E$(s,6000), resolve:s=>{ awA(s,0.015,player(s).home); repA(s,2); return 'Good press in the local paper.'; }},
    {label:'Pass', desc:'Not this year.', cost:()=>0, resolve:()=>'You pass.'},
   ]},
- {id:'college_deal', cat:'Opportunity', choice:true, weight:s=>0.25,
+ {id:'college_deal', cat:'Opportunity', choice:true, weight:s=>s.t>=6?0.25:0,
   title:'University contract', text:s=>`A university in ${CITY[pcity(s)].name} wants ${player(s).name} as its official campus partner for a year.`,
   data:s=>({rev:E$(s,5000)}), options:[
    {label:'Take the contract', desc:'Steady extra revenue for 12 months, with a setup cost.', cost:s=>E$(s,8000),
     resolve:(s,d)=>{ addMod(s,{kind:'contract',companyId:'p',rev:d.rev/priceLevel(s),months:12,label:'Campus contract'}); awA(s,0.01,pcity(s)); return 'Signed. Students are a loyal crowd.'; }},
    {label:'Decline', desc:'Not worth the hassle.', cost:()=>0, resolve:()=>'You pass.'},
   ]},
- {id:'wholesale', cat:'Opportunity', choice:true, weight:s=>s.t>6?0.3:0,
+ {id:'wholesale', cat:'Opportunity', choice:true, inds:['coffee','food','sneakers','drinks','grocery','clothing','bakery','salon','brewery'], weight:s=>s.t>6?0.3:0,
   title:'A big wholesale order', text:s=>`A national retailer wants a six-month private-label deal with ${player(s).name}.`,
   data:s=>({rev:E$(s,9000)}), options:[
    {label:'Sign it', desc:'Extra revenue for 6 months; your team is stretched (morale −4).', cost:()=>0,
@@ -6001,7 +6003,7 @@ const EVENTS = [
   apply:s=>{ const c=pcity(s); awA(s,0.025,c); return say(s,'ev_tv',['{co} gets a glowing segment on the {city} morning news.','Local TV crew spends a day at {co}. Great exposure.'],{co:player(s).name,city:CITY[c].name}); }},
  {id:'small_biz_award', cat:'Opportunity', choice:false, size:[0,1], weight:s=>player(s).rep>62&&s.t<60?0.25:0,
   apply:s=>{ repA(s,4); morA(s,3); return say(s,'ev_sbaward',['{co} wins the chamber of commerce\'s Small Business of the Year.','{co} named one of the region\'s best young companies.'],{co:player(s).name}); }},
- {id:'tourism', cat:'Opportunity', choice:false, kinds:['store'], weight:s=>pLoc(s)?0.25:0,
+ {id:'tourism', cat:'Opportunity', choice:false, kinds:['store'], weight:s=>pLoc(s)&&s.t%12>=4&&s.t%12<=7?0.35:0,
   apply:s=>{ const c=pcity(s); addMod(s,{kind:'demand',cityId:c,mult:1.08,months:2,label:'Tourist season'});
     return say(s,'ev_tour',['Record tourist season expected in {city}.','{city} hosts a major sporting event; hotels are full.'],{city:CITY[c].name}); }},
  {id:'charity', cat:'Opportunity', choice:true, weight:()=>0.3,
@@ -6026,7 +6028,7 @@ const EVENTS = [
    {label:'Walk the floor', desc:'Cheap. Network a little.', cost:s=>Math.round(1500*priceLevel(s)), resolve:s=>{ awA(s,0.003); return 'A few useful contacts.'; }},
    {label:'Skip', desc:'', cost:()=>0, resolve:()=>'You skip it.'},
   ]},
- {id:'popup', cat:'Opportunity', choice:true, kinds:['store'], weight:s=>s.t%12>=4&&s.t%12<=8?0.35:0.1,
+ {id:'popup', cat:'Opportunity', choice:true, kinds:['store'], inds:['coffee','food','bakery','grocery','salon'], weight:s=>s.t%12>=4&&s.t%12<=8?0.35:0.1,
   title:'Pop-up at a music festival', text:s=>`A big festival offers ${player(s).name} a pop-up stand for its three-day run.`,
   data:s=>({}), options:[
    {label:'Run the pop-up', desc:'Fee and staff. Sales depend on the weather.', cost:s=>E$(s,5000),
@@ -6039,7 +6041,7 @@ const EVENTS = [
    {label:'Do the collab', desc:'Shared costs. Appeal +6% for six months.', cost:s=>E$(s,4000), resolve:s=>{ pMod(s,'attract',1.06,6,'Collaboration'); return 'The collab sells out fast.'; }},
    {label:'Decline', desc:'', cost:()=>0, resolve:()=>'You pass.'},
   ]},
- {id:'bulk_deal', cat:'Opportunity', choice:true, weight:s=>s.t>3?0.3:0,
+ {id:'bulk_deal', cat:'Opportunity', choice:true, inds:['coffee','food','gym','sneakers','drinks','grocery','hotels','clothing','bakery','salon','carwash','brewery'], weight:s=>s.t>3?0.3:0,
   title:'Supplier offers a bulk contract', text:s=>`Your main supplier offers 6% off everything for a year if you pay a deposit now.`,
   data:s=>({}), options:[
    {label:'Pay the deposit', desc:'Cost of goods −6% for 12 months.', cost:s=>E$(s,9000), resolve:s=>{ pMod(s,'cogs',0.94,12,'Bulk contract'); return 'Locked in. Margins improve from next month.'; }},
@@ -6067,13 +6069,13 @@ const EVENTS = [
    {label:'No thanks', desc:'', cost:()=>0, resolve:()=>'You keep the doors open.'},
   ]},
  // ===== PROBLEMS =====
- {id:'shortage', cat:'Problem', choice:true, weight:()=>0.4,
+ {id:'shortage', cat:'Problem', choice:true, inds:['coffee','food','gym','sneakers','drinks','grocery','clothing','bakery','salon','carwash','brewery'], weight:()=>0.4,
   title:'Supply shortage', text:s=>`Your main supplier is short on ${IND(s).commodity||'key supplies'} for the next two months.`,
   data:s=>({}), options:[
    {label:'Pay a premium elsewhere', desc:'Cost of goods +8% for two months.', cost:()=>0, resolve:s=>{ pMod(s,'cogs',1.08,2,'Spot-market supplies'); return 'Shelves stay full; margins take a hit.'; }},
    {label:'Ration and wait', desc:'Sell less for a month.', cost:()=>0, resolve:s=>{ if (isBrand(s)) pMod(s,'attract',0.88,1,'Shortage'); else pMod(s,'capacity',0.85,1,'Shortage'); return 'A thin month while supplies recover.'; }},
   ]},
- {id:'inspect_fail', cat:'Problem', choice:true, kinds:['store'], weight:s=>{ const l=pLoc(s); return l? 0.1+Math.max(0,(55-l.morale)/50)+Math.max(0,(0.6-l.condition)) : 0; },
+ {id:'inspect_fail', cat:'Problem', choice:true, kinds:['store'], inds:['coffee','food','gym','grocery','hotels','bakery','salon'], weight:s=>{ const l=pLoc(s); return l? 0.1+Math.max(0,(55-l.morale)/50)+Math.max(0,(0.6-l.condition)) : 0; },
   title:'Failed health inspection', text:(s,d)=>`Your ${CITY[d.city].name} ${IND(s).loc} failed a surprise inspection. The score is posted on the door.`,
   data:s=>({loc:pLoc(s).id, city:pLoc(s).cityId}), options:[
    {label:'Fix everything now', desc:'Contractors and a re-inspection.', cost:s=>E$(s,5000), resolve:(s,d)=>{ const l=findLoc(s,d.loc); if (l) l.condition=clamp(l.condition+0.1,0,1); return 'You pass the re-inspection a week later.'; }},
@@ -6086,8 +6088,8 @@ const EVENTS = [
    {label:'Quiet replacement', desc:'Swap stock without announcing. Risky if it leaks.', cost:s=>E$(s,3000),
     resolve:s=>{ if (chance(s,0.35)){ repA(s,-12); pMod(s,'attract',0.88,3,'Recall cover-up'); return 'A reporter finds out. The cover-up is worse than the recall.'; } return 'Nobody notices.'; }},
   ]},
- {id:'slip_lawsuit', cat:'Problem', choice:true, weight:s=>0.25,
-  title:'A customer sues', text:s=>sizeTier(s)>=3 ? `A law firm files a class action against ${player(s).name} on behalf of injured customers.` : `A customer says they were injured at ${player(s).name} and is suing for damages.`,
+ {id:'slip_lawsuit', cat:'Problem', choice:true, weight:s=>s.t>=3?0.25:0,
+  title:'A customer sues', text:s=>sizeTier(s)>=3 ? `A law firm files a class action against ${player(s).name} on behalf of ${s.industry==='apps'?'users who lost data':'injured customers'}.` : (s.industry==='apps' ? `A customer says a bug in ${player(s).name} cost them thousands and is suing for damages.` : isBrand(s) ? `A customer says a ${player(s).name} product injured them and is suing for damages.` : `A customer says they were injured at ${player(s).name} and is suing for damages.`),
   data:s=>({amt:E$(s,15000)}), options:[
    {label:'Settle', desc:'Pay and move on.', cost:(s,d)=>d.amt, resolve:()=>'Settled with a confidentiality clause.'},
    {label:'Fight it in court', desc:'Legal fees now; maybe nothing more, maybe much more.', cost:s=>E$(s,4000),
@@ -6179,7 +6181,7 @@ const EVENTS = [
    {label:'Cut back to extended hours', desc:'Close at a reasonable time. The neighbors are happy.', cost:()=>0, resolve:(s,d)=>{ const l=findLoc(s,d.loc); if (l) l.hours='extended'; return 'Lights out a little earlier from now on.'; }},
    {label:'Fight it at the council', desc:'You might win. If you lose, it gets in the papers.', cost:s=>E$(s,3000), resolve:(s,d)=>{ if (chance(s,0.5)) return 'The council sides with you, narrowly.'; const l=findLoc(s,d.loc); if (l) l.hours='extended'; player(s).rep=clamp(player(s).rep-2,0,100); return 'You lose, and the local paper calls you a bad neighbor. The hours are cut anyway.'; }},
   ]},
- {id:'pests', cat:'Problem', choice:true, kinds:['store'], weight:s=>{ const l=pLoc(s); return l? 0.08+(1-l.condition)*0.4 : 0; },
+ {id:'pests', cat:'Problem', choice:true, kinds:['store'], inds:['coffee','food','gym','grocery','hotels','bakery','salon'], weight:s=>{ const l=pLoc(s); return l? 0.08+(1-l.condition)*0.4 : 0; },
   title:'Pest problem', text:(s,d)=>`A customer posted a photo of a mouse at your ${CITY[d.city].name} ${IND(s).loc}.`,
   data:s=>({loc:pLoc(s).id, city:pLoc(s).cityId}), options:[
    {label:'Close for a day and fumigate', desc:'Professional treatment and a public statement.', cost:s=>E$(s,2500), resolve:()=>'Treated. The photo fades.'},
@@ -6187,7 +6189,7 @@ const EVENTS = [
   ]},
  {id:'pos_down', cat:'Problem', choice:false, weight:()=>0.2,
   apply:s=>{ if (isBrand(s)) pMod(s,'attract',0.95,1,'Checkout outage'); else pMod(s,'capacity',0.93,1,'Payment system outage');
-    return say(s,'ev_pos',['A payment-system outage hits {co} for a busy weekend.','Card readers down: {co} turns away customers for two days.'],{co:player(s).name}); }},
+    return say(s,'ev_pos',isBrand(s)?['A payment-processor outage hits {co}\'s checkout for a busy weekend.','Checkout down: {co} can\'t take orders for two days.']:['A payment-system outage hits {co} for a busy weekend.','Card readers down: {co} turns away customers for two days.'],{co:player(s).name}); }},
  {id:'delivery_fees', cat:'Problem', choice:true, inds:['coffee','food','bakery'], weight:s=>s.t>6?0.25:0,
   title:'Delivery app raises fees', text:s=>`The biggest delivery app is raising its commission to 30%.`,
   data:s=>({}), options:[
@@ -6229,7 +6231,7 @@ const EVENTS = [
   ]},
  {id:'insurance', cat:'Problem', choice:false, weight:()=>0.15,
   apply:s=>{ payNow(player(s),E$(s,3000),'other','Insurance premium increase'); return say(s,'ev_ins',['Insurance premiums jump across the industry; {co} pays more.','{co}\'s insurer raises rates after a bad year for claims.'],{co:player(s).name}); }},
- {id:'shipping_strike', cat:'Problem', choice:false, kinds:['brand'], weight:()=>0.25,
+ {id:'shipping_strike', cat:'Problem', choice:false, kinds:['brand'], inds:['sneakers','drinks','clothing','brewery'], weight:()=>0.25,
   apply:s=>{ for (const c of s.companies) if (c.alive) addMod(s,{kind:'cogs',companyId:c.id,mult:1.05,months:2,label:'Shipping strike'});
     return say(s,'ev_ship',['Port and trucking strike snarls deliveries nationwide.','Freight costs spike as a shipping strike drags on.'],{}); }},
  // ===== PEOPLE =====
@@ -6239,13 +6241,13 @@ const EVENTS = [
    {label:'Match it', desc:'Salary +20%.', cost:()=>0, resolve:(s,d)=>{ const l=findLoc(s,d.loc); if (l&&l.manager&&l.manager.id===d.mid){ l.manager.salary=Math.round(l.manager.salary*1.2/50)*50; l.manager.morale=clamp(l.manager.morale+10,0,100); l.manager.lastRaiseT=s.t; } return 'They stay, happily.'; }},
    {label:'Let them go', desc:'Wish them well.', cost:()=>0, resolve:(s,d)=>{ const l=findLoc(s,d.loc); if (l&&l.manager&&l.manager.id===d.mid){ l.manager=null; l.mgrGoneT=s.t; } return 'They leave at the end of the month.'; }},
   ]},
- {id:'certification', cat:'People', choice:true, weight:()=>0.3,
+ {id:'certification', cat:'People', choice:true, weight:s=>s.t>=6?0.3:0,
   title:'Staff want a certification program', text:s=>`Your team asks for paid training toward an industry certification.`,
   data:s=>({}), options:[
    {label:'Fund it', desc:'Morale and skills go up.', cost:s=>E$(s,4000), resolve:s=>{ morA(s,5); for (const l of player(s).locations) l.skill=clamp((l.skill||0.5)+0.03,0.3,1); return 'Everyone gets a certificate on the wall.'; }},
    {label:'Not this year', desc:'', cost:()=>0, resolve:s=>{ morA(s,-2); return 'Some disappointment.'; }},
   ]},
- {id:'retreat', cat:'People', choice:true, weight:s=>s.t%12===10?0.5:0.1,
+ {id:'retreat', cat:'People', choice:true, weight:s=>s.t%12===10?0.5:s.t%12===11?0.25:0,
   title:'Holiday party', text:s=>`It is party season. How generous do you want to be?`,
   data:s=>({}), options:[
    {label:'Throw a great party', desc:'Morale boost across the company.', cost:s=>E$(s,4000), resolve:s=>{ morA(s,6); return 'People will talk about it for months.'; }},
@@ -6258,7 +6260,7 @@ const EVENTS = [
    {label:'Give a paid sabbatical', desc:'A month off, fully paid.', cost:s=>E$(s,4000), resolve:(s,d)=>{ const e=player(s).execs[d.role]; if (e) e.morale=clamp(e.morale+15,0,100); return 'They come back refreshed.'; }},
    {label:'Ask them to push on', desc:'Morale drops; they might quit.', cost:()=>0, resolve:(s,d)=>{ const e=player(s).execs[d.role]; if (!e) return ''; e.morale=clamp(e.morale-12,0,100); if (chance(s,0.25)){ fireExec(s,player(s),d.role,true); return `${d.name} resigns.`; } return 'They push on, unhappily.'; }},
   ]},
- {id:'staff_idea', cat:'People', choice:true, weight:()=>0.3,
+ {id:'staff_idea', cat:'People', choice:true, inds:['coffee','food','gym','sneakers','drinks','cars','grocery','hotels','clothing','bakery','salon','carwash','brewery'], weight:()=>0.3,
   title:'An employee has an idea', text:s=>`A front-line employee pitches a way to cut waste. It might work.`,
   data:s=>({}), options:[
    {label:'Pilot it', desc:'Small cost; maybe −3% cost of goods for two years.', cost:s=>E$(s,1500), resolve:s=>{ morA(s,2); if (chance(s,0.6)){ pMod(s,'cogs',0.97,24,'Employee idea'); return 'It works. You give them a bonus.'; } return 'Nice try. It does not pan out.'; }},
@@ -6273,13 +6275,13 @@ const EVENTS = [
   apply:s=>{ repA(s,3); morA(s,2); return `${player(s).name} is named one of the best places to work in the region.`; }},
  {id:'bad_reviews_staff', cat:'People', choice:false, weight:s=>player(s).people.culture<40?0.4:0,
   apply:s=>{ repA(s,-3); morA(s,-3); return `Former employees pile bad reviews on ${player(s).name}'s job listings.`; }},
- {id:'interns', cat:'People', choice:true, weight:s=>s.t%12===4?0.4:0.05,
+ {id:'interns', cat:'People', choice:true, weight:s=>s.t%12===3||s.t%12===4?0.3:0,
   title:'Summer interns', text:s=>`A local college wants to place interns at ${player(s).name}.`,
   data:s=>({}), options:[
    {label:'Take ten', desc:'Small cost; good for culture.', cost:s=>E$(s,2000), resolve:s=>{ player(s).people.culture=clamp(player(s).people.culture+3,0,100); return 'The interns are a hit.'; }},
    {label:'No room', desc:'', cost:()=>0, resolve:()=>'Maybe next year.'},
   ]},
- {id:'health_plan', cat:'People', choice:true, weight:s=>player(s).people.benefits<2?0.3:0,
+ {id:'health_plan', cat:'People', choice:true, weight:s=>s.t>=6&&player(s).people.benefits<2?0.3:0,
   title:'Staff ask for better health insurance', text:s=>`Employees say the current plan does not cover enough.`,
   data:s=>({}), options:[
    {label:'Upgrade benefits', desc:'Benefits level +1 (ongoing cost).', cost:()=>0, resolve:s=>{ const p=player(s); p.people.benefits=Math.min(3,p.people.benefits+1); morA(s,4); return 'Benefits upgraded.'; }},
@@ -6320,10 +6322,10 @@ const EVENTS = [
    {label:'Counter with a positive campaign', desc:'Spend on good news.', cost:s=>E$(s,4000), resolve:s=>{ awA(s,0.01); return 'Your story drowns theirs out.'; }},
    {label:'Ignore it', desc:'', cost:()=>0, resolve:s=>{ repA(s,-5); return 'Some of it sticks.'; }},
   ]},
- {id:'greenwash', cat:'Scandal & PR', choice:true, weight:()=>0.15,
-  title:'Environmental criticism', text:s=>`Activists say ${player(s).name}'s packaging is wasteful.`,
+ {id:'greenwash', cat:'Scandal & PR', choice:true, weight:s=>s.t>=6?0.15:0,
+  title:'Environmental criticism', text:s=>`Activists say ${player(s).name}${({apps:'\'s data centers burn too much energy',carwash:' wastes water',hotels:'\'s single-use toiletries and daily laundry are wasteful',cars:' pushes gas guzzlers',gym:'\'s machines and air conditioning waste energy',salon:'\'s foils and color chemicals go straight into the trash'})[s.industry]||'\'s packaging is wasteful'}.`,
   data:s=>({}), options:[
-   {label:'Switch to eco packaging', desc:'Cost of goods +2% for a year; reputation up.', cost:()=>0, resolve:s=>{ pMod(s,'cogs',1.02,12,'Eco packaging'); repA(s,4); return 'Activists praise the change.'; }},
+   {label:s=>({apps:'Buy clean energy',carwash:'Recycle the water',hotels:'Go green on amenities',cars:'Push hybrids and EVs',gym:'Upgrade to efficient gear',salon:'Join a salon recycling program'})[s.industry]||'Switch to eco packaging', desc:'Cost of goods +2% for a year; reputation up.', cost:()=>0, resolve:s=>{ pMod(s,'cogs',1.02,12,'Eco packaging'); repA(s,4); return 'Activists praise the change.'; }},
    {label:'Explain your current efforts', desc:'', cost:()=>0, resolve:s=>{ if (chance(s,0.5)) return 'Fair enough, they say.'; repA(s,-4); return 'Not convincing.'; }},
   ]},
  {id:'gouging', cat:'Scandal & PR', choice:true, weight:s=>{ const p=player(s); return p.alive&&companyPriceIndex(s,p,p.home)>1.2?0.4:0; },
@@ -6344,7 +6346,7 @@ const EVENTS = [
    {label:'Get ahead of it', desc:'Hold a town hall with staff.', cost:s=>E$(s,1500), resolve:s=>{ morA(s,1); return 'Staff appreciate the honesty.'; }},
    {label:'Find the leaker', desc:'', cost:()=>0, resolve:s=>{ morA(s,-5); player(s).people.culture=clamp(player(s).people.culture-4,0,100); return 'The witch hunt hurts morale.'; }},
   ]},
- {id:'boycott', cat:'Scandal & PR', choice:true, weight:s=>player(s).rep<45?0.3:0.05,
+ {id:'boycott', cat:'Scandal & PR', choice:true, weight:s=>s.t<6?0:player(s).rep<45?0.3:0.05,
   title:'A boycott call', text:s=>`An activist group calls for a boycott of ${player(s).name}.`,
   data:s=>({}), options:[
    {label:'Meet with them', desc:'Listen and commit to changes.', cost:s=>E$(s,3000), resolve:s=>{ repA(s,3); return 'The boycott is called off.'; }},
@@ -6490,6 +6492,26 @@ function sizeTier(s){ const p=player(s), gs=IND(s).goalScale||1, rev=ttmRev(s,p)
   if (!isBrand(s)){ const n=openLocs(p).length; z=Math.max(z, n>=60?4 : n>=20?3 : n>=6?2 : n>=3?1 : 0); }
   if (p.pub) z=Math.max(z,3);
   return z; }
+// What goes wrong in a viral complaint, and what a local blogger praises, by industry.
+const EV_COMPLAINT = {coffee:'a 25-minute wait and a burnt latte', food:'a 40-minute wait and a cold burger', gym:'broken machines and a filthy locker room',
+  cars:'a pushy salesperson and a surprise fee', grocery:'moldy strawberries and one open checkout', hotels:'a dirty room and a broken shower',
+  bakery:'stale croissants and a rude cashier', salon:'a botched haircut and a 40-minute wait', carwash:'a scratched door and soap streaks',
+  sneakers:'soles peeling off after two weeks', apps:'an update that wiped people\'s data', drinks:'a flat, off-tasting batch',
+  clothing:'a shirt that fell apart in the first wash', brewery:'a skunked batch of IPA'};
+const EV_PRAISE = {coffee:'best flat white in {city}', food:'best tacos in {city}', gym:'friendliest gym in {city}', cars:'most honest car dealer in {city}',
+  grocery:'best produce in {city}', hotels:'best little hotel in {city}', bakery:'best croissant in {city}', salon:'best haircut in {city}', carwash:'shiniest car wash in {city}'};
+const EV_MAKE_GOOD = {coffee:['Apologize and comp drinks','Public apology plus a free-drink day.','Some people even come in for the free drink.'],
+  food:['Apologize and comp meals','Public apology plus a free-meal day.','Some people even come in for the free meal.'],
+  bakery:['Apologize and hand out free pastries','Public apology plus a free-pastry morning.','A line forms for the free pastries.'],
+  gym:['Apologize and give a free month','Public apology plus a free month for members.','Members appreciate the free month.'],
+  salon:['Apologize and offer free redos','Public apology plus free fixes for anyone unhappy.','A few people book their free redo and leave happy.'],
+  carwash:['Apologize and give free washes','Public apology plus a free-wash weekend.','The free-wash weekend has a line around the block.'],
+  hotels:['Apologize and comp the stay','Public apology plus a refund and a free night.','The guest posts an update praising the response.'],
+  cars:['Apologize and refund the fee','Public apology plus refunds for anyone charged the fee.','The customer posts an update praising the response.'],
+  grocery:['Apologize and hand out coupons','Public apology plus a coupon for every shopper.','Shoppers like the coupons.'],
+  apps:['Apologize and give a free month','Public apology plus a free month of premium for affected users.','Users appreciate the free month.'],
+  brand:['Apologize and send refunds','Public apology plus refunds or replacements for anyone affected.','Customers post about the refunds. The tone turns kinder.']};
+function evMakeGood(s){ return EV_MAKE_GOOD[s.industry] || EV_MAKE_GOOD.brand; }
 // Shared events were written in café language; other industries get their own nouns.
 function ww(s,str){
   if (typeof str!=='string' || s.industry==='coffee') return str;
@@ -6543,11 +6565,12 @@ function decisionStale(s,dec){
   try { ev.text(s,d); for (const o of ev.options) o.cost(s,d); return false; } catch(e){ return true; }
 }
 function pruneDecisions(s){ const before=s.pendingDecisions.length; s.pendingDecisions=s.pendingDecisions.filter(d=>!decisionStale(s,d)); return before-s.pendingDecisions.length; }
+function evStr(x,s,d){ return typeof x==='function' ? x(s,d||{}) : x; }   // titles, labels and descriptions can depend on the industry
 function decisionView(s,dec){
   const ev = EVENT[dec.id];
-  return {id:dec.id, cat:ev.cat, title:ww(s,ev.title), text:ww(s,ev.text(s,dec.data)),
+  return {id:dec.id, cat:ev.cat, title:ww(s,evStr(ev.title,s,dec.data)), text:ww(s,ev.text(s,dec.data)),
     options: ev.options.map((o,i)=>{ const cost=o.cost(s,dec.data)||0; const capex=o.capexKey? dec.data[o.capexKey]:0;
-      return {i, label:ww(s,o.label), desc:ww(s,typeof o.desc==='function'? o.desc(s,dec.data||{}) : o.desc), cost, capex, affordable: true}; })};
+      return {i, label:ww(s,evStr(o.label,s,dec.data)), desc:ww(s,evStr(o.desc,s,dec.data)), cost, capex, affordable: true}; })};
 }
 function resolveDecision(s,idx,optIndex){
   let dec = s.pendingDecisions[idx]; if (!dec) return null;
@@ -6555,10 +6578,10 @@ function resolveDecision(s,idx,optIndex){
   const ev = EVENT[dec.id], o = ev.options[optIndex]; if (!o) return null;
   const p = player(s);
   const cost = o.cost(s,dec.data)||0;
-  if (cost){ p.books.other += cost; p.books.paidNow += cost; p.books.otherNotes.push(ev.title); p.cash -= cost; }
+  if (cost){ p.books.other += cost; p.books.paidNow += cost; p.books.otherNotes.push(ww(s,evStr(ev.title,s,dec.data))); p.cash -= cost; }
   const result = ww(s,o.resolve(s,dec.data));
   s.pendingDecisions.splice(idx,1);
-  const text = say(s,'dec_'+dec.id,[`${p.name}: ${ev.title.toLowerCase()} (${o.label.toLowerCase()}).`],{});
+  const text = say(s,'dec_'+dec.id,[`${p.name}: ${evStr(ev.title,s,dec.data).toLowerCase()} (${evStr(o.label,s,dec.data).toLowerCase()}).`],{});
   addNews(s,text,'player',false);
   return result;
 }
@@ -8680,7 +8703,9 @@ const BOARD_AGENDAS = {
 };
 const BOARD_MAX=7, BOARD_MAX_INDEP=3;
 const BOARD_BIOS = ['a retired retail CEO','a former bank chief risk officer','a consumer-brand marketer','a labor economist','a serial founder','an operations consultant','a former regulator','a private equity veteran','a hospitality executive','a supply-chain specialist'];
-function boardNeeded(s){ const p=player(s); return !!p.alive && (!!p.pub || p.cap.investors.some(x=>x.pct>0.005)); }
+// Angel and pre-seed backers advise informally; priced rounds, mergers and an IPO bring board seats.
+function boardSeat(iv){ return iv.round==='IPO' || (iv.pct>=0.05 && !/Angel|Pre-seed/.test(iv.round||'')); }
+function boardNeeded(s){ const p=player(s); return !!p.alive && (!!p.pub || p.cap.investors.some(boardSeat)); }
 function investorAgenda(iv){ const r=iv.round||'';
   if (/Rescue/.test(r)) return 'cash'; if (/Growth|Series C/.test(r)) return 'profit'; if (r==='IPO') return 'profit';
   if (/Angel|Pre-seed/.test(r)) return 'brand';
@@ -8693,7 +8718,7 @@ function directorName(s){ return pick(s,FIRST)+' '+pick(s,LAST); }
 function syncBoard(s){
   const p=player(s), B=boardState(s);
   const want=[];
-  for (const iv of p.cap.investors){ if (iv.pct<0.05 && iv.round!=='IPO') continue;
+  for (const iv of p.cap.investors){ if (!boardSeat(iv)) continue;
     if (iv.round==='IPO'){ want.push({src:'IPO#1', kind:'public', agenda:'profit', firm:'Elected by shareholders'}); want.push({src:'IPO#2', kind:'public', agenda:'growth', firm:'Elected by shareholders'}); }
     else want.push({src:iv.name+'|'+(iv.round||''), kind:'investor', agenda:investorAgenda(iv), firm:iv.name}); }
   while (want.filter(w=>w.kind==='investor').length>4){ const i=want.findIndex(w=>w.kind==='investor'); want.splice(i,1); }
@@ -8772,9 +8797,10 @@ function makeProposal(s,ag,M,who){
   return c;
 }
 function boardMonth(s,ctx){
-  const p=player(s); if (!boardNeeded(s)){ if (p.board && !p.board.members.length) p.board=null; return; }
+  const p=player(s); if (!boardNeeded(s)){ if (p.board) p.board=null; if (s.boardMeeting) s.boardMeeting=null; return; }   // also clears boards older saves gave to angel backers
   const B=boardState(s), added=syncBoard(s);
   if (s.t%3!==2 || !B.members.length) return;
+  if (B.members.every(m=>added.includes(m))) return;   // a brand-new board waits for the next quarter
   if (s.boardMeeting) resolveBoardMeeting(s,{},true);
   const M=boardMetrics(s), results=[], before=boardConf(s);
   const indep=B.members.filter(m=>m.kind==='independent').length, floor=55+4*indep;
@@ -10101,7 +10127,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
   unitCostOf, leadTime, orderUnitCost, onOrder, placeOrder, reorderNeed, autoOrders, dropTerms, dropCfg, planDrop, setClearance, dropDemand, goodsInventory,
   fundingOffer, raiseRound, userGrowth, pitchSlots, pitchesUsed, pitchTerms, pitchRetailer, setCopack, doorsIn, shelfPriceFactor, milestonesFor,
-  brandTargetGain, eventFits, EVENTS, brandScoreB,
+  brandTargetGain, eventFits, EVENTS, ww, brandScoreB,
   // rivals (stage 5)
   MARKET_COS, BANKS, ROADSHOWS, founderShares, initMarket, quote, allQuotes, trade, portfolioValue, marketCap, netWorth, ipoChecks, ipoState, startIPO, ipoRoadshow,
   ipoPreview, ipoPrice, setGuidance, buyback, splitStock, issueShares, setDividend, grantOptions, sellFounderShares, quarters, growthOffer, raiseGrowth, boardOk, moodMult,
@@ -13305,7 +13331,16 @@ function sandboxStepHTML(){ const SB=BE.SANDBOX, sb=setup.sb;
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.18', title:'Bakeries, salons and barbershops, car washes and craft breweries', tag:'new', items:[
+  {v:'1.18.1', title:'Pop-ups that fit your business', tag:'new', items:[
+    'Board meetings only start once you have a real board. The angel investors an app studio starts with no longer take a board seat, so there is no quarterly board meeting in your third month. A new board waits until the next quarter for its first meeting.',
+    'Shared pop-ups now speak your industry: a viral bad review is about a botched haircut, a scratched car or an update that wiped data, not a burnt latte, and the make-good offer fits (a free month, free washes, refunds) instead of free drinks.',
+    'Brand and app companies no longer get store-only pop-ups: festival stands, a cheaper bean supplier, supply shortages and bulk deals for apps, shipping strikes and fuel surcharges for apps, a minimum-wage hike for software engineers, or "card readers down" for an online checkout.',
+    'Health inspections and pests no longer hit car dealers and car washes. Festival pop-up stands are for cafés, food, bakeries, grocers and salons. Supply shortages and bulk supplier deals skip car dealers (they have their own chip shortage) and hotels.',
+    'Timing: the holiday party only comes in November and December, summer interns in April and May, and tourist season from May to August. Raise requests, certification asks, health-plan complaints, lawsuits, boycotts, campus deals and environmental criticism wait until a company is a few months old.',
+    'Better wording across the board: industry-specific titles and option buttons, influencer offers that feature your products or app, breakdowns that make sense in a hotel or car wash, and green criticism that fits (water for car washes, data centers for apps).',
+    'Fix: the car-dealer recall and the drinks bad-batch events shared one name, so a dealer could see the drinks version. The old generic winter storm is retired now that the weather system covers storms.',
+  ]},
+  {v:'1.18', title:'Bakeries, salons and barbershops, car washes and craft breweries', items:[
     'Bakeries: start with one neighborhood bakery. Bread, pastries and coffee in the morning, then custom cakes, a lunch menu, pies and gluten-free baking as you research them. Build a central bakery to sell wholesale bread to supermarkets nationwide. Labor starts before dawn; ingredients are cheap, waste is not.',
     'Salons and barbershops: start with one salon. Every appointment needs a chair and a stylist, so staff are your capacity. Cuts bring people in; color, treatments, extensions and retail carry the margin. Open barbershops and day spas, launch your own product line, and keep stylists happy or they leave with their clients.',
     'Car washes: start with one express tunnel. Sell unlimited wash club memberships that pay every month, rain or shine, and watch churn. Add ceramic coatings, detailing, quick lube and fleet accounts, build mega tunnels on highways, and join a national wash network.',

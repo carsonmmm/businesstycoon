@@ -551,13 +551,24 @@ Fourteen industries now. The four new ones:
 - Event titles and option labels can now depend on the industry. The viral bad review, make-good offers, influencer offers, breakdowns, raise requests, lawsuits, green criticism and payment outages all use industry wording.
 - Fixes: two events shared the id `recall` (car dealers could see the drinks version); the old generic winter storm is retired in favor of the weather system.
 
+### Update 1.19: pet care, child care, video game studios and theme parks
+
+Eighteen industries now. The four new ones:
+
+- **Pet care** (store, visits): grooming, doggy daycare and food and supplies to start; boarding, training, cat grooming, a vet clinic and hydrotherapy through R&D; pet insurance sold nationwide. Starts with one grooming shop.
+- **Child care centers** (store, members): full- and part-time tuition paid monthly, low churn, back-to-school signups in August and September. New centers open with part of their capacity already enrolled from the waitlist (`presale`). Starts with one storefront center.
+- **Video game studio** (brand, users): reuses the app model with player wording (`appWord:'game'`). In-game store, season passes, expansions, esports, a mobile edition and engine licensing.
+- **Theme parks** (store, visits): very seasonal and capital-heavy (`goalScale:5`). Sites range from a family fun center to a destination resort. Sites can now carry an overhead multiplier (`ovh`), so a fun center doesn't pay a full park's overhead.
+
+Each has 42 or 43 R&D projects, a research-unlocked product, 25 new events in total, two achievements and entries in every per-industry table. Engine changes: `isApp(s)` replaces app-studio-only checks so game studios behave like apps, `ind.startMembers` replaces the hard-coded 800 starting members, and `satA` adjusts location satisfaction from events.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance
 ```
 
 ```bash
-node tests/industries.js          # all fourteen industries × every bot: no NaN, no negative stock, price sanity, each signature mechanic, backgrounds, v3 save migration
+node tests/industries.js          # all eighteen industries × every bot: no NaN, no negative stock, price sanity, each signature mechanic, backgrounds, v3 save migration
 ```
 
 ```bash

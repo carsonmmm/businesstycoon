@@ -14593,7 +14593,16 @@ function sandboxStepHTML(){ const SB=BE.SANDBOX, sb=setup.sb;
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.21', title:'Game launches, new rides, waitlists and catering', tag:'new', items:[
+  {v:'1.22', title:'A new look: Modern Ledger', tag:'new', items:[
+    'The whole game has a new light, warm look, like a well-kept ledger: paper-coloured pages, ink-dark text, serif headings and a deep green sidebar.',
+    'The sidebar groups the screens into Run the business, Money and growth, and Your record. Your current screen shows as a tab, and alerts show as an amber badge.',
+    'Cash is the biggest number in the top bar, and End Month is the one solid button on every screen. Buttons inside cards are outlined, so the next step always stands out.',
+    'Every menu icon is now a matching line icon instead of an emoji, and advisor ideas show the icon of the screen they belong to.',
+    'Chosen options (quality tiers, strategies, logos, setup choices) get a check mark, so you can tell what is selected without relying on colour.',
+    'All text meets accessibility contrast rules, charts use colours that read well on paper, and collapse buttons are bigger and easier to click.',
+    'The news ticker pauses when you hover over it, and all animation stops if your computer is set to reduce motion.',
+  ]},
+  {v:'1.21', title:'Game launches, new rides, waitlists and catering', items:[
     'Game studios plan their releases (Operations): a free big update, a paid expansion or a full sequel. Each has a launch date and a budget paid monthly, and bigger engineering teams finish faster. Trailers build hype, which brings more players at launch but raises what reviewers expect. Review scores decide how many players join, how many copies sell and how long players stay.',
     'When a game is behind schedule a month before launch, you choose: crunch (morale drops), delay two months (costs more, hype cools) or ship it unfinished (reviewers notice). Footage can leak along the way.',
     'Theme parks build new attractions one park at a time (Operations): roller coasters, water rides, themed lands, live shows and kids\' areas. Each draws more guests for about six years, brings a crowd when it opens, and some add room. Build in the off-season: construction walls take room from a park in summer.',
@@ -14751,6 +14760,8 @@ const PATCH_PLANNED = [
   ['Mobile ordering', 'An order-ahead app for cafés and restaurants: shorter lines, more orders at the rush, and data on your regulars. Build it, or pay a platform.'],
   ['Esports team', 'For game studios: sign players, enter tournaments and build a fan base around your own game. Winning seasons bring players; losing ones cost money.'],
   ['Park hotels', 'For theme parks: build a resort hotel next to a park so guests stay for several days, with packages, themed rooms and a big boost in the off-season.'],
+  ['Dark mode', 'An optional dark version of the new look for late-night sessions, switchable from the main menu.'],
+  ['Custom dashboard', 'Pin the cards you check most (cash runway, a city, a rival) to the top of HQ and hide the rest.'],
   ['Second industry', 'Start a second business in a different industry under the same holding company, sharing cash, executives and your reputation.'],
 ]
 function patchNotesHTML(){

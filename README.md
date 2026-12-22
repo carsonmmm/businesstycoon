@@ -578,6 +578,15 @@ Three events (`delivery_hike`, `inspector_tip`, `team_pitch`), four achievements
 - **Waitlists** (`ind.waitlist`, members market): signups take from the waitlist first (70% of it a month); unmet demand joins at 55% (30% with a fee); the list decays 18% a month. Tours multiply demand; the sibling discount cuts churn 15% for 2.5% of revenue.
 - **Catering** (`CATER_TIERS`, `bookCatering`, `cateringMonth`): office orders = in-store revenue × rate × fit × reputation; contracts come from the `catering_offer` decision, with a monthly chance of a botched order.
 
+### Update 1.22: Modern Ledger look
+
+- **Theme tokens** (`:root`): warm paper surfaces (`--bg`, `--panel`), ink text, semantic status colours with tinted backgrounds (`--good-bg` etc.), a fixed chrome colour (`--primary`, deep green) and a serif heading font (`--serif`). A "Modern Ledger theme layer" at the end of the stylesheet styles the sidebar, top bar and headings.
+- **Accent**: `accentFor` now darkens bright company colours (perceived luminance at most 108) so links, outlines and highlights stay readable on paper.
+- **Navigation**: `NAV_GROUPS` adds group headings to the sidebar; they shrink below 860px of height and hide below 760px.
+- **Icons** (`ICONS`, `ico()`): one stroke icon set for the sidebar, advisor ideas (by `area`) and icon buttons, replacing emoji.
+- **Design rules**: checked against a UI/UX rule set (contrast 4.5:1, text at least 12px, targets at least 24px, pointer cursors, one primary action per screen, selection not shown by colour alone, reduced motion, pausable ticker).
+- **Charts**: series colours in UI code mapped to deeper equivalents; gridlines lightened.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

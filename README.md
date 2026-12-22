@@ -571,6 +571,13 @@ Each has 42 or 43 R&D projects, a research-unlocked product, 25 new events in to
 
 Three events (`delivery_hike`, `inspector_tip`, `team_pitch`), four achievements and advisor suggestions. All new state is created lazily, so old saves load unchanged.
 
+### Update 1.21: game launches, new rides, waitlists and catering
+
+- **Game launches** (`GAME_KINDS`, `gameMonth`, `launchGame`): update, expansion (small business) and sequel (growing company). Progress per month = team speed (engineering FTE) / months. The budget is booked as R&D. Trailers add hype (decays 4%/month, capped at 60%). Review score = 68 + app quality + noise, minus rushing, crunch and excess hype. Launch multiplies players by `boost × score factor × (1+hype)`, books copy sales to existing players, raises app quality and awareness, and adds a churn modifier for great or poor reviews. A late project raises the `game_late` decision.
+- **Rides** (`RIDE_KINDS`, `ridesMonth`, `rideMult`): cost is a share of the park's equipment value, booked as capex. On opening, a permanent draw multiplier (capped at +45%, halved after 72 months; water rides follow the season), extra capacity via `capMult`, and two novelty modifiers. Construction in May to October takes 8% of capacity.
+- **Waitlists** (`ind.waitlist`, members market): signups take from the waitlist first (70% of it a month); unmet demand joins at 55% (30% with a fee); the list decays 18% a month. Tours multiply demand; the sibling discount cuts churn 15% for 2.5% of revenue.
+- **Catering** (`CATER_TIERS`, `bookCatering`, `cateringMonth`): office orders = in-store revenue × rate × fit × reputation; contracts come from the `catering_offer` decision, with a monthly chance of a botched order.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

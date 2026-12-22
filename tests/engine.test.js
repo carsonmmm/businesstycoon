@@ -695,6 +695,22 @@ for (const ind of BE.INDUSTRY_IDS){ const I=BE.INDUSTRIES[ind], ids=new Set(I.rn
   const d=p.spons.deals.find(x=>x.kind==='pro'), fee=BE.sponsExitFee(s,d); ok(fee>0 && BE.dropSponsor(s,d.id).ok && !p.spons.deals.includes(d), 'ending a sponsorship early costs an exit fee');
   const json=JSON.parse(JSON.stringify(s)); ok(json.companies.find(c=>c.isPlayer).insp.prog===3, 'new state survives save/load');
 }
+// 7zz2. v1.21: game launches, rides, waitlists, catering
+{ const g=BE.runBotGame('balanced','v121g',24,{industry:'gamedev'}), s=g.s, p=BE.player(s); s.sizeMax=4; p.cash+=2e7; p.books.cashStart+=2e7; s.pendingDecisions=[];
+  ok(BE.startGame(s,'expansion').ok && !BE.startGame(s,'update').ok, 'one game in development at a time');
+  const u0=BE.totalUsers(p); let launched=false; for (let i=0;i<12 && !launched;i++){ BE.releaseTrailer(s); BE.autoDecide(s,'first'); BE.endMonth(s); launched=p.gl.released.length>0; }
+  ok(launched && p.gl.released[0].score>=25 && p.gl.released[0].score<=98, 'the game launches with a review score'); ok(!p.gl.dev, 'the team is free again'); }
+{ const g=BE.runBotGame('balanced','v121t',18,{industry:'themepark'}), s=g.s, p=BE.player(s); p.cash+=5e7; p.books.cashStart+=5e7; s.pendingDecisions=[]; const l=BE.openLocs(p)[0], eq=l.equipCost;
+  ok(BE.buildRide(s,l.id,'show').ok && l.equipCost>eq && !BE.buildRide(s,l.id,'coaster').ok, 'a ride is an asset, one build per park at a time');
+  for (let i=0;i<4;i++){ BE.autoDecide(s,'first'); BE.endMonth(s); } ok((l.rides||[]).length===1 && BE.rideMult(s,l)>1, 'the ride opens and draws guests'); }
+{ const g=BE.runBotGame('balanced','v121d',12,{industry:'daycare'}), s=g.s, p=BE.player(s); s.pendingDecisions=[];
+  ok(BE.setDC(s,'tours',2).ok && BE.setDC(s,'sibling',true).ok && BE.dcFx(p).conv>1 && BE.dcFx(p).churn<1, 'tours and sibling discounts');
+  ok(!BE.setDC({industry:'gym'},'tours',1).ok, 'waitlists only for child care');
+  for (let i=0;i<3;i++){ BE.autoDecide(s,'first'); BE.endMonth(s); } ok(BE.openLocs(p).every(l=>l.wl!=null), 'centers track a waitlist'); }
+{ const g=BE.runBotGame('balanced','v121f',30,{industry:'food'}), s=g.s, p=BE.player(s); s.pendingDecisions=[];
+  if (BE.openLocs(p).length>=2){ ok(BE.setCatering(s,1).ok, 'catering starts'); for (let i=0;i<4;i++){ BE.autoDecide(s,'first'); BE.endMonth(s); }
+    ok(p.lastCatering && p.lastCatering.small>0 && p.cat.contracts.every(x=>Number.isFinite(x.until)), 'catering orders booked'); }
+  ok(!BE.catWhy({industry:'gym'},1)===false, 'no catering for gyms'); }
 // 7ze. Customer reviews: ratings build from satisfaction, move customers, programs cost money, fakes get caught
 { const g=BE.runBotGame('balanced','rvtest',24,{industry:'coffee'}), s=g.s, p=BE.player(s), L=BE.openLocs(p);
   ok(L.length && L.filter(l=>l.openedT<s.t).every(l=>l.rv && l.rv.n>0 && l.rv.s>=1 && l.rv.s<=5), 'every open location has a rating');

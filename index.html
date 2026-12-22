@@ -10,11 +10,15 @@
    DESIGN SYSTEM
    ===================================================================== */
 :root{
-  --bg:#0a0e13; --bg2:#0e131a; --panel:#121922; --panel2:#17202b; --panel3:#1d2834;
-  --line:#233040; --line2:#2d3c4f;
-  --text:#e6edf3; --muted:#a9b4c2; --dim:#8593a6;
-  --good:#2fbf71; --bad:#ef5350; --warn:#f0b429; --info:#4aa3ff;
-  --accent:#d98b3a; --accent-ink:#111;
+  /* Modern Ledger: warm paper surfaces, ink text, deep green chrome */
+  --bg:#f4f1ea; --bg2:#f7f4ec; --panel:#fffdf8; --panel2:#f5f1e8; --panel3:#ebe5d8;
+  --line:#e2dccf; --line2:#cfc7b6;
+  --text:#1c2321; --muted:#525955; --dim:#626864;
+  --good:#1e7a43; --bad:#b3261e; --warn:#8a5a00; --info:#1f5fa8;
+  --good-bg:#e4f1e7; --bad-bg:#f8e3e0; --warn-bg:#fbf0d6; --info-bg:#e3ebf6;
+  --primary:#1f4d43; --primary-2:#2a5f53; --on-primary:#fff; --side-text:#dbe7e2; --side-dim:#a8c5bb;
+  --serif:"Caladea","Bitstream Charter","Charter","Iowan Old Style",Georgia,serif;
+  --accent:#a96c2d; --accent-ink:#fff;
   --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
   --r:8px;
   --ui:"Inter","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
@@ -58,7 +62,7 @@ h2{font-size:20px} h3{font-size:15px} h4{font-size:13px;color:var(--muted);text-
 #topbar .spacer{flex:1}
 #topbar .stat,#topbar .btn,#topbar .pill{white-space:nowrap;flex:none}
 #topbar .co{flex:0 1 auto;min-width:0} #topbar .co .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#ticker{grid-column:2;overflow:hidden;white-space:nowrap;background:#0c1117;border-bottom:1px solid var(--line);font:12px var(--mono);color:var(--muted);display:flex;align-items:center;position:relative}
+#ticker{grid-column:2;overflow:hidden;white-space:nowrap;background:#efeadf;border-bottom:1px solid var(--line);font:12px var(--mono);color:var(--muted);display:flex;align-items:center;position:relative}
 #ticker .lab{background:var(--accent);color:var(--accent-ink);font-weight:700;padding:0 10px;height:100%;display:flex;align-items:center;z-index:2;letter-spacing:.1em}
 #ticker .track{display:inline-block;padding-left:100%;animation:tick 70s linear infinite}
 #ticker .track span{margin-right:48px}
@@ -80,7 +84,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-v
 .btn.primary:hover{filter:brightness(1.1)}
 .btn.sm{padding:5px 11px;font-size:13px}
 .btn.ghost{background:transparent}
-.btn.danger{border-color:#6b2a2a;color:#ff8a87}
+.btn.danger{border-color:#e0b4ae;color:var(--bad)}
 .fmstrats{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
 .fmstrat{display:flex;flex-direction:column;gap:6px;text-align:left;background:var(--bg2);border:1px solid var(--line2);border-radius:8px;padding:12px;color:var(--text);cursor:pointer;font:inherit;line-height:1.45}
 .fmstrat b{font-size:15px}.fmstrat:hover{border-color:var(--accent)}.fmstrat.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
@@ -100,15 +104,15 @@ select option{background:var(--panel2);color:var(--text)}
 .techtree{display:grid;grid-template-columns:repeat(5,minmax(200px,1fr));gap:10px;overflow-x:auto;padding-bottom:4px}
 .tcolh{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .progs{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px} .progs .tech{margin-bottom:0}
-.tech.gated{opacity:.6;border-style:dashed} .tech.capstone{border-color:#5b4a8f;box-shadow:inset 0 0 0 1px #3b2f63} .tech.capstone.done{border-color:#1f5134}
-.stagetag{display:inline-block;font-size:12px;color:#c9b6ff;background:#231c3d;border-radius:4px;padding:1px 6px;margin-top:4px}
-.tech .leads{color:var(--dim)} .tech .lockwhy{color:#e0b46a}
+.tech.gated{opacity:.6;border-style:dashed} .tech.capstone{border-color:#8d74c9;box-shadow:inset 0 0 0 1px #e4dcf5} .tech.capstone.done{border-color:#7fb592}
+.stagetag{display:inline-block;font-size:12px;color:#5b3fa0;background:#ece6f8;border-radius:4px;padding:1px 6px;margin-top:4px}
+.tech .leads{color:var(--dim)} .tech .lockwhy{color:var(--warn)}
 .techtree .tech{min-width:0;overflow-wrap:anywhere}
 .tech{border:1px solid var(--line2);border-radius:8px;padding:9px 11px;margin-bottom:8px;background:var(--panel2)}
 .tech.compact{padding:6px 10px;margin-bottom:6px}
-.stars{color:#f0c050;letter-spacing:1px;white-space:nowrap} .rvlist .rv{padding:5px 0;border-top:1px solid var(--line2);font-size:13.5px} .rvlist .rv:first-child{border-top:0}
-.wxhaz{display:inline-block;font-size:12px;padding:1px 7px;border-radius:10px;border:1px solid var(--line2);margin:1px 2px 1px 0;white-space:nowrap} .wxhaz.l3{border-color:#8a3b3b;color:#f2a0a0} .wxhaz.l2{border-color:#7a6326;color:#f0cf7a} .tech.compact b{font-size:13px;cursor:help}
-.tech.done{border-color:#1f5134;background:#10241a} .tech.locked{opacity:.55} .tech.active{border-color:#6b5a1f}
+.stars{color:#a86f00;letter-spacing:1px;white-space:nowrap} .rvlist .rv{padding:5px 0;border-top:1px solid var(--line2);font-size:13.5px} .rvlist .rv:first-child{border-top:0}
+.wxhaz{display:inline-block;font-size:12px;padding:1px 7px;border-radius:10px;border:1px solid var(--line2);margin:1px 2px 1px 0;white-space:nowrap} .wxhaz.l3{border-color:#e0a49c;color:var(--bad)} .wxhaz.l2{border-color:#e3c77a;color:var(--warn)} .tech.compact b{font-size:13px;cursor:help}
+.tech.done{border-color:#9cc7a8;background:#eef6f0} .tech.locked{opacity:.55} .tech.active{border-color:#c9a74a}
 tr.selrow td{background:var(--panel3)}
 table.hover tbody tr:hover td{background:var(--panel2)}
 .mapcity:hover circle{stroke:var(--text)}
@@ -151,8 +155,8 @@ td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-
 tr.sub td{color:var(--muted);font-size:13px}
 tr.sub td:first-child{padding-left:22px}
 tr.tot td{font-weight:700;border-top:1px solid var(--line2)}
-tr.hl td{background:rgba(255,255,255,.02)}
-tbody tr:hover td{background:rgba(255,255,255,.025)}
+tr.hl td{background:rgba(28,35,33,.03)}
+tbody tr:hover td{background:rgba(28,35,33,.035)}
 .stmt td:first-child{white-space:nowrap}
 .tbl-scroll{overflow-x:auto;max-width:100%}
 .pricetbl th{white-space:normal;vertical-align:bottom;line-height:1.25} .pricetbl th.n{max-width:90px}
@@ -179,7 +183,7 @@ input[type=range]{accent-color:var(--accent);width:100%}
 .capbar{position:relative;height:22px;background:var(--bg2);border-radius:5px;overflow:hidden;border:1px solid var(--line)}
 .capbar .served{position:absolute;left:0;top:0;bottom:0;background:var(--good);opacity:.75}
 .capbar .lost{position:absolute;top:0;bottom:0;background:var(--bad);opacity:.7}
-.capbar .capline{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff}
+.capbar .capline{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--text)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 
@@ -210,12 +214,12 @@ table.compact td{white-space:nowrap}
 .news .when{font:12px var(--mono);color:var(--dim);min-width:62px;padding-top:2px}
 .tag{display:inline-block;font-size:12px;text-transform:uppercase;letter-spacing:.06em;padding:1px 6px;border-radius:3px;background:var(--panel3);color:var(--muted);margin-right:6px}
 .tag.player{background:color-mix(in srgb,var(--accent) 30%,transparent);color:var(--text)}
-.tag.rival{background:#3a2430;color:#f4a6b8} .tag.econ{background:#1f3347;color:#8cc4ff} .tag.event{background:#3a3320;color:#f3d38b}
+.tag.rival{background:#f8e3e8;color:#9c2c4c} .tag.econ{background:var(--info-bg);color:var(--info)} .tag.event{background:var(--warn-bg);color:var(--warn)}
 
 /* Modal */
-#modal{position:fixed;inset:0;background:rgba(4,7,10,.72);display:none;align-items:center;justify-content:center;z-index:50;backdrop-filter:blur(2px)}
+#modal{position:fixed;inset:0;background:rgba(28,35,33,.45);display:none;align-items:center;justify-content:center;z-index:50;backdrop-filter:blur(2px)}
 #modal.on{display:flex}
-#modal .box{background:var(--panel);border:1px solid var(--line2);border-radius:12px;width:720px;max-width:94vw;max-height:90vh;overflow:auto;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+#modal .box{background:var(--panel);border:1px solid var(--line2);border-radius:12px;width:720px;max-width:94vw;max-height:90vh;overflow:auto;box-shadow:0 24px 60px rgba(28,35,33,.25)}
 #modal .box.wide{width:1040px}
 #modal .box.wide .bp-col{position:static}
 #modal .hd{padding:18px 22px 12px;border-bottom:1px solid var(--line)}
@@ -237,16 +241,16 @@ table.compact td{white-space:nowrap}
 .waterfall td{padding:4px 8px}
 
 /* Tooltip */
-#tip{position:fixed;z-index:100;max-width:320px;background:#05080b;border:1px solid var(--line2);border-radius:6px;padding:9px 11px;font-size:13px;line-height:1.45;pointer-events:none;display:none;box-shadow:0 8px 24px rgba(0,0,0,.5);white-space:pre-line}
+#tip{position:fixed;z-index:100;max-width:320px;background:var(--panel);color:var(--text);border:1px solid var(--line2);border-radius:6px;padding:9px 11px;font-size:13px;line-height:1.45;pointer-events:none;display:none;box-shadow:0 8px 24px rgba(0,0,0,.5);white-space:pre-line;box-shadow:0 8px 24px rgba(28,35,33,.18)}
 [data-tip]{cursor:help}
 .u{border-bottom:1px dotted var(--dim)}
 
 /* Charts */
 svg text{fill:var(--muted);font:12px var(--mono)}
-.chart-hit:hover{fill:rgba(255,255,255,.04)}
+.chart-hit:hover{fill:rgba(28,35,33,.04)}
 
 /* Setup screen */
-#setup{position:fixed;inset:0;background:radial-gradient(1200px 600px at 70% -10%,#1a2533 0%,var(--bg) 60%);z-index:40;overflow:auto;display:none}
+#setup{position:fixed;inset:0;background:radial-gradient(1200px 600px at 70% -10%,#fffdf8 0%,var(--bg) 60%);z-index:40;overflow:auto;display:none}
 #setup.on{display:block}
 #setup .wrap{max-width:980px;margin:0 auto;padding:48px 24px}
 #setup .title{font-size:44px;font-weight:800;letter-spacing:-.03em}
@@ -254,7 +258,7 @@ svg text{fill:var(--muted);font:12px var(--mono)}
 #setup .tag2{color:var(--muted);margin:6px 0 28px;font-size:15px}
 .swatches{display:flex;gap:8px;flex-wrap:wrap}
 .swatch{width:28px;height:28px;border-radius:6px;cursor:pointer;border:2px solid transparent}
-.swatch.on{border-color:#fff}
+.swatch.on{border-color:var(--text);box-shadow:0 0 0 2px var(--panel) inset}
 button.swatch{padding:0} .swatch.sm{width:22px;height:22px}
 .brand-ed{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,1fr);gap:24px;align-items:start}
 .bp-col{position:sticky;top:0}
@@ -299,22 +303,22 @@ button.swatch{padding:0} .swatch.sm{width:22px;height:22px}
 #confetti{position:fixed;inset:0;pointer-events:none;z-index:60}
 .flash-up{animation:fu 1.2s ease-out}
 @keyframes fu{0%{color:var(--good)}100%{}}
-#debug{position:fixed;right:10px;bottom:10px;width:440px;max-height:60vh;overflow:auto;background:#05080b;border:1px solid var(--warn);border-radius:8px;padding:10px;font:11px var(--mono);z-index:45;display:none}
+#debug{position:fixed;right:10px;bottom:10px;width:440px;max-height:60vh;overflow:auto;background:var(--panel);border:1px solid var(--warn);border-radius:8px;padding:10px;font:12px var(--mono);z-index:45;display:none}
 #debug.on{display:block}
 #debug h4{color:var(--warn);margin-bottom:6px}
 #debug pre{white-space:pre-wrap;margin:6px 0}
 .pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;background:var(--panel3);color:var(--muted)}
-.pill.good{background:#163526;color:var(--good)} .pill.info{background:#16283f;color:#8fc3ff} .chip.on{border-color:var(--accent);background:var(--panel3)} .pill.bad{background:#3a1b1b;color:#ff8a87} .pill.warn{background:#3a321b;color:var(--warn)}
+.pill.good{background:var(--good-bg);color:var(--good)} .pill.info{background:var(--info-bg);color:var(--info)} .chip.on{border-color:var(--accent);background:var(--panel3)} .pill.bad{background:var(--bad-bg);color:var(--bad)} .pill.warn{background:var(--warn-bg);color:var(--warn)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;font-size:13px}
 .kv .k{color:var(--muted)} .kv .v{text-align:right;font-family:var(--mono)}
 .rivalcard{border-left:4px solid var(--c)}
 .hint{font-size:12px;color:var(--muted)}
   .grade{width:64px;height:64px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:38px;font-weight:800;font-family:var(--mono,monospace);background:var(--line)}
-  .g-S{background:linear-gradient(135deg,#f6d365,#fda085);color:#222} .g-A{background:#2e7d4f} .g-B{background:#3a6ea5} .g-C{background:#7a6a2e} .g-D{background:#7a4a2e} .g-F{background:#7a2e2e}
+  .g-S{background:linear-gradient(135deg,#f6d365,#fda085);color:#222} .g-A{background:#2e7d4f} .g-B{background:#3a6ea5} .g-C{background:#8a6d14} .g-D{background:#9a5a2e} .g-F{background:#9a2e2e} .g-A,.g-B,.g-C,.g-D,.g-F{color:#fff}
   .achgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
   .ach{display:flex;gap:10px;padding:10px;border:1px solid var(--line);border-radius:8px;opacity:.5} .ach.on{opacity:1;border-color:var(--accent)}
   .ach .ai{font-size:20px} .ach .t{font-weight:600} .ach .s{font-size:12px;color:var(--dim)} .ach .s.good{color:var(--good)}
-  .esj{background:#f3efe6;color:#1b1b1b;border-radius:10px;padding:18px 24px 24px;font-family:Georgia,'Times New Roman',serif}
+  .esj{background:#f3efe6;color:#1b1b1b;border:1px solid var(--line2);border-radius:10px;padding:18px 24px 24px;font-family:Georgia,'Times New Roman',serif}
   .esj .dim{color:#666} .esj .good{color:#1d7a3a} .esj .bad{color:#b3261e}
   .esj-nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-family:inherit}
   .esj-nav .btn{background:#e6e0d3;color:#222;border-color:#cfc6b3}
@@ -329,18 +333,18 @@ button.swatch{padding:0} .swatch.sm{width:22px;height:22px}
   .esj-optitle{font-size:18px;font-style:italic;font-weight:700;margin-bottom:6px}
   .esj-op.praise{background:#e7f0e3;padding:4px 10px 6px} .esj-op.roast{background:#f4e1dc;padding:4px 10px 6px}
   .esj-t{width:100%;font-size:13px} .esj-t td{padding:3px 4px;border-bottom:1px solid #ddd5c4;color:#1b1b1b} .esj-t tr.you td{font-weight:700;background:#fbe9c6}
-  tr.you td{background:rgba(255,200,80,.08)}
+  tr.you td{background:rgba(230,170,40,.14)}
   .tape{overflow:hidden;border:1px solid var(--line);border-radius:8px;background:var(--panel);margin-bottom:14px;white-space:nowrap}
   .tape .track{display:inline-block;padding:8px 0;animation:tape 90s linear infinite}
   .tape .track span{margin:0 18px;font-size:12px}
   @keyframes tape{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-  tr.clk{cursor:pointer} tr.clk:hover td{background:rgba(255,255,255,.03)} .clk{cursor:pointer}
+  tr.clk{cursor:pointer} tr.clk:hover td{background:rgba(28,35,33,.04)} .clk{cursor:pointer}
   .relbar{position:relative;width:110px;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--bad),var(--warn) 50%,var(--good));opacity:.85}
   .relbar i{position:absolute;top:-3px;width:4px;height:12px;border-radius:2px;margin-left:-2px;box-shadow:0 0 0 2px var(--bg)}
   /* Help: tour, acronyms, glossary */
   #tour{position:fixed;inset:0;z-index:95;pointer-events:none}
-  #tour .hole{position:fixed;border-radius:10px;box-shadow:0 0 0 9999px rgba(3,6,10,.62);outline:2px solid var(--accent);transition:all .25s ease;pointer-events:none}
-  #tour .tcard{position:fixed;pointer-events:auto;background:var(--panel);border:1px solid var(--accent);border-radius:12px;padding:16px 18px;box-shadow:0 20px 60px rgba(0,0,0,.6);transition:top .25s,left .25s}
+  #tour .hole{position:fixed;border-radius:10px;box-shadow:0 0 0 9999px rgba(28,35,33,.5);outline:2px solid var(--accent);transition:all .25s ease;pointer-events:none}
+  #tour .tcard{position:fixed;pointer-events:auto;background:var(--panel);border:1px solid var(--accent);border-radius:12px;padding:16px 18px;box-shadow:0 20px 60px rgba(28,35,33,.25);transition:top .25s,left .25s}
   #tour .tk{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--accent);font-weight:700}
   #tour h3{margin:6px 0 8px;font-size:18px}
   #tour .tx{color:var(--text);line-height:1.55;font-size:14px}
@@ -372,7 +376,7 @@ button.swatch{padding:0} .swatch.sm{width:22px;height:22px}
 .sbar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;font-size:12px}
 .sbar .sb{width:100%;max-width:34px;border-radius:4px 4px 0 0;opacity:.85}
 .sbar .st{font-size:12px}
-.stars{color:#f0b429;letter-spacing:1px} .stars .dim{color:var(--line2)}
+.stars{color:#a86f00;letter-spacing:1px} .stars .dim{color:var(--line2)}
 .rvrow{border:1px solid var(--line2);border-radius:8px;padding:10px 12px;margin-bottom:10px;background:var(--panel)}
 .rvh{display:flex;justify-content:space-between;gap:10px}
 .sponsopts{display:flex;flex-direction:column;gap:6px}
@@ -393,9 +397,9 @@ button.swatch{padding:0} .swatch.sm{width:22px;height:22px}
 .btn.icon{padding:5px 7px;line-height:0}
 button[data-tip],.btn[data-tip],a[data-tip],[data-screen][data-tip]{cursor:pointer}
 button:disabled[data-tip],.btn:disabled[data-tip]{cursor:not-allowed}
-.chart-hit{cursor:crosshair} .chart-hit:hover{fill:rgba(255,255,255,.05)}
+.chart-hit{cursor:crosshair} .chart-hit:hover{fill:rgba(28,35,33,.05)}
 /* one main action per screen: End Month stays solid, in-screen actions get a quieter accent style */
-#main .btn.primary{background:color-mix(in srgb,var(--accent) 16%,var(--panel2));color:var(--text);border-color:var(--accent)}
+#main .btn.primary{background:var(--panel);color:var(--accent);border-color:var(--accent)}
 #main .btn.primary:hover:not(:disabled){background:var(--accent);color:var(--accent-ink);filter:none}
 /* selected options are marked with a check, not by colour alone */
 .tier.on,.choice.on,.fmstrat.on,.lchoice.on{position:relative}
@@ -404,6 +408,47 @@ button:disabled[data-tip],.btn:disabled[data-tip]{cursor:not-allowed}
 #ticker:hover .track{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important} #ticker .track{animation:none!important;padding-left:12px}}
 input[type=range]{min-height:24px}
+/* ===== Modern Ledger theme layer ===== */
+#sidebar{background:var(--primary);border-right:0;color:var(--side-text)}
+#brand{border-bottom:1px solid rgba(255,255,255,.12);color:#fff;font-family:var(--serif);font-size:16px;letter-spacing:.04em}
+#brand .be{color:var(--side-dim);font-family:var(--ui)}
+#brand rect{fill:#f2c27b}
+#nav{scrollbar-color:rgba(255,255,255,.2) transparent} #nav::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2)}
+#nav .navgrp{font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--side-dim);padding:12px 10px 4px}
+#nav .navgrp:first-child{padding-top:2px}
+#nav button{color:var(--side-text)}
+#nav button:hover{background:rgba(255,255,255,.08);color:#fff}
+#nav button.on{background:var(--bg);color:var(--primary);font-weight:600;box-shadow:none}
+#nav button.on .ico{color:var(--primary)}
+#nav .k{color:var(--side-dim)} #nav button.on .k{color:var(--muted)}
+#nav .badge{background:#f2b84b;color:#2a1e00;font-weight:700}
+#sidefoot{border-top:1px solid rgba(255,255,255,.12)}
+#sidefoot .btn{background:transparent;color:var(--side-text);border-color:rgba(255,255,255,.22)}
+#sidefoot .btn:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.4);color:#fff}
+#sidebar :focus-visible{outline-color:#f2c27b}
+@media (max-height:860px){ #nav .navgrp{padding:6px 10px 2px} }
+@media (max-height:760px){ #nav .navgrp{display:none} }
+#topbar{background:var(--panel)}
+#topbar .co .nm{font-family:var(--serif);font-size:17px}
+.stat .l{font-size:12px;letter-spacing:.08em;color:var(--muted)}
+#topbar .stat.cash .v{font-size:20px;color:var(--primary)} #topbar .stat.cash .v.bad{color:var(--bad)}
+.endbtn,.btn.primary.endbtn,#topbar .btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+#topbar .btn.primary:hover{background:var(--primary-2);filter:none}
+#topbar .btn:not(.primary){background:var(--panel)}
+#ticker .lab{background:var(--primary);color:#fff}
+#ticker .track b{color:var(--text);font-weight:600}
+h2,#modal h2,.pagehead h2{font-family:var(--serif);font-weight:700;letter-spacing:0}
+.pagehead h2{font-size:28px;line-height:1.1}
+.card > h3,#tour h3{font-family:var(--serif);font-size:17px;font-weight:700;letter-spacing:0}
+.card > h3 .r,.card > h3 .cbtn{font-family:var(--ui)}
+#setup .title{font-family:var(--serif);font-weight:700;letter-spacing:-.01em}
+.card,.kpi{box-shadow:0 1px 0 rgba(28,35,33,.03)}
+.btn{background:var(--panel)}
+.btn:hover{border-color:var(--text)}
+input[type=number],input[type=text],select,.pxin{background:#fff}
+.alert{background:var(--bg2)}
+.alert.bad{background:var(--bad-bg)}
+.kpi .v{font-size:21px}
 /* Narrow screens (down to 1024px): fewer columns, tighter spacing. Kept last so it wins. */
 @media (max-width:1100px){ #topbar{gap:10px} #topbar .tbwide,#topbar .co .sub{display:none} .endbtn{padding:9px 12px} }
 @media (max-width:1240px){ .rbar{min-width:74px} .rbar b{min-width:28px} #topbar{gap:14px} #topbar .stat.narrowhide{display:none} .g3{grid-template-columns:repeat(2,minmax(0,1fr))} .g4{grid-template-columns:repeat(2,minmax(0,1fr))} }
@@ -11353,7 +11398,7 @@ function lineChartRaw({w=560,h=200,series,labels,fmt=fmtMoney,zero=true,area=fal
   const X = i => pl + (n===1? W/2 : i*W/(n-1));
   const Y = v => pt + H - (v-lo)/(hi-lo)*H;
   let g = '';
-  for (const t of ticks) g += `<line x1="${pl}" x2="${w-pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t===0?'#3a4a5e':'#1c2632'}" /><text x="${pl-6}" y="${Y(t)+3}" text-anchor="end">${fmt(t)}</text>`;
+  for (const t of ticks) g += `<line x1="${pl}" x2="${w-pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t===0?'#bfb6a3':'#e6e0d3'}" /><text x="${pl-6}" y="${Y(t)+3}" text-anchor="end">${fmt(t)}</text>`;
   const lw=Math.max(...labels.map(l=>String(l).length))*7.3+16, step = Math.max(1, Math.ceil(n/6));
   let lastX=-1e9; labels.forEach((l,i)=>{ const an=n>1&&i===n-1?'end':(i===0&&n>1?'start':'middle'), cx=an==='start'?X(i)+lw/2:an==='end'?X(i)-lw/2:X(i); if (String(l) && cx-lastX>=lw){ lastX=cx; g+=`<text x="${X(i)}" y="${h-6}" text-anchor="${an}">${l}</text>`; } });
   for (const s of series){
@@ -11378,7 +11423,7 @@ function barChartRaw({w=560,h=160,vals,labels,fmt=fmtMoney,name='Value'}){
   const ticks = niceTicks(Math.min(0,...vals), Math.max(0,...vals));
   const lo=ticks[0], hi=ticks[ticks.length-1], Y=v=>pt+H-(v-lo)/(hi-lo)*H, bw=W/n;
   let g='';
-  for (const t of ticks) g+=`<line x1="${pl}" x2="${w-pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t===0?'#3a4a5e':'#1c2632'}"/><text x="${pl-6}" y="${Y(t)+3}" text-anchor="end">${fmt(t)}</text>`;
+  for (const t of ticks) g+=`<line x1="${pl}" x2="${w-pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t===0?'#bfb6a3':'#e6e0d3'}"/><text x="${pl-6}" y="${Y(t)+3}" text-anchor="end">${fmt(t)}</text>`;
   const lw=Math.max(...labels.map(l=>String(l).length))*7.3+16, step=Math.max(1,Math.ceil(n/6)); let lastX=-1e9;
   vals.forEach((v,i)=>{ const x=pl+i*bw+bw*0.15, y=Math.min(Y(v),Y(0)), hh=Math.max(1,Math.abs(Y(v)-Y(0)));
     g+=`<rect x="${x}" y="${y}" width="${bw*0.7}" height="${hh}" fill="${v>=0?'var(--good)':'var(--bad)'}" opacity=".85" rx="1.5" data-tip="<b>${esc(labels[i])}</b>\n${esc(name)}: ${fmt(v)}"/>`;
@@ -11396,7 +11441,7 @@ function donut({slices,size=150,center=''}){
     a=a2; }
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${g}<text x="${cx}" y="${cy+4}" text-anchor="middle" style="fill:var(--text);font:600 13px var(--mono)">${center}</text></svg>`;
 }
-const PALETTE = ['#4aa3ff','#f0b429','#a371f7','#3dd6c6','#ec6cb9','#8fd14f','#ff7b39','#9aa5b1'];
+const PALETTE = ['#2f6db5','#b97c0c','#7d52c7','#1f9488','#c4488f','#5d9a2a','#d0602a','#8b8f8c'];
 
 /* ------------------------------ SHELL ------------------------------- */
 const SCREENS = [
@@ -11436,13 +11481,15 @@ const ICONS = {
 };
 function ico(name,size){ const d=ICONS[name]||ICONS.idea; return `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"${size?` style="width:${size}px;height:${size}px"`:''}>${d}</svg>`; }
 const AREA_ICON = {Operations:'ops',Locations:'locs',Marketing:'mkt',People:'people',Finance:'fin',Competition:'comp','R&D':'rnd','R&amp;D':'rnd',Markets:'markets',Investments:'firm',Founder:'life',News:'news',History:'history',Holdings:'holdings'};
+const NAV_GROUPS = {hq:'Run the business', fin:'Money and growth', life:'Your record'};
 const SCREEN_KEYS = ['1','2','3','4','5','6','7','8','9','0','-','=','[',']'];
 function renderNav(){
   const al = alerts(), nav=$('#nav'), y=nav.scrollTop;
   nav.innerHTML = SCREENS.filter(sc=>sc.id!=='holdings' || BE.holdingsOn(S) || BE.successionReady(S) || !BE.succWhy(S) || screen==='holdings').map((sc,i)=>{
     const bad = al.filter(a=>a.go===sc.id && a.cls==='bad');
     const badge = bad.length ? `<span class="badge" title="${esc(W(bad.map(a=>a.text).join('\n')))}">!</span>` : '';
-    return `<button class="${screen===sc.id?'on':''}" data-screen="${sc.id}">${ico(sc.id)}${sc.name}${badge}<span class="k">${SCREEN_KEYS[i]||''}</span></button>`;
+    const grp = NAV_GROUPS[sc.id] ? `<div class="navgrp">${NAV_GROUPS[sc.id]}</div>` : '';
+    return grp+`<button class="${screen===sc.id?'on':''}" data-screen="${sc.id}">${ico(sc.id)}${sc.name}${badge}<span class="k">${SCREEN_KEYS[i]||''}</span></button>`;
   }).join('');
   nav.scrollTop=y; const on=nav.querySelector('button.on'); if (on && nav.scrollHeight>nav.clientHeight) on.scrollIntoView({block:'nearest'});
 }
@@ -11454,7 +11501,7 @@ function renderTopbar(){
   $('#topbar').innerHTML = `
     <div class="co">${logoSVG(p,30)}<div style="min-width:0"><div class="nm">${esc(p.name)}</div><div class="muted sub" style="font-size:12px">${esc(IND().name)} · ${esc(BE.CITY[p.home].name)}</div></div></div>
     <div class="stat" data-tip="The month you are playing now. Month ${S.t+1} of your company's life."><span class="l">Date</span><span class="v">${dateLabel(S)}</span></div>
-    <div class="stat" data-tip="Cash in the bank. Run out and you have three months to fix it before bankruptcy."><span class="l">Cash</span><span class="v ${p.cash<0?'bad':''}" id="tb-cash">${fmtMoney(p.cash)}</span></div>
+    <div class="stat cash" data-tip="Cash in the bank. Run out and you have three months to fix it before bankruptcy."><span class="l">Cash</span><span class="v ${p.cash<0?'bad':''}" id="tb-cash">${fmtMoney(p.cash)}</span></div>
     ${p.pub ? (()=>{ const hh=p.pub.hist, ch=hh.length>1? hh[hh.length-1]/hh[hh.length-2]-1 : 0; return `<div class="stat" data-tip="${esc(p.pub.tk)} share price. Market cap ${fmtMoney(BE.marketCap(p))}. Shareholder satisfaction ${Math.round(p.pub.sat)}/100."><span class="l">${esc(p.pub.tk)}</span><span class="v mono">${fmtPx(p.pub.price)} <span class="${signCls(ch)}" style="font-size:12px">${ch>=0?'▲':'▼'}${Math.abs(ch*100).toFixed(1)}%</span></span></div>`; })()
       : `<div class="stat" data-tip="What an investor might pay for the whole company today: a blend of revenue and EBITDA multiples for ${esc(IND().name.toLowerCase())}, adjusted for growth, plus cash."><span class="l">Valuation</span><span class="v" id="tb-val">${fmtMoney(p.valuation)}</span></div>`}
     <div class="stat narrowhide" data-tip="Your founder net worth: your stake in the company plus your personal cash and investments."><span class="l">Net worth</span><span class="v">${fmtMoney(BE.netWorth(S))}</span></div>
@@ -11681,7 +11728,7 @@ function adviceCard(){
 function seasonCard(){
   if (S.gameOver) return '';
   const o=BE.seasonOutlook(S,6), mx=Math.max(...o.months.map(m=>m.mult),1.2);
-  const col={peak:'var(--good)',busy:'#7fd3a0',normal:'var(--muted)',slow:'#f0b429',quiet:'#ef5350'}, word={peak:'Peak',busy:'Busy',normal:'Normal',slow:'Slow',quiet:'Quiet'};
+  const col={peak:'var(--good)',busy:'#2a7a48',normal:'var(--muted)',slow:'#8a5a00',quiet:'#b3261e'}, word={peak:'Peak',busy:'Busy',normal:'Normal',slow:'Slow',quiet:'Quiet'};
   const bars=o.months.map((m,i)=>`<div class="sbar" data-tip="${MONTHS_UI[m.month]}: demand about ${fmtPct(m.mult-1,0).replace(/^(?!-)/,'+')} vs. an average month">
       <div class="sb" style="height:${Math.round(14+m.mult/mx*56)}px;background:${col[m.tag]}"></div><div class="sm">${i===0?'<b>'+MONTHS_UI[m.month]+'</b>':MONTHS_UI[m.month]}</div><div class="st" style="color:${col[m.tag]}">${word[m.tag]}</div></div>`).join('');
   const ni=o.months.findIndex(m=>m.tag==='peak'||m.tag==='quiet'), nxt=o.months[ni], p=P(), mn=nxt&&MONTHS_UI[nxt.month];
@@ -11725,7 +11772,7 @@ function renderHQ(){
     {name:'Cost of goods',value:r.cogs,color:PALETTE[0]},{name:'Payroll',value:r.payroll,color:PALETTE[1]},
     {name:'Rent',value:r.rent,color:PALETTE[2]},{name:'Marketing',value:r.marketing,color:PALETTE[3]},
     {name:'Overhead',value:r.overhead,color:PALETTE[4]},{name:'One-time items',value:r.other,color:PALETTE[6]},
-    {name:'Depreciation',value:r.dep,color:PALETTE[7]},{name:'Taxes',value:r.tax,color:'#c0c6cf'},
+    {name:'Depreciation',value:r.dep,color:PALETTE[7]},{name:'Taxes',value:r.tax,color:'#a9a294'},
     {name:'Profit',value:Math.max(0,r.ni),color:'var(--good)'}] : [];
   const news = S.news.slice(0,6);
   return `
@@ -11733,8 +11780,8 @@ function renderHQ(){
   ${renderKPIs()}
   <div class="grid g21">
     <div class="card" style="align-self:start"><h3>Revenue, profit and cash<span class="r">last ${h.length||0} months</span></h3>
-      ${lineChart({series:[{name:'Revenue',color:'#4aa3ff',vals:h.map(x=>x.rev)},{name:'Net income',color:'#2fbf71',vals:h.map(x=>x.ni)},{name:'Cash',color:'#f0b429',vals:h.map(x=>x.cash),dash:true}],labels,h:220})}
-      <div class="legend" style="margin-top:6px"><span><i style="background:#4aa3ff"></i>Revenue</span><span><i style="background:#2fbf71"></i>Net income</span><span><i style="background:#f0b429"></i>Cash (dashed)</span></div>
+      ${lineChart({series:[{name:'Revenue',color:'#2f6db5',vals:h.map(x=>x.rev)},{name:'Net income',color:'#2a8a4f',vals:h.map(x=>x.ni)},{name:'Cash',color:'#b97c0c',vals:h.map(x=>x.cash),dash:true}],labels,h:220})}
+      <div class="legend" style="margin-top:6px"><span><i style="background:#2f6db5"></i>Revenue</span><span><i style="background:#2a8a4f"></i>Net income</span><span><i style="background:#b97c0c"></i>Cash (dashed)</span></div>
     </div>
     <div class="card" style="align-self:start"><h3>To do<span class="r">${al.length} item${al.length===1?'':'s'}</span></h3><div class="alerts">${(todoAll?al:al.slice(0,8)).map(a=>`<div class="alert ${a.cls}"><div>${esc(a.text)}</div>${a.go?`<button class="btn sm go" data-screen="${a.go}">Open</button>`:''}${a.act?`<button class="btn sm go primary" data-act="${a.act}">${a.btn}</button>`:''}</div>`).join('')}</div>
       ${al.length>8?`<button class="btn sm ghost" style="margin-top:8px" data-todoall="1">${todoAll?'Show fewer':`Show all ${al.length}`}</button>`:''}</div>
@@ -11928,7 +11975,7 @@ function sigApps(){
       <div class="kpi" data-tip="Share of users who stop using the app each month. Satisfaction, ad load and app quality drive it."><div class="l">Churn</div><div class="v ${r&&r.churn>0.08?'bad':''}">${r?fmtPct(r.churn||0,1):'—'}</div><div class="d">per month</div></div>
       <div class="kpi" data-tip="Average revenue per user per month."><div class="l">ARPU</div><div class="v">${r&&r.users?'$'+(r.rev/r.users).toFixed(2):'—'}</div><div class="d">per month</div></div>
       <div class="kpi"><div class="l">Runway</div><div class="v ${run<6?'bad':''}">${run===Infinity?'∞':run.toFixed(1)+' mo'}</div><div class="d">${burn?fmtMoney(burn)+'/mo burn':'cash-positive'}</div></div>
-    </div>${lineChart({series:[{name:'Users',color:'#4aa3ff',vals:h.map(x=>x.users||0)}],labels:chartLabels(h),h:140,fmt:fmtNum})}</div>
+    </div>${lineChart({series:[{name:'Users',color:'#2f6db5',vals:h.map(x=>x.users||0)}],labels:chartLabels(h),h:140,fmt:fmtNum})}</div>
     <div class="card"><h3>Funding<span class="r">${done.length?done.map(x=>x.round).join(' · '):'bootstrapped'}</span></h3>
       ${!off?'<p class="muted">Every venture round is done. From here, growth pays for itself.</p>':off.locked?`<p><b>${off.round.name}</b>: ${esc(off.why)}.</p><div class="meter good"><i style="width:${clamp(users/off.round.minUsers*100,0,100)}%"></i></div><div class="hint mono">${fmtNum(users)} / ${fmtNum(off.round.minUsers)} users</div>`:
       `<p style="margin-top:0"><b>${esc(off.investor)}</b> will lead your <b>${off.round.name}</b>.</p><div class="kv"><div class="k">Raise</div><div class="v">${fmtMoney(off.amount)}</div><div class="k">${T('Pre-money valuation','What investors say the company is worth before their money goes in. Faster user growth earns a higher price.')}</div><div class="v">${fmtMoney(off.pre)}</div><div class="k">You give up</div><div class="v">${fmtPct(off.pct,0)} of the company</div></div>
@@ -12088,8 +12135,8 @@ function renderMkt(){
   </div>
   <div class="sp"></div>
   <div class="grid g2">
-    <div class="card" style="align-self:start"><h3>Awareness and reputation</h3>${lineChart({series:[{name:'Awareness',color:'var(--accent)',vals:h.map(x=>x.aw*100),area:true},{name:'Reputation',color:'#a371f7',vals:h.map(x=>x.rep)}],labels:chartLabels(h),fmt:v=>Math.round(v)+'',h:200})}
-      <div class="legend" style="margin-top:6px"><span><i style="background:var(--accent)"></i>Awareness %</span><span><i style="background:#a371f7"></i>Reputation</span></div></div>
+    <div class="card" style="align-self:start"><h3>Awareness and reputation</h3>${lineChart({series:[{name:'Awareness',color:'var(--accent)',vals:h.map(x=>x.aw*100),area:true},{name:'Reputation',color:'#7d52c7',vals:h.map(x=>x.rep)}],labels:chartLabels(h),fmt:v=>Math.round(v)+'',h:200})}
+      <div class="legend" style="margin-top:6px"><span><i style="background:var(--accent)"></i>Awareness %</span><span><i style="background:#7d52c7"></i>Reputation</span></div></div>
     ${Object.keys(p.brand).length>1?`<div class="card"><h3>Brand by city<span class="r">budget is split by number of locations</span></h3>
       <table><thead><tr><th>City</th><th class="n">Locations</th><th class="n">Budget share</th><th class="n">Awareness</th><th class="n">Last month</th></tr></thead><tbody>
       ${Object.entries(p.brand).sort((a,b)=>b[1].aw-a[1].aw).map(([id,br])=>{ const n=BE.locsIn(p,id).length, fr=BE.frUnits(p).filter(u=>u.cityId===id).length, w=n+fr*0.5, tot=p.locations.length+BE.frUnits(p).length*0.5;
@@ -12803,7 +12850,7 @@ function loyaltyAction(d){
 /* ------------------------------ POP-UPS ----------------------------- */
 let popForm={city:null, kind:null, months:null, delay:1};
 function popSeasonStrip(delay,months){
-  const o=BE.seasonOutlook(S,8), col={peak:'var(--good)',busy:'#7fd3a0',normal:'var(--muted)',slow:'#f0b429',quiet:'#ef5350'}, word={peak:'Peak',busy:'Busy',normal:'Normal',slow:'Slow',quiet:'Quiet'};
+  const o=BE.seasonOutlook(S,8), col={peak:'var(--good)',busy:'#2a7a48',normal:'var(--muted)',slow:'#8a5a00',quiet:'#b3261e'}, word={peak:'Peak',busy:'Busy',normal:'Normal',slow:'Slow',quiet:'Quiet'};
   return `<div class="popstrip">${o.months.map((m,i)=>{ const on=i>=delay && i<delay+months;
     return `<div class="${on?'on':''}" data-tip="${MONTHS_UI[m.month]}: demand about ${fmtPct(m.mult-1,0).replace(/^(?!-)/,'+')} vs. an average month${on?'. Your pop-up is open.':''}"><b>${MONTHS_UI[m.month]}</b><span style="color:${col[m.tag]}">${word[m.tag]}</span></div>`; }).join('')}</div>`; }
 function popupLocActs(l){
@@ -13506,7 +13553,7 @@ function finCapital(){
 function finOwnership(){
   const p=P(), cap=p.cap, val=p.valuation;
   const rows=[['You (founder)',cap.founder],['Employee options',cap.options],...cap.investors.map(iv=>[iv.name+' · '+iv.round,iv.pct])];
-  const colors=['var(--accent)','#a371f7','#f0b429','#3fb950','#f778ba','#79c0ff'];
+  const colors=['var(--accent)','#7d52c7','#b97c0c','#2a8a4f','#c4488f','#2f6db5'];
   return `<div class="card"><h3>Ownership</h3>
     <div class="row" style="gap:16px;align-items:center">${donut({slices:rows.map((r,i)=>({name:r[0],value:r[1]*Math.max(val,1),color:colors[i%colors.length]})),size:120,center:fmtPct(cap.founder,0)})}
       <div style="flex:1;min-width:230px"><table><tbody>${rows.map((r,i)=>`<tr><td><span class="dot" style="background:${colors[i%colors.length]}"></span>${esc(r[0])}</td><td class="n">${fmtPct(r[1],1)}</td><td class="n dim">${fmtMoney(r[1]*Math.max(0,val))}</td></tr>`).join('')}</tbody></table></div></div>
@@ -13599,8 +13646,8 @@ function renderFin(){
       </tbody></table>
       <p class="hint" style="margin-bottom:0">Assets = liabilities + equity. ${Math.abs(bs.check)<1?'<span class="good">Balanced ✓</span>':'<span class="bad">Out of balance by '+fmtFull(bs.check)+'</span>'}</p>
     </div>
-    <div class="card"><h3>Cash and debt</h3>${lineChart({series:[{name:'Cash',color:'#f0b429',vals:h.map(x=>x.cash),area:true},{name:'Debt',color:'#f85149',vals:h.map(x=>x.debt||0)}],labels:chartLabels(h),h:180})}
-      <div class="legend" style="margin-top:6px"><span><i style="background:#f0b429"></i>Cash</span><span><i style="background:#f85149"></i>Debt</span></div>
+    <div class="card"><h3>Cash and debt</h3>${lineChart({series:[{name:'Cash',color:'#b97c0c',vals:h.map(x=>x.cash),area:true},{name:'Debt',color:'#b3261e',vals:h.map(x=>x.debt||0)}],labels:chartLabels(h),h:180})}
+      <div class="legend" style="margin-top:6px"><span><i style="background:#b97c0c"></i>Cash</span><span><i style="background:#b3261e"></i>Debt</span></div>
       <div class="sp"></div>${finOwnership()}</div>
   </div>
   <div class="sp"></div>
@@ -13635,7 +13682,7 @@ function renderComp(){
       <td class="n">${c.alive?Math.round(c.rep):'—'}</td></tr>`;
   }).join('');
   const shareSeries = cos.map(c=>({name:c.name, color:c.color, vals:h.map(x=>(x.shares[c.id]||0)*100), width:c.isPlayer?3:2}));
-  shareSeries.push({name:'Independents', color:'#5d6b7d', vals:h.map(x=>x.indepShare*100), dash:true});
+  shareSeries.push({name:'Independents', color:'#9a958a', vals:h.map(x=>x.indepShare*100), dash:true});
   const rivals = cos.filter(c=>!c.isPlayer).concat(others);
   const intel=!!p.intel || BE.scouting(p,S.t), ic=BE.intelCost(S), gc=BE.rivalGestureCost(S);
   const intelRow=r=>{ if (!r.alive) return '';
@@ -13685,8 +13732,8 @@ function renderHistory(){
       return `<tr><td>${y.year}</td><td class="n">${fmtMoney(y.rev)}</td><td class="n ${signCls(y.ni)}">${fmtMoney(y.ni)}</td><td class="n">${val!=null?fmtMoney(val):'<span class="dim" data-tip="Not recorded in saves from before this update.">—</span>'}</td><td class="n">${nw!=null?fmtMoney(nw):'<span class="dim">—</span>'}</td><td class="n">${y.locs??last.locs??'—'}</td></tr>`; }).join('');
     const allMom=(S.moments||[]).slice().reverse(), mom=allMom.slice(0,30+histMore);
     body=`<div class="grid" style="grid-template-columns:minmax(440px,1fr) minmax(0,1.3fr)"><div class="card" style="align-self:start"><h3>Valuation and net worth<span class="r">whole run</span></h3>
-        ${lineChart({series:[{name:'Valuation',color:'var(--accent)',vals:hh.map(x=>x.valuation||0),width:2},{name:'Net worth',color:'#7fa7d9',vals:hh.map(x=>x.netWorth||0),width:2}],labels:chartLabels(hh),h:220})}
-        <div class="legend" style="margin-top:6px"><span><i style="background:var(--accent)"></i>Valuation</span><span><i style="background:#7fa7d9"></i>Founder net worth</span></div>
+        ${lineChart({series:[{name:'Valuation',color:'var(--accent)',vals:hh.map(x=>x.valuation||0),width:2},{name:'Net worth',color:'#4a74a8',vals:hh.map(x=>x.netWorth||0),width:2}],labels:chartLabels(hh),h:220})}
+        <div class="legend" style="margin-top:6px"><span><i style="background:var(--accent)"></i>Valuation</span><span><i style="background:#4a74a8"></i>Founder net worth</span></div>
         <h4 style="margin-top:14px">Year by year</h4><div style="overflow-x:auto"><table><thead><tr><th>Year</th><th class="n">Revenue</th><th class="n">Profit</th><th class="n">Value</th><th class="n">Net worth</th><th class="n">Locations</th></tr></thead><tbody>${yrows||'<tr><td colspan="6" class="muted">Your first year is under way.</td></tr>'}</tbody></table></div></div>
       <div class="card" style="align-self:start"><h3>Key moments<span class="r">${allMom.length} in all</span></h3>${mom.length?`<div class="news">${mom.map(n=>`<div class="it"><div class="when">${dateLabel(S,n.t)}</div><div>${esc(n.text)}</div></div>`).join('')}</div>${allMom.length>mom.length?`<button class="btn sm ghost" style="margin-top:8px" data-hmore="1">Show ${Math.min(40,allMom.length-mom.length)} more</button>`:''}`:'<p class="muted">Your story starts now.</p>'}</div></div>`;
   }
@@ -13746,7 +13793,7 @@ function renderMarkets(){
     const news = S.news.filter(n=>(co && n.co===co.id) || n.text.includes(q.name) || n.text.includes('('+q.tk+')')).slice(0,6);
     body = `<div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap">${qs.map(x=>`<button class="btn sm ${x.tk===q.tk?'primary':''}" data-mktsel="${esc(x.tk)}">${esc(x.tk)}</button>`).join('')}</div>
       <div class="grid g12"><div class="card"><h3>${esc(q.name)} <span class="mono dim">${esc(q.tk)}</span><span class="r mono">${fmtPx(q.price)} <span class="${signCls(chg(q.hist,1))}">${fmtPct(chg(q.hist,1),1)}</span></span></h3>
-        ${lineChart({series:[{name:q.tk,color:q.kind==='player'?'var(--accent)':co?co.color:'#7fa7d9',vals:hh,width:2}],labels:monthLabels(hh.length),fmt:v=>fmtPx(v),h:240,zero:false})}</div>
+        ${lineChart({series:[{name:q.tk,color:q.kind==='player'?'var(--accent)':co?co.color:'#4a74a8',vals:hh,width:2}],labels:monthLabels(hh.length),fmt:v=>fmtPx(v),h:240,zero:false})}</div>
       <div class="card"><h3>Key numbers</h3><div class="kv"><div class="k">Sector</div><div class="v">${esc(q.sector)}</div><div class="k">Market cap</div><div class="v">${fmtMoney(q.price*q.shares)}</div>
         <div class="k">Shares outstanding</div><div class="v">${fmtNum(q.shares)}</div><div class="k">P/E</div><div class="v">${q.pe&&q.pe>0&&q.pe<300?q.pe.toFixed(1):'n/m'}</div>
         <div class="k">EPS (12 months)</div><div class="v">${fmtPx(q.kind==='market'?q.eps*12/12:q.eps)}</div><div class="k">12-month change</div><div class="v ${signCls(chg(q.hist,12))}">${fmtPct(chg(q.hist,12),1)}</div>
@@ -13971,7 +14018,7 @@ function firmFund(f){
   const F=S.firm, st=BE.FUND_STRATS[f.strategy], V=BE.fundValue(S,f), nav=BE.fundNav(S,f), pl=BE.priceLevel(S);
   const mine=f.gpUnits*nav, outside=V-mine, r12=BE.fundRet(f,12), ix12=BE.fundIdxRet(f,12), ex=BE.fundExcess(f);
   const n=Math.min(60,f.navHist.length), nh=f.navHist.slice(-n), ih=f.idxHist.slice(-n), base=ih[0]||1, k=nh[0]||100;
-  const chart=n>1?lineChart({series:[{name:'Fund',color:'var(--accent)',vals:nh,width:2},{name:st.bond?'Bond index':'EMX index',color:'#8aa0b8',vals:ih.map(x=>x/base*k),dash:true}],labels:monthLabels(n),fmt:v=>v.toFixed(0),h:220,zero:false}):'<p class="muted">The chart starts after the fund\'s first month.</p>';
+  const chart=n>1?lineChart({series:[{name:'Fund',color:'var(--accent)',vals:nh,width:2},{name:st.bond?'Bond index':'EMX index',color:'#7d8597',vals:ih.map(x=>x/base*k),dash:true}],labels:monthLabels(n),fmt:v=>v.toFixed(0),h:220,zero:false}):'<p class="muted">The chart starts after the fund\'s first month.</p>';
   const feeBtn=(key,step,val,fmt)=>`<button class="btn sm" data-fm="fee" data-fid="${f.id}" data-k="${key}" data-v="${-step}">−</button> <b style="display:inline-block;min-width:56px;text-align:center">${fmt(val)}</b> <button class="btn sm" data-fm="fee" data-fid="${f.id}" data-k="${key}" data-v="${step}">+</button>`;
   // holdings
   let hold='';
@@ -14787,7 +14834,7 @@ function brandTarget(ctx){ return ctx==='rb' ? rbDraft : setup.brand; }
 function brandInd(ctx){ return ctx==='rb' ? S.industry : setup.industry; }
 // The interface accent follows the company color, lightened if it is too dark to read on the dark panels.
 function mixHex(a,b,t){ const pa=a.replace('#',''), pb=b.replace('#',''); return '#'+[0,2,4].map(i=>Math.round(parseInt(pa.substr(i,2),16)*(1-t)+parseInt(pb.substr(i,2),16)*t).toString(16).padStart(2,'0')).join(''); }
-function accentFor(col){ if (!/^#[0-9a-f]{6}$/i.test(col||'')) return '#d98b3a'; let t=0, c=col; while (lumOf(c)<110 && t<0.9){ t+=0.1; c=mixHex(col,'#ffffff',t); } return c; }
+function accentFor(col){ if (!/^#[0-9a-f]{6}$/i.test(col||'')) col='#d98b3a'; let t=0, c=col; while (lumOf(c)>108 && t<0.9){ t+=0.06; c=mixHex(col,'#000000',t); } return c; }
 function brandIdeas(ctx){ const ind=brandInd(ctx); const city=ctx==='rb'?BE.CITY[S.home].name:BE.CITY[setup.city].name;
   return BE.suggestNames(ind,{city, avoid:ctx==='rb'?S.companies.map(c=>c.name):[]},Math.random,6); }
 function brandPreviewHTML(B,ctx,indId){

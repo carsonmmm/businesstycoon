@@ -4387,8 +4387,10 @@ function runRivals(s,m,ctx){
     } else if (r.personality==='giant' || r.personality==='shark'){
       if (ai.mood==='aggressive' && s.t-ai.lastPriceT>=6) target = ai.priceMult*0.97;
     }
+    const W=pc.alive?pc.war:null, atWar=!!(W && W.rid===r.id);
+    if (atWar){ const wp=companyPriceIndex(s,pc,W.cityId); target=Math.max(0.7, Math.min(target, wp*(1-W.cut))); }   // a declared price war: undercut the player
     // losing money while not fighting for share: pass costs on to customers
-    if (ai.mood==='steady' && h.length>=3 && avgNI<0) target = Math.max(target, ai.priceMult*1.05);
+    if (!atWar && ai.mood==='steady' && h.length>=3 && avgNI<0) target = Math.max(target, ai.priceMult*1.05);
     target = clamp(lerp(ai.priceMult,target,0.7) + (avgNI<0 && ai.mood!=='aggressive' ? 0 : (P.price-ai.priceMult)*0.08), 0.7, 1.45);
     const change = target/ai.priceMult - 1;
     if (Math.abs(change) >= 0.03 && s.t-ai.lastPriceT >= (r.personality==='giant'?4:2)){
@@ -5113,13 +5115,14 @@ function openLocation(s,cityId,siteKey,opts={}){
   const F=fmtByKey(s,opt.format), st=IND(s).staff;
   const loc = makeLocation(s,p,cityId,siteKey,{fte:Math.max(F.minCrew||st.minCrew, isBrand(s)?3:5), wage: ws.length? round2(sum(ws)/ws.length):1, morale:64, sat:62, format:opt.format});
   loc.buildLeft = opt.months; loc.equipCost = opt.cost;
+  const late = permitCheck(s,p,loc);   // city hall may hold up the permits
   p.locations.push(loc); p.books.capex += opt.cost; p.cash -= opt.cost;
   if (!p.brand[cityId]) p.brand[cityId] = {aw: entryAwareness(p,cityId)};
   if (camp){ payNow(p,camp,'marketing','Grand opening campaign'); const ad=p.adstock[cityId] ||= {};
     ad.local=(ad.local||0)+camp*0.5; ad.social=(ad.social||0)+camp*0.3; ad.influencer=(ad.influencer||0)+camp*0.2; }
   addNews(s, newCity? `${p.name} expands to ${CITY[cityId].name}: a new ${locKind(s,loc)} opens in ${opt.months} month${opt.months>1?'s':''}.`
     : `${p.name} signs a lease for another ${IND(s).loc} in ${CITY[cityId].name}.`, 'player', newCity);
-  return {ok:true, loc};
+  return {ok:true, loc, late};
 }
 // Player location actions. Capital spending moves cash into equipment (no profit impact); penalties and write-offs hit profit now.
 function locAction(s,locId,action,arg){
@@ -6377,6 +6380,36 @@ const EVENTS = [
     resolve:(s,d)=>{ const c=player(s); if (chance(s,talksOdds(s,c,'half'))){ signContract(s,c,Math.round(d.demand*0.5*200)/200); return 'After a long night, they take it.'; } startStrike(s,c,d.demand); return 'They walk out. The strike begins.'; }},
    {label:'Hold firm: no raise', desc:(s,d)=>`Market pay only. About ${Math.round(talksOdds(s,player(s),'firm')*100)}% chance they accept; otherwise they strike.`, cost:()=>0,
     resolve:(s,d)=>{ const c=player(s); if (chance(s,talksOdds(s,c,'firm'))){ signContract(s,c,0); return 'They grumble, but they sign.'; } startStrike(s,c,d.demand); return 'They walk out. The strike begins.'; }},
+  ]},
+ {id:'launch_slip', cat:'Operations', choice:true, weight:()=>0,
+  title:'The launch is slipping',
+  text:(s,d)=>`Your team will not have the ${d.name} ready in time. Packaging, training or the last fixes are behind. Customers and press are expecting it this month.`,
+  data:()=>({}), options:[
+   {label:'Delay one month', desc:'Hype cools a little, but the team gets it right. Much better odds next month.', cost:()=>0,
+    resolve:s=>{ const L=player(s).launch; if (!L) return 'Nothing to delay.'; L.due=s.t+2; L.slips++; L.hype=clamp(L.hype*0.75,0,1.5); player(s).rep=clamp(player(s).rep-0.5,0,100); return 'New date announced. A few fans grumble.'; }},
+   {label:'Launch anyway', desc:'Ship it as it is: half the boost, and early buyers notice the rough edges.', cost:()=>0,
+    resolve:s=>{ const p=player(s); if (!p.launch) return 'Nothing to launch.'; doLaunch(s,p,null,true); return 'It is out. Reviews are mixed.'; }},
+   {label:'Cancel the launch', desc:'Shelve it. The deposit is lost.', cost:()=>0, resolve:s=>cancelLaunch(s).msg||'Shelved.'},
+  ]},
+ {id:'price_war', cat:'Competition', choice:true, weight:()=>0,
+  title:'A price war',
+  text:(s,d)=>{ const r=s.companies.find(c=>c.id===d.rid); return `${r?r.name:'A rival'} cuts prices ${Math.round(d.cut*100)}% in ${CITY[d.cityId].name}, where you have ${(n=>n+' '+(n===1?IND(s).loc:IND(s).locs))(locsIn(player(s),d.cityId).length)}. They are betting you blink first. You can change your answer later on the Competition screen.`; },
+  data:()=>({}), options:[
+   {label:'Match their prices', desc:(s,d)=>`Discounts in ${CITY[d.cityId].name} only. About ${fmtMoney(Math.round(cityRevEst(s,player(s),d.cityId)*d.cut*0.9))} a month in lost margin while it lasts.`, cost:()=>0, resolve:s=>setWarResponse(s,'match').msg||'Too late.'},
+   {label:'Ignore them', desc:'Keep your prices and margins. Bargain hunters drift away until it ends.', cost:()=>0, resolve:s=>setWarResponse(s,'ignore').msg||'Too late.'},
+   {label:'Out-quality them', desc:'A push on service, training and freshness in that city. Keeps most customers without cutting prices.', cost:(s,d)=>warQualityCost(s,player(s),d.cityId),
+    resolve:s=>{ const W=player(s).war; if (!W) return 'Too late.'; if (!W.quality){ W.quality=true; for (const l of locsIn(player(s),W.cityId)) l.sat=clamp(l.sat+4,0,100); } return setWarResponse(s,'quality').msg; }},
+  ]},
+ {id:'ballot', cat:'City hall', choice:true, weight:()=>0,
+  title:(s,d)=>`On the ballot: ${BALLOTS.find(b=>b.id===d.bid).name.toLowerCase()}`,
+  text:(s,d)=>{ const B=BALLOTS.find(b=>b.id===d.bid); return `${CITY[d.cityId].name} votes in two months. ${B.desc} ${B.good?'It would help your business.':'It would hurt your business.'} Local businesses are being asked to pick a side.`; },
+  data:()=>({}), options:[
+   {label:'Campaign for it', desc:s=>`${fmtMoney(campaignCostBallot(s))} on ads and canvassing. Swings the odds a lot.`, cost:s=>campaignCostBallot(s),
+    resolve:(s,d)=>{ hallState(player(s)).ballots.push({id:d.bid, cityId:d.cityId, vote:s.t+2, side:'for'}); return 'Your campaign is under way.'; }},
+   {label:'Campaign against it', desc:s=>`${fmtMoney(campaignCostBallot(s))} on ads and canvassing. Swings the odds a lot.`, cost:s=>campaignCostBallot(s),
+    resolve:(s,d)=>{ hallState(player(s)).ballots.push({id:d.bid, cityId:d.cityId, vote:s.t+2, side:'against'}); return 'Your campaign is under way.'; }},
+   {label:'Stay out of it', desc:'Let the voters decide. A coin flip.', cost:()=>0,
+    resolve:(s,d)=>{ hallState(player(s)).ballots.push({id:d.bid, cityId:d.cityId, vote:s.t+2, side:'none'}); return 'You keep your head down.'; }},
   ]},
  {id:'labor_strike', cat:'People', choice:true, weight:()=>0,
   title:'The strike goes on',
@@ -9719,6 +9752,334 @@ function runShow(s,c,b,ctx){ const Sx=showState(c), B=BOOTHS[b.booth], TR=SHOW_T
 function showMonth(s,ctx){ const c=player(s); if (!c.alive || !c.shows) return; const Sx=c.shows;
   for (const b of Sx.booked.slice()) if (b.t<=s.t){ Sx.booked=Sx.booked.filter(x=>x!==b); runShow(s,c,b,ctx); } }
 function scouting(c,t){ return (c.scoutUntil||-1)>t; }
+/* ------------------------------ PRODUCT LAUNCHES -------------------- */
+// Plan a launch months ahead, build hype with teasers, then hit the date for a burst of sales (or slip and disappoint).
+const LAUNCH_SIZES = {
+  quiet:{name:'Quiet launch', cost:20000,  months:2, boost:0.05, aw:0.010, lvl:0, desc:'A press note, a social post and a sign in the window.'},
+  event:{name:'Launch event', cost:80000,  months:3, boost:0.09, aw:0.025, lvl:1, desc:'A launch party, invited press and samples for early buyers.'},
+  reveal:{name:'Big reveal',  cost:260000, months:4, boost:0.15, aw:0.050, lvl:2, desc:'A staged reveal, a countdown campaign and pre-orders.'},
+};
+const LAUNCH_ITEMS = {
+  coffee:['seasonal drink line','cold brew range','breakfast menu','reusable cup program'], food:['new signature burger','plant-based menu','breakfast menu','family meal deals'],
+  gym:['new class format','recovery studio','app-guided training plans'], sneakers:['signature running shoe','limited sneaker drop','trail range'], apps:['major app redesign','premium tier','AI assistant feature'],
+  drinks:['zero-sugar flavor','energy line','seasonal flavor'], cars:['new model year','certified pre-owned program','EV showroom'], grocery:['store-brand range','ready-meals counter','online ordering'],
+  hotels:['loyalty suites','rooftop bar concept','wellness package'], clothing:['spring collection','designer collaboration','basics line'], bakery:['sourdough range','holiday pastry box','gluten-free line'],
+  salon:['color studio service','men\'s grooming menu','bridal packages'], carwash:['ceramic coating service','premium detail tier','family wash plan'], brewery:['seasonal IPA','non-alcoholic range','barrel-aged series'],
+  petcare:['spa package','puppy training course','cat grooming service'], daycare:['STEM curriculum','after-school club','summer camp'], gamedev:['expansion pack','new game mode','cosmetic season'],
+  themepark:['night-time spectacular','new themed land','season pass tier'],
+};
+function launchItems(s){ return LAUNCH_ITEMS[s.industry] || ['new product line','new service','premium range']; }
+function plLaunchCost(s,k){ return Math.round(LAUNCH_SIZES[k].cost*priceLevel(s)*(1+stageReached(s)*0.35)/1000)*1000; }
+function teaserCost(s){ return Math.round(12000*priceLevel(s)*(1+stageReached(s)*0.35)/500)*500; }
+function launchWhy(s,k){ const p=player(s), L=LAUNCH_SIZES[k]; if (!L) return 'Pick a launch size';
+  if (p.launch) return 'One launch at a time';
+  if (s.t-(p.launchCD??-99)<6) return `Your last launch was ${s.t-p.launchCD} months ago. Give customers six months between launches`;
+  if (stageReached(s)<L.lvl) return `Opens once you are a ${SIZE_STAGES[L.lvl].name.toLowerCase()}`;
+  if (p.cash<plLaunchCost(s,k)*0.5) return 'Not enough cash for the deposit';
+  return null; }
+function planLaunch(s,k,item){ const p=player(s), why=launchWhy(s,k); if (why) return {ok:false, why};
+  const L=LAUNCH_SIZES[k], cost=plLaunchCost(s,k), name=launchItems(s)[+item||0]||launchItems(s)[0];
+  payNow(p,Math.round(cost*0.5),'marketing','Launch deposit');
+  p.launch={k, name, start:s.t, due:s.t+L.months, hype:0.3, teasers:0, cost, slips:0};
+  return {ok:true, msg:`${L.name} planned: your ${name} launches in ${dateLabel(s,s.t+L.months)}. Half the budget (${fmtMoney(Math.round(cost*0.5))}) is paid now, the rest at launch.`}; }
+function teaser(s){ const p=player(s), L=p.launch; if (!L) return {ok:false, why:'Nothing to tease'};
+  if (L.teasers>=3) return {ok:false, why:'Three teasers is plenty. More would spoil the surprise'};
+  if (L.due-s.t<1) return {ok:false, why:'Launch is this month'};
+  const c=teaserCost(s); if (p.cash<c) return {ok:false, why:'Not enough cash'};
+  payNow(p,c,'marketing','Launch teaser'); L.teasers++; L.hype=clamp(L.hype+0.22,0,1.5);
+  return {ok:true, msg:`Teaser out. Hype for the ${L.name} is building.`}; }
+function cancelLaunch(s){ const p=player(s); if (!p.launch) return {ok:false, why:'No launch planned'}; const n=p.launch.name; p.launch=null; p.rep=clamp(p.rep-1,0,100); p.launchCD=s.t;
+  return {ok:true, msg:`The ${n} is shelved. The deposit is gone, and a few fans are disappointed.`}; }
+function launchHitChance(s,p){ const L=p.launch; if (!L) return 0;
+  return clamp(0.62 + (p.execs.coo?0.12:0) + (p.execs.cto?0.05:0) + Math.min(0.1,techCount(p)*0.004) + (L.k==='quiet'?0.18:L.k==='reveal'?-0.08:0) + L.slips*0.25, 0.3, 0.97); }
+function doLaunch(s,p,ctx,half){ const L=p.launch, Z=LAUNCH_SIZES[L.k], hy=clamp(L.hype,0,1.5);
+  const rest=Math.round(L.cost*0.5); payNow(p,rest,'marketing','Launch');
+  const boost=Z.boost*(0.6+0.45*hy)*(half?0.5:1);
+  addMod(s,{kind:'attract', companyId:p.id, mult:1+boost, months:4, label:'Product launch: '+L.name});
+  for (const id in p.brand) p.brand[id].aw=clamp(p.brand[id].aw+(1-p.brand[id].aw)*Z.aw*(0.6+0.4*hy)*(half?0.5:1),0,0.98);
+  const pre=half?0:Math.round(Math.max(3000*priceLevel(s), ttmRev(s,p)/12*0.015)*hy*(L.k==='reveal'?2:L.k==='event'?1.3:0.8)/500)*500;
+  if (pre){ p.books.extraRevenue+=pre; p.books.extraCogs+=pre*0.35; }
+  p.rep=clamp(p.rep+(half?-2:1+hy*1.5),0,100); p.freshT=s.t; p.launchCD=s.t;
+  if (half) for (const l of openLocs(p)) l.sat=clamp(l.sat-3,0,100);
+  const text = half ? `${p.name} rushes out its ${L.name} before it is ready. Early buyers grumble about the rough edges.`
+    : `${p.name} launches its ${L.name}${pre?`: ${fmtMoney(pre)} of pre-orders and early sales`:''}.${hy>=1?' The launch is the talk of the industry.':''}`;
+  (p.launchLog ||= []).unshift({t:s.t, name:L.name, k:L.k, hit:!half, boost, pre}); p.launchLog=p.launchLog.slice(0,8);
+  addNews(s,text,'player',true); if (ctx) ctx.headlines.push({text,kind:'player',w:hy>=1?4:3});
+  p.launch=null; }
+function launchMonth(s,ctx){ const p=player(s), L=p.launch; if (!L) return;
+  L.hype=clamp(L.hype*0.96 + Math.min(0.06,(p.brand[p.home]||{aw:0}).aw*0.05),0,1.5);
+  if (s.t+1<L.due) return;   // the launch happens in the month it was planned for
+  if (s.pendingDecisions.some(d=>d.id==='launch_slip')) return;
+  if (chance(s,launchHitChance(s,p))) doLaunch(s,p,ctx,false);
+  else s.pendingDecisions.push({id:'launch_slip', t:s.t, data:{name:L.name}}); }
+
+/* ------------------------------ INDUSTRY AWARDS NIGHT --------------- */
+// Every November your industry holds its awards. Enter categories from July, campaign for votes, and win trophies.
+const AWARD_MONTH = 10, AWARD_OPEN = 6;
+const AWARD_CATS = [
+  {id:'newcomer', name:'Best newcomer',          st:0, max:1, spr:25, desc:'For young companies growing fast.', m:(s,c)=>growthOf(s,c)},
+  {id:'service',  name:'Customer service award', st:0, spr:10, desc:'The highest customer satisfaction in the trade.', m:(s,c)=>avgOf(openLocs(c),'sat')},
+  {id:'workplace',name:'Best place to work',     st:0, spr:12, desc:'The happiest, best-run teams.', m:(s,c)=>avgOf(openLocs(c),'morale')},
+  {id:'innovation',name:'Innovation award',      st:1, spr:12, desc:'The most ambitious research and new ideas.', m:(s,c)=>techCount(c)*3+(s.t-(c.freshT??-99)<=12?10:0)},
+  {id:'brand',    name:'Brand of the year',      st:2, spr:10, desc:'The best-loved name in the industry.', m:(s,c)=>c.rep+((c.brand&&c.brand[c.home])?c.brand[c.home].aw*40:0)},
+  {id:'company',  name:'Company of the year',    st:3, spr:12, desc:'The best all-round performance of the year.', m:(s,c)=>c.rep*0.5+growthOf(s,c)*0.6+avgOf(openLocs(c),'sat')*0.3},
+];
+const AWARD_CAMPAIGN = [0, 15000, 40000, 100000], AWARD_PUSH = [0, 0.15, 0.3, 0.5];
+function avgOf(L,k){ return L.length ? sum(L.map(l=>l[k]||0))/L.length : 50; }
+function growthOf(s,c){ if (c===player(s)){ const q=quarters(s); return q[0]&&q[4]&&q[4].rev>0 ? clamp((q[0].rev/q[4].rev-1)*100,-50,150) : 20; }
+  const h=c.hist||[]; const a=h[h.length-1], b=h[h.length-13]; return a&&b&&b.rev>0 ? clamp((a.rev/b.rev-1)*100,-50,150) : 15; }
+function awardYear(s){ return s.startYear+Math.floor(s.t/12); }
+function awardState(p){ return p.awn ||= {year:null, entries:{}, trophies:[], log:[]}; }
+function awardOpen(s){ const m=s.t%12; return m>=AWARD_OPEN && m<AWARD_MONTH; }
+function awardFee(s){ return Math.round(4000*priceLevel(s)*(1+stageReached(s)*0.4)/100)*100; }
+function awardCats(s){ const st=stageReached(s); return AWARD_CATS.map(c=>Object.assign({}, c, {why: st<c.st?`Open to companies that are at least a ${SIZE_STAGES[c.st].name.toLowerCase()}` : (c.max!=null && st>c.max)?'Only for companies in their first stages':null})); }
+function enterAward(s,id,lvl){ const p=player(s), A=awardState(p), cat=awardCats(s).find(c=>c.id===id);
+  if (!awardOpen(s)) return {ok:false, why:'Entries open in July and close at the end of October'};
+  if (!cat) return {ok:false, why:'No such category'}; if (cat.why) return {ok:false, why:cat.why};
+  if (A.year!==awardYear(s)){ A.year=awardYear(s); A.entries={}; }
+  lvl=clamp(+lvl||0,0,3); const prev=A.entries[id];
+  if (!prev && Object.keys(A.entries).length>=3) return {ok:false, why:'At most three categories a year'};
+  const cost=(prev?0:awardFee(s)) + Math.max(0,Math.round((AWARD_CAMPAIGN[lvl]-(prev?AWARD_CAMPAIGN[prev.lvl]:0))*priceLevel(s)));
+  if (prev && lvl<=prev.lvl) return {ok:false, why:'Your campaign is already at that level'};
+  if (p.cash<cost) return {ok:false, why:'Not enough cash'};
+  payNow(p,cost,'marketing','Industry awards');
+  A.entries[id]={lvl};
+  return {ok:true, msg:prev?`Campaign stepped up for ${cat.name}: ${fmtMoney(cost)}.`:`Entered for ${cat.name}${lvl?' with a voting campaign':''}: ${fmtMoney(cost)}.`}; }
+function awardsMonth(s,ctx){ const p=player(s), A=awardState(p);
+  if (s.t%12!==AWARD_MONTH || A.year!==awardYear(s) || !Object.keys(A.entries).length) return;
+  const rivals=s.companies.filter(c=>c!==p && c.alive).slice(0,6), wins=[], out=[];
+  for (const id in A.entries){ const cat=AWARD_CATS.find(c=>c.id===id); if (!cat) continue;
+    const field=rivals.map(r=>cat.m(s,r)), mine=cat.m(s,p), avg=field.length?sum(field)/field.length:mine, spr=cat.spr;
+    const me=(mine-avg)/spr + AWARD_PUSH[A.entries[id].lvl] + (rnd(s)-0.5)*0.8;
+    const them=field.map(v=>(v-avg)/spr+(rnd(s)-0.5)*0.8).concat([0.4+rnd(s)*0.9, 0.3+rnd(s)*0.9, 0.5+rnd(s)*0.8]);   // strong independents are nominated too
+    const rank=1+them.filter(v=>v>me).length;
+    if (rank===1){ wins.push(cat.name); A.trophies.unshift({year:A.year, cat:id, name:cat.name}); p.rep=clamp(p.rep+3,0,100); for (const l of openLocs(p)) l.morale=clamp(l.morale+2,0,100);
+      out.push({cat:cat.name, res:'won'}); }
+    else out.push({cat:cat.name, res:rank===2?'runner-up':'not placed'});
+    if (rank===2) p.rep=clamp(p.rep+1,0,100); }
+  if (wins.length){ addMod(s,{kind:'attract', companyId:p.id, mult:1+0.015*wins.length, months:6, label:'Award winner'}); p.awardGlow=s.t+12; }
+  A.log.unshift({year:A.year, out}); A.log=A.log.slice(0,6); A.entries={};
+  const text = wins.length ? `${p.name} wins ${wins.join(' and ')} at the ${IND(s).name} awards.` : `${p.name} goes home empty-handed from the ${IND(s).name} awards.`;
+  addNews(s,text,'player',wins.length>0); if (ctx) ctx.headlines.push({text,kind:'player',w:wins.length?4:2}); }
+
+/* ------------------------------ PRICE WARS -------------------------- */
+// A rival undercuts you in one of your cities. Match them (with discounts there), ignore them, or out-quality them.
+// The rival's prices really fall, so its margins suffer everywhere. Whoever runs low on cash first backs down.
+const WAR_RESP = {
+  match:  {name:'Match their prices', desc:'Run matching discounts in that city. You keep your customers, but every sale there earns less.'},
+  ignore: {name:'Ignore them',         desc:'Keep your prices. Bargain hunters drift to the rival until the war ends.'},
+  quality:{name:'Out-quality them',    desc:'A one-time push on service, training and freshness in that city. Customers stay for the better experience.'},
+};
+function warQualityCost(s,p,cityId){ return Math.round(18000*priceLevel(s)*Math.max(1,locsIn(p,cityId).filter(l=>l.status==='open').length)/1000)*1000; }
+function cityRevEst(s,c,cityId){ const L=openLocs(c); if (!L.length) return 0; const last=s.history.months[s.history.months.length-1];
+  return (last?last.rev:0)*L.filter(l=>l.cityId===cityId).length/L.length; }
+function warRival(s,p){ return p.war ? s.companies.find(c=>c.id===p.war.rid && c.alive) : null; }
+function startPriceWar(s,ctx){ const p=player(s); if (p.war || stageReached(s)<1 || s.t-(p.warCD??-99)<15 || isBrand(s)) return;
+  const cities=[...new Set(openLocs(p).map(l=>l.cityId))];
+  const cands=[]; for (const r of s.companies) if (r!==p && r.alive && r.ai) for (const cid of cities) if (openLocs(r).some(l=>l.cityId===cid))
+    cands.push({r, cid, w:(r.personality==='discounter'?3:r.personality==='giant'||r.personality==='scrappy'?1.2:0.5)*((r.rel??0)<-20?2:1)});
+  if (!cands.length || !chance(s,0.06*Math.min(2.5,cands.length/2+0.5))) return;
+  const c=weightedPick(s,cands,x=>x.w); if (!c) return;
+  const cut=Math.round((0.10+rnd(s)*0.10)*100)/100;
+  p.war={rid:c.r.id, cityId:c.cid, cut, t:s.t, months:0, resp:null, paid:0, quality:false};
+  s.pendingDecisions.push({id:'price_war', t:s.t, data:{rid:c.r.id, cityId:c.cid, cut}});
+  const text=`${c.r.name} slashes prices ${Math.round(cut*100)}% in ${CITY[c.cid].name}, aiming straight at ${p.name}.`;
+  addNews(s,text,'rival',true,c.r.id); if (ctx) ctx.headlines.push({text,kind:'rival',w:4}); }
+function setWarResponse(s,resp){ const p=player(s), W=p.war; if (!W) return {ok:false, why:'No price war'}; if (!WAR_RESP[resp]) return {ok:false, why:'Pick a response'};
+  if (resp==='quality' && !W.quality){ const cost=warQualityCost(s,p,W.cityId); if (p.cash<cost) return {ok:false, why:'Not enough cash'};
+    payNow(p,cost,'other','Price war: quality push'); W.quality=true; for (const l of locsIn(p,W.cityId)) l.sat=clamp(l.sat+4,0,100); }
+  W.resp=resp; return {ok:true, msg:{match:`You match their prices in ${CITY[W.cityId].name}.`, ignore:'You hold your prices and let them fight alone.', quality:`Service, training and freshness get a push in ${CITY[W.cityId].name}.`}[resp]}; }
+function offerTruce(s){ const p=player(s), W=p.war, r=warRival(s,p); if (!W||!r) return {ok:false, why:'No price war'};
+  if (W.truceT===s.t) return {ok:false, why:'You already asked this month'}; W.truceT=s.t;
+  const pr=clamp(0.15+W.months*0.06+(r.cash<0?0.3:0)+((r.rel??0)>0?0.1:0)-(r.personality==='discounter'?0.1:0),0.05,0.85);
+  if (chance(s,pr)){ endPriceWar(s,'truce'); return {ok:true, msg:`${r.name} agrees to a quiet truce. Prices drift back up.`}; }
+  r.rel=(r.rel??0)-3; return {ok:true, msg:`${r.name} says no. The war goes on.`}; }
+function endPriceWar(s,how,ctx){ const p=player(s), W=p.war, r=warRival(s,p); if (!W) return;
+  const won = how==='rival' && W.resp!=='ignore';
+  if (won){ p.rep=clamp(p.rep+2,0,100); addMod(s,{kind:'attract', companyId:p.id, cityId:W.cityId, mult:1.04, months:6, label:'Won the price war'}); }
+  if (how==='surrender' && r) addMod(s,{kind:'attract', companyId:r.id, cityId:W.cityId, mult:1.05, months:6, label:'Price war winner'});
+  const text = how==='rival' ? `${r?r.name:'The rival'} gives up its price war in ${CITY[W.cityId].name}.${won?` ${p.name} held its ground.`:''}`
+    : how==='truce' ? `${p.name} and ${r?r.name:'its rival'} call a truce in ${CITY[W.cityId].name}.` : how==='surrender' ? `${p.name} stops fighting the price war in ${CITY[W.cityId].name}.` : `The price war in ${CITY[W.cityId].name} burns out.`;
+  (p.warLog ||= []).unshift({t:s.t, rival:r?r.name:'a rival', city:W.cityId, months:W.months, how, won, paid:W.paid}); p.warLog=p.warLog.slice(0,6);
+  addNews(s,text,'player',true); if (ctx) ctx.headlines.push({text,kind:'player',w:3});
+  p.war=null; p.warCD=s.t; }
+function warMonth(s,ctx){ const p=player(s); if (!p.alive) return;
+  if (!p.war){ startPriceWar(s,ctx); return; }
+  const W=p.war, r=warRival(s,p);
+  if (!r || !locsIn(p,W.cityId).some(l=>l.status==='open')) return endPriceWar(s,'fizzle',ctx);
+  W.months++;
+  addMod(s,{kind:'attract', companyId:r.id, cityId:W.cityId, mult:1+W.cut*1.3, months:1, label:'Price war'});
+  if (W.resp==='match'){ const cost=Math.round(cityRevEst(s,p,W.cityId)*W.cut*0.9); payNow(p,cost,'other','Price war discounts'); W.paid+=cost;
+    addMod(s,{kind:'attract', companyId:p.id, cityId:W.cityId, mult:1+W.cut*1.3, months:1, label:'Matching discounts'}); }
+  else if (W.resp==='quality') addMod(s,{kind:'attract', companyId:p.id, cityId:W.cityId, mult:1+W.cut*0.75, months:1, label:'Quality push'});
+  const h=r.hist||[], ni=h.slice(-3).map(x=>x.ni||0), losing=ni.length>=2 && ni.every(v=>v<0);
+  const give=clamp(0.04*W.months+(losing?0.18:0)+(r.cash<0?0.3:0)+(W.resp==='match'?0.06:W.resp==='quality'?0.04:-0.02),0,0.85);
+  if (W.months>=10 || (W.months>=2 && chance(s,give))) endPriceWar(s,'rival',ctx); }
+
+/* ------------------------------ CITY HALL --------------------------- */
+// Permits, council meetings and ballot measures. A good relationship with city hall gets new locations open on time.
+function cityStrict(cityId){ const c=CITY[cityId]; return clamp(0.15+(c.pop||3)/40+((c.rent||1)-1)*0.35,0.1,0.85); }
+function hallState(p){ return p.hall ||= {rel:{}, attend:{}, exp:{}, ballots:[], delays:[], log:[]}; }
+function hallRel(p,cityId){ return (p.hall&&p.hall.rel[cityId]) ?? 40; }
+function councilCost(s){ return Math.round(2500*priceLevel(s)/100)*100; }
+function expediterCost(s){ return Math.round(15000*priceLevel(s)/500)*500; }
+function setCouncil(s,cityId,on){ const p=player(s), H=hallState(p); if (!CITY[cityId]) return {ok:false, why:'No such city'};
+  if (on){ H.attend[cityId]=true; return {ok:true, msg:`Your team will attend council meetings in ${CITY[cityId].name}: ${fmtMoney(councilCost(s))} a month.`}; }
+  delete H.attend[cityId]; return {ok:true, msg:`You stop sending people to ${CITY[cityId].name} council meetings.`}; }
+function hireExpediter(s,cityId){ const p=player(s), H=hallState(p), c=expediterCost(s);
+  if (H.exp[cityId]) return {ok:false, why:'You already have an expediter lined up there'}; if (p.cash<c) return {ok:false, why:'Not enough cash'};
+  payNow(p,c,'other','Permit expediter'); H.exp[cityId]=true;
+  return {ok:true, msg:`A permit expediter in ${CITY[cityId].name} will walk your next build through city hall.`}; }
+function permitOdds(s,p,cityId){ const st=cityStrict(cityId), rel=hallRel(p,cityId), ex=!!(p.hall&&p.hall.exp[cityId]);
+  return {chance:clamp(st*(1.1-rel/100)*0.6*(ex?0.4:1),0.02,0.6), max:ex?1:st>0.55?4:st>0.35?3:2}; }
+function permitCheck(s,p,loc){ if (isBrand(s) || loc.popup) return 0; const H=hallState(p), o=permitOdds(s,p,loc.cityId);
+  const ex=!!H.exp[loc.cityId]; if (ex) delete H.exp[loc.cityId];
+  if (!chance(s,o.chance)) return 0;
+  const m=rint(s,1,o.max); loc.buildLeft+=m; loc.permitDelay=m;
+  H.delays.unshift({t:s.t, cityId:loc.cityId, months:m}); H.delays=H.delays.slice(0,8);
+  addNews(s,`Permits hold up ${p.name}'s new ${IND(s).loc} in ${CITY[loc.cityId].name}: it opens ${m} month${m>1?'s':''} late.`,'player',m>=3);
+  return m; }
+const BALLOTS = [
+  {id:'minwage', name:'Minimum wage increase', good:false, desc:'Raises the local minimum wage. Labor costs rise for every business in the city.', fx:{kind:'cogs', mult:1.03}, inds:null},
+  {id:'sugar',   name:'Sugary drinks tax',     good:false, desc:'A tax on sweet drinks. Fewer customers for food and drink businesses.', fx:{kind:'demand', mult:0.97}, inds:['coffee','food','bakery','drinks','brewery','grocery','themepark']},
+  {id:'transit', name:'Downtown transit levy', good:true,  desc:'Pays for new transit lines. More people out and about, and more customers.', fx:{kind:'demand', mult:1.03}, inds:null},
+  {id:'zoning',  name:'Zoning reform',         good:true,  desc:'Faster approvals for new businesses. Permits get easier for everyone.', fx:{kind:'zoning'}, inds:null},
+  {id:'tourism', name:'Tourism tax',           good:false, desc:'A tax on visitors. Fewer tourists for hotels and attractions.', fx:{kind:'demand', mult:0.96}, inds:['hotels','themepark']},
+  {id:'parking', name:'Parking overhaul',      good:false, desc:'Removes street parking downtown. Harder to drive in for a quick stop.', fx:{kind:'demand', mult:0.98}, inds:['carwash','cars','grocery','coffee']},
+];
+function campaignCostBallot(s){ return Math.round(30000*priceLevel(s)/1000)*1000; }
+function hallMonth(s,ctx){ const p=player(s); if (!p.alive || isBrand(s)) return; const H=hallState(p);
+  const cities=[...new Set(p.locations.map(l=>l.cityId))];
+  for (const cid of cities){ const att=!!H.attend[cid], r=hallRel(p,cid);
+    if (att) payNow(p,councilCost(s),'overhead','City council meetings');
+    H.rel[cid]=clamp(att ? r+4 : r>40 ? r-0.5 : r<40 ? r+0.5 : r,0,100); }   // without visits, relationships drift back to neutral
+  for (const cid of Object.keys(H.attend)) if (!cities.includes(cid)) delete H.attend[cid];
+  // votes come in
+  for (const B of H.ballots.slice()) if (B.vote<=s.t){ H.ballots=H.ballots.filter(x=>x!==B); const D=BALLOTS.find(x=>x.id===B.id);
+    const pr=clamp(0.5+(B.side==='for'?0.25:B.side==='against'?-0.25:0)+(hallRel(p,B.cityId)-50)/500,0.1,0.9), pass=chance(s,pr);
+    if (pass){ if (D.fx.kind==='zoning') H.rel[B.cityId]=clamp(hallRel(p,B.cityId)+20,0,100); else addMod(s,{kind:D.fx.kind, cityId:B.cityId, mult:D.fx.mult, months:36, label:D.name}); }
+    const mine = B.side==='none' ? null : (B.side==='for')===pass;
+    H.log.unshift({t:s.t, cityId:B.cityId, name:D.name, pass, side:B.side, won:mine}); H.log=H.log.slice(0,8);
+    const text=`${CITY[B.cityId].name} voters ${pass?'pass':'reject'} the ${D.name.toLowerCase()}.`;
+    addNews(s,text,'market',B.side!=='none'); if (ctx && B.side!=='none') ctx.headlines.push({text,kind:'market',w:3}); }
+  // a new measure on the ballot
+  if (!H.ballots.length && cities.length && s.t-(H.lastBallot??-99)>=8 && chance(s,0.07)){
+    const opts=BALLOTS.filter(b=>!b.inds || b.inds.includes(s.industry)); const D=pick(s,opts), cid=pick(s,cities);
+    H.lastBallot=s.t; s.pendingDecisions.push({id:'ballot', t:s.t, data:{bid:D.id, cityId:cid}}); } }
+
+/* ------------------------------ MOBILE ORDERING --------------------- */
+// Order-ahead for cafés, restaurants and bakeries: shorter lines, more orders at the rush, data on your regulars.
+const MO_INDS = ['coffee','food','bakery'];
+const MO_MODES = {
+  platform:{name:'Join an ordering platform', share:0.15, fee:0.12, draw:1.03, cap:1.05, desc:'Live next month. The platform takes 12% of every app order.'},
+  own:     {name:'Build your own app',        share:0.24, fee:0.03, draw:1.05, cap:1.07, months:5, desc:'Takes five months to build. Only card fees and hosting after that, and you own the data on your regulars.'},
+};
+function moOn(s){ return MO_INDS.includes(s.industry); }
+function moBuildCost(s){ return Math.round(160000*priceLevel(s)*(1+stageReached(s)*0.3)/1000)*1000; }
+function moState(p){ return p.mo ||= {mode:null, build:null, months:0}; }
+function moWhy(s,mode){ const p=player(s), M=moState(p); if (!moOn(s)) return 'Not in this business';
+  if (mode==='platform'){ if (M.mode==='platform') return 'Already on a platform'; if (M.mode==='own') return 'Your own app is live'; return null; }
+  if (mode==='own'){ if (M.mode==='own') return 'Your app is live'; if (M.build) return 'Already being built'; if (stageReached(s)<1) return 'Opens once you are a small business';
+    if (p.cash<moBuildCost(s)) return 'Not enough cash'; return null; }
+  return 'Unknown'; }
+function startMobile(s,mode){ const p=player(s), M=moState(p), why=moWhy(s,mode); if (why) return {ok:false, why};
+  if (mode==='platform'){ M.mode='platform'; M.since=s.t; return {ok:true, msg:'You sign up with an ordering platform. App orders start next month.'}; }
+  const c=moBuildCost(s); p.cash-=c; p.books.capex+=c; M.build={left:MO_MODES.own.months, cost:c};
+  return {ok:true, msg:`Your own ordering app is in development: ${fmtMoney(c)}. Ready in ${MO_MODES.own.months} months.`}; }
+function stopMobile(s){ const p=player(s), M=moState(p); if (!M.mode) return {ok:false, why:'Not live'}; const was=M.mode; M.mode=null; M.months=0;
+  return {ok:true, msg: was==='own'?'You switch off your app. Regulars go back to waiting in line.':'You leave the platform.'}; }
+function mobileMonth(s){ const p=player(s); if (!p.alive || !moOn(s) || !p.mo) return; const M=p.mo;
+  if (M.build){ M.build.left--; if (M.build.left<=0){ M.build=null; M.mode='own'; M.since=s.t; M.months=0; addNews(s,`${p.name} launches its own order-ahead app.`,'player',true); } }
+  if (!M.mode) return; const D=MO_MODES[M.mode]; M.months++;
+  const ramp=Math.min(1,M.months/4), last=s.history.months[s.history.months.length-1], rev=last?last.rev:0;
+  addMod(s,{kind:'attract', companyId:p.id, mult:1+(D.draw-1)*ramp+(M.mode==='own'?Math.min(0.02,M.months*0.002):0), months:1, label:'Mobile ordering'});
+  addMod(s,{kind:'capacity', companyId:p.id, mult:1+(D.cap-1)*ramp, months:1, label:'Mobile ordering'});
+  const fee=Math.round(rev*D.share*ramp*D.fee + (M.mode==='own'?2500*priceLevel(s):0));
+  if (fee>0) payNow(p,fee,'overhead',M.mode==='own'?'App hosting and card fees':'Ordering platform commission');
+  M.lastFee=fee; }
+
+/* ------------------------------ ESPORTS TEAM ------------------------ */
+// Game studios can run a team that plays their own games. Winning seasons bring players; losing ones cost money.
+const ES_SEASON = 6;
+function esOn(s){ return s.industry==='gamedev'; }
+function esState(p){ return p.es ||= {on:false, roster:[], market:[], mktT:-99, fans:0, season:null, results:[], trophies:0, nid:1}; }
+function esFoundCost(s){ return Math.round(60000*priceLevel(s)/1000)*1000; }
+function esWhy(s){ const p=player(s), E=esState(p); if (!esOn(s)) return 'Only game studios run esports teams';
+  if (E.on) return 'You already have a team'; if (stageReached(s)<1) return 'Opens once you are a small business';
+  if (p.cash<esFoundCost(s)) return 'Not enough cash'; return null; }
+function esPlayer(s,E,q){ const sk=clamp(Math.round(q+(rnd(s)-0.5)*30),30,98); return {id:'es'+(E.nid++), name:pick(s,FIRST)+' "'+pick(s,['Viper','Nova','Echo','Blitz','Ghost','Rook','Pixel','Raven','Zero','Atlas','Kite','Jinx'])+'" '+pick(s,LAST), skill:sk, age:rint(s,17,27),
+  salary:Math.round((1500+Math.pow(sk/50,3)*2500)*priceLevel(s)/100)*100}; }
+function esMarket(s){ const p=player(s), E=esState(p); if (!E.market.length || s.t-E.mktT>=3){ E.mktT=s.t; E.market=[0,1,2,3,4].map(()=>esPlayer(s,E,50+E.fans/20000+rnd(s)*15)); } return E.market; }
+function foundTeam(s){ const p=player(s), E=esState(p), why=esWhy(s); if (why) return {ok:false, why};
+  payNow(p,esFoundCost(s),'marketing','Esports team setup'); E.on=true; E.since=s.t; esMarket(s);
+  return {ok:true, msg:'Your esports team is founded. Sign five players to enter the league.'}; }
+function signEs(s,id){ const p=player(s), E=esState(p); if (!E.on) return {ok:false, why:'Found a team first'}; if (E.roster.length>=7) return {ok:false, why:'Roster is full (seven players)'};
+  const x=E.market.find(m=>m.id===id); if (!x) return {ok:false, why:'That player has signed elsewhere'};
+  const fee=x.salary*3; if (p.cash<fee) return {ok:false, why:'Not enough cash for the signing bonus'};
+  payNow(p,fee,'hiring','Esports signing bonus'); E.market=E.market.filter(m=>m!==x); E.roster.push(x);
+  return {ok:true, msg:`${x.name} signs for ${fmtMoney(x.salary)} a month (bonus ${fmtMoney(fee)}).`}; }
+function releaseEs(s,id){ const p=player(s), E=esState(p), x=E.roster.find(m=>m.id===id); if (!x) return {ok:false, why:'Not on the roster'};
+  payNow(p,x.salary,'hiring','Esports contract buyout'); E.roster=E.roster.filter(m=>m!==x); return {ok:true, msg:`${x.name} is released.`}; }
+function esTeamSkill(E){ const top=E.roster.slice().sort((a,b)=>b.skill-a.skill).slice(0,5); return top.length<5 ? 0 : sum(top.map(x=>x.skill))/5; }
+function esMonth(s,ctx){ const p=player(s); if (!p.alive || !esOn(s) || !p.es || !p.es.on) return; const E=p.es;
+  const pay=sum(E.roster.map(x=>x.salary)); if (pay) payNow(p,pay,'salaries','Esports salaries');
+  const spons=Math.round(E.fans*0.04*priceLevel(s)); if (spons>0){ p.books.extraRevenue+=spons; }
+  E.lastSpons=spons;
+  if (E.roster.length<5){ E.fans=Math.max(0,Math.round(E.fans*0.97)); return; }
+  if (!E.season) E.season={start:s.t, w:0, l:0};
+  const ts=esTeamSkill(E), league=58+Math.min(15,s.t/24);
+  for (let i=0;i<4;i++){ if (chance(s,clamp(0.5+(ts-league)/60,0.08,0.92))) E.season.w++; else E.season.l++; }
+  E.fans=Math.max(0,Math.round(E.fans*0.99 + (E.season.w-E.season.l)*300));
+  for (const x of E.roster) if (chance(s,0.15)) x.skill=clamp(x.skill+(x.age<23?2:x.age>25?-1:1),30,99);
+  if (s.t-E.season.start+1>=ES_SEASON){ const n=E.season.w+E.season.l, pct=n?E.season.w/n:0, place=pct>=0.75?1:pct>=0.62?2:pct>=0.5?4:pct>=0.38?6:8;
+    const prize=Math.round(([0,250000,120000,0,50000,0,15000,0,0][place]||0)*priceLevel(s));
+    if (prize) p.books.extraRevenue+=prize;
+    E.fans=Math.round(E.fans*(place<=2?1.35:place<=4?1.1:0.85)+ (place===1?20000:0));
+    if (place===1) E.trophies++;
+    const boost=place<=2?0.06:place<=4?0.025:place>=8?-0.01:0;
+    if (boost) addMod(s,{kind:'attract', companyId:p.id, mult:1+boost, months:4, label:'Esports season'});
+    for (const x of E.roster) x.age+=0.5;
+    E.results.unshift({t:s.t, w:E.season.w, l:E.season.l, place, prize}); E.results=E.results.slice(0,8); E.season=null;
+    const text=place===1?`${p.name}'s esports team wins the league title!`:place<=4?`${p.name}'s esports team finishes ${['','1st','2nd','3rd','4th'][place]} in the league.`:`${p.name}'s esports team has a losing season.`;
+    addNews(s,text,'player',place<=2); if (ctx) ctx.headlines.push({text,kind:'player',w:place===1?4:2}); } }
+
+/* ------------------------------ PARK HOTELS ------------------------- */
+// Theme parks can build a resort hotel next door: guests stay for days, packages fill rooms, and the off-season perks up.
+const HOTEL_SIZES = {
+  lodge:   {name:'Park lodge',     rooms:120, cost:2.6e6, months:8,  lvl:0, desc:'A comfortable lodge at the gates.'},
+  resort:  {name:'Resort hotel',   rooms:340, cost:8e6,   months:12, lvl:1, desc:'Pools, restaurants and a shuttle to the front gate.'},
+  flagship:{name:'Flagship resort',rooms:800, cost:22e6,  months:18, lvl:2, desc:'A destination in itself: themed towers, a spa and a convention wing.'},
+};
+const HOTEL_THEMES = {
+  standard:{name:'Standard rooms', cost:1,    adr:1,    draw:1,    desc:'Clean, comfortable, good value.'},
+  themed:  {name:'Themed rooms',   cost:1.15, adr:1.25, draw:1.25, desc:'Rooms dressed in your park\'s stories. Families love them.'},
+  luxury:  {name:'Luxury suites',  cost:1.4,  adr:1.65, draw:1.1,  desc:'Suites, butlers and a rooftop. Fewer families, bigger bills.'},
+};
+function hotelOn(s){ return s.industry==='themepark'; }
+function hotelCost(s,size,theme){ return Math.round(HOTEL_SIZES[size].cost*HOTEL_THEMES[theme].cost*priceLevel(s)*(CITY[player(s).home]?1:1)/10000)*10000; }
+function hotelWhy(s,locId,size,theme){ const p=player(s), loc=p.locations.find(l=>l.id===locId); if (!hotelOn(s)) return 'Only theme parks build park hotels';
+  if (!loc || loc.status!=='open') return 'Pick an open park'; if (loc.hotel) return 'This park already has a hotel';
+  if (!HOTEL_SIZES[size] || !HOTEL_THEMES[theme]) return 'Pick a size and a style';
+  if (stageReached(s)<HOTEL_SIZES[size].lvl) return `Opens once you are a ${SIZE_STAGES[HOTEL_SIZES[size].lvl].name.toLowerCase()}`;
+  if (p.cash<hotelCost(s,size,theme)) return 'Not enough cash'; return null; }
+function buildHotel(s,locId,size,theme){ const p=player(s), why=hotelWhy(s,locId,size,theme); if (why) return {ok:false, why};
+  const loc=p.locations.find(l=>l.id===locId), cost=hotelCost(s,size,theme), Z=HOTEL_SIZES[size];
+  p.cash-=cost; p.books.capex+=cost; loc.equipCost+=cost;
+  loc.hotel={size, theme, rooms:Z.rooms, done:s.t+Z.months, pkg:true, cost, occ:0};
+  addNews(s,`${p.name} breaks ground on a ${Z.name.toLowerCase()} next to its ${CITY[loc.cityId].name} park.`,'player',true);
+  return {ok:true, msg:`${Z.name} under construction: ${fmtMoney(cost)}. It opens in ${dateLabel(s,s.t+Z.months)}.`}; }
+function setHotelPkg(s,locId,on){ const loc=player(s).locations.find(l=>l.id===locId); if (!loc||!loc.hotel) return {ok:false, why:'No hotel'}; loc.hotel.pkg=!!on;
+  return {ok:true, msg:on?'Ticket-and-room packages are on sale.':'Rooms and tickets are sold separately.'}; }
+function hotelLive(s,loc){ return !!(loc.hotel && s.t>=loc.hotel.done); }
+function hotelMonth(s,ctx){ const p=player(s); if (!p.alive || !hotelOn(s)) return;
+  for (const loc of openLocs(p)){ const H=loc.hotel; if (!H) continue;
+    if (s.t===H.done){ addNews(s,`${p.name}'s ${HOTEL_SIZES[H.size].name.toLowerCase()} opens its doors in ${CITY[loc.cityId].name}.`,'player',true); }
+    if (!hotelLive(s,loc)) continue;
+    const T=HOTEL_THEMES[H.theme], season=inSeason(s), occ=clamp((season?0.82:0.5)+(H.pkg?0.1:0)+(loc.sat-60)/400,0.25,0.97);
+    const adr=170*T.adr*priceLevel(s)*(H.pkg?0.92:1), rev=Math.round(H.rooms*30*occ*adr);
+    p.books.extraRevenue+=rev; p.books.extraCogs+=rev*0.58; H.occ=occ; H.lastRev=rev;
+    const pull=Math.min(0.25,(H.rooms/420)*(season?0.04:0.13)*T.draw*(H.pkg?1.3:1));
+    addMod(s,{kind:'attract', companyId:p.id, locId:loc.id, mult:1+pull, months:1, label:'Park hotel'}); } }
 /* ------------------------------ OPENING HOURS ----------------------- */
 // Each location keeps its own hours. Longer hours pull customers from rivals and give the place more time to serve them,
 // but every extra hour needs a crew, the lights on and machines running. Hotels never close, so they have no setting.
@@ -10549,6 +10910,12 @@ const ACHIEVEMENTS = [
   {id:'cities5', name:'Road Trip', desc:'Locations in five cities.', kinds:['store'], test:(s,p)=>new Set(openLocs(p).map(l=>l.cityId)).size>=5},
   {id:'cities15', name:'Coast to Coast', desc:'Locations in 15 cities.', kinds:['store'], test:(s,p)=>new Set(openLocs(p).map(l=>l.cityId)).size>=15},
   {id:'leader', name:'Market Leader', desc:'The biggest market share in your hometown.', test:(s,p)=>{ const m=s.lastShares||{}; const mine=m[p.id]||0; return mine>0.05 && s.companies.every(c=>c.isPlayer||!c.alive||(m[c.id]||0)<mine); }},
+  {id:'trophy', name:'And the Award Goes To', desc:'Win a category at your industry\'s awards night.', test:(s,p)=>((p.awn||{}).trophies||[]).length>0},
+  {id:'trophy5', name:'Trophy Cabinet', desc:'Win five industry awards.', test:(s,p)=>((p.awn||{}).trophies||[]).length>=5},
+  {id:'launch_hit', name:'Right on Time', desc:'Hit the date on a big reveal launch.', test:(s,p)=>(p.launchLog||[]).some(x=>x.hit&&x.k==='reveal')},
+  {id:'war_won', name:'Blinked First? Not You', desc:'Make a rival give up a price war you fought back in.', test:(s,p)=>(p.warLog||[]).some(x=>x.won)},
+  {id:'es_title', name:'League Champions', desc:'Win an esports league title.', test:(s,p)=>((p.es||{}).trophies||0)>0},
+  {id:'park_hotel', name:'Stay the Night', desc:'Open a hotel next to one of your parks.', test:(s,p)=>p.locations.some(l=>l.hotel && s.t>=l.hotel.done)},
   {id:'price_war', name:'Price War Survivor', desc:'Stay profitable for six months while a rival undercuts you by 15% or more.', test:(s,p,h)=>(s.flags||{}).priceWar>=6},
   {id:'outlast', name:'Last One Standing', desc:'Outlive a rival that goes bankrupt.', test:(s)=>s.companies.some(c=>!c.isPlayer&&!c.alive&&!c.acquiredBy)},
   {id:'acquirer', name:'Acquirer', desc:'Buy a rival.', test:(s,p)=>s.companies.some(c=>c.acquiredBy===p.id)},
@@ -10853,6 +11220,7 @@ function endMonth(s){
   if (p.alive) succMonth(s,ctx);   // the successor trains; the new CEO's first two years are judged
   if (p.alive) recallMonth(s,ctx);   // hidden defects may come out; new ones may turn up
   if (p.alive) showMonth(s,ctx);   // trade shows booked for this month happen
+  if (p.alive){ launchMonth(s,ctx); awardsMonth(s,ctx); warMonth(s,ctx); hallMonth(s,ctx); mobileMonth(s); esMonth(s,ctx); hotelMonth(s,ctx); }   // launches, awards night, price wars, city hall, app orders, esports, park hotels
   weatherMonth(s,ctx);   // storms form, warned ones arrive, insurers pay out
   reviewsMonth(s,ctx);   // this month's customers leave their reviews
   celebMonth(s,ctx);   // fame drifts, scandals break, deals come up for renewal
@@ -11624,7 +11992,15 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   DELIVERY_TIERS, delivFit, delivWhy, setDelivery, negotiateWhy, negotiateOdds, negotiateDelivery, delivCalc, delivScale,
   SPONSOR_KINDS, sponsCities, sponsFee, sponsName, sponsorWhy, signSponsor, dropSponsor, sponsExitFee, sponsorMonthly,
   ACADEMY_TIERS, ACADEMY_FOCUS, acadWhy, setAcademy, acadFx, acadCost, acadScale,
-  promiseCatalog, PROMISES, rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, MERGE_PREMIUMS, rivalWorth, playerWorth, rivalDebt, mergeWhy, mergeTerms, proposeMerger, completeMerger, resolveCulture, absorbRival, ESOP_MGR_PCT, ESOP_SWAP, esopState, esopVal, vestFrac, grantsFor, personEquity, esopBoost, swapPayWhy, swapPay, refreshWhy, refreshPct, refreshGrant, setMgrPlan, staffGrantWhy, staffGrant, esopMonth, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
+  promiseCatalog, PROMISES,
+  LAUNCH_SIZES, launchItems, plLaunchCost, teaserCost, launchWhy, planLaunch, teaser, cancelLaunch, launchHitChance,
+  AWARD_CATS, AWARD_CAMPAIGN, AWARD_MONTH, AWARD_OPEN, awardCats, awardFee, awardOpen, enterAward, awardState, awardYear,
+  WAR_RESP, warRival, setWarResponse, offerTruce, endPriceWar, warQualityCost, cityRevEst,
+  cityStrict, hallState, hallRel, councilCost, expediterCost, setCouncil, hireExpediter, permitOdds, BALLOTS,
+  MO_MODES, moOn, moBuildCost, moState, moWhy, startMobile, stopMobile,
+  esOn, esState, esWhy, esFoundCost, esMarket, foundTeam, signEs, releaseEs, esTeamSkill, ES_SEASON,
+  HOTEL_SIZES, HOTEL_THEMES, hotelOn, hotelCost, hotelWhy, buildHotel, setHotelPkg, hotelLive,
+  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, MERGE_PREMIUMS, rivalWorth, playerWorth, rivalDebt, mergeWhy, mergeTerms, proposeMerger, completeMerger, resolveCulture, absorbRival, ESOP_MGR_PCT, ESOP_SWAP, esopState, esopVal, vestFrac, grantsFor, personEquity, esopBoost, swapPayWhy, swapPay, refreshWhy, refreshPct, refreshGrant, setMgrPlan, staffGrantWhy, staffGrant, esopMonth, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
@@ -12382,7 +12758,7 @@ function renderOps(){
   </div>
   <div class="sp"></div>${delegNote('cfo','suppliers','supplier contracts')}${supplyCard()}
   <div class="sp"></div>${govCard()}
-  <div class="sp"></div>${recallCard()}${wxCard()}${(()=>{ const x=gameCard()+ridesCard()+dcCard()+catCard()+inspCard()+delivCard(); return x?x.replace(/<div class="card">/g,'<div class="sp"></div><div class="card">'):''; })()}`;
+  <div class="sp"></div>${recallCard()}${wxCard()}${(()=>{ const x=moCard()+esCard()+gameCard()+ridesCard()+hotelCard()+dcCard()+catCard()+inspCard()+delivCard(); return x?x.replace(/<div class="card">/g,'<div class="sp"></div><div class="card">'):''; })()}`;
 }
 /* ---- industry signature panels ---- */
 function renderSignature(){
@@ -12626,6 +13002,7 @@ function renderMkt(){
   <div class="sp"></div>${sponsCard()}
   <div class="sp"></div>${reviewsCard()}
   <div class="sp"></div>${celebCard()}
+  <div class="sp"></div>${launchCard()}
   <div class="sp"></div>${showCard()}
   <div class="sp"></div>${segmentCard()}
   <div class="sp"></div>${identityCard()}`;
@@ -12986,7 +13363,7 @@ function renderLocList(){
     </tbody></table></div>
     <p class="hint" style="margin-bottom:0">Profit is four-wall profit: before marketing, head office, interest and taxes.</p></div>
   ${sel? `<div class="sp"></div>`+locDetail(sel,m):''}
-  <div class="sp"></div>${popupCard()}${hoursCard()}`;
+  <div class="sp"></div>${popupCard()}${hoursCard()}${(()=>{ const x=hallCard(); return x?'<div class="sp"></div>'+x:''; })()}`;
 }
 function locDetail(l,m){
   const p=P(), ind=IND(), L=l.last||{}, r=m.locs[l.id];
@@ -13433,6 +13810,146 @@ function tsAction(d){
   if (d.ts==='book') return r(BE.bookShow(S,d.id,d.v,tsGoal));
   if (d.ts==='cancel') return r(BE.cancelShow(S,d.id));
 }
+/* ------------------------------ GAMEPLAY BATCH (UI) ----------------- */
+const actR=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');
+const logList=(arr,f)=>arr&&arr.length?`<ul class="dlglog">${arr.map(x=>`<li><span class="hint">${esc(dateLabel(S,x.t))}</span> · ${f(x)}</li>`).join('')}</ul>`:'';
+let plItem=0;
+function launchCard(){
+  const p=P(), L=p.launch, items=BE.launchItems(S);
+  if (L){ const left=L.due-S.t, hc=BE.launchHitChance(S,p), hy=Math.min(1.5,L.hype);
+    return `<div class="card"><h3>Product launch<span class="r">${left<=1?'this month':`in ${left} months`}</span></h3>
+      <div class="kv" style="max-width:480px"><div class="k">Launching</div><div class="v"><b>${esc(L.name)}</b> · ${esc(BE.LAUNCH_SIZES[L.k].name)}</div>
+        <div class="k">Launch date</div><div class="v">${esc(dateLabel(S,L.due))}${L.slips?` <span class="warn">(delayed ${L.slips}×)</span>`:''}</div>
+        <div class="k">${T('Hype','How excited customers and press are. More hype means a bigger burst of sales and more pre-orders. It fades a little each month; teasers build it.')}</div><div class="v"><div class="meter ${hy>=1?'good':''}" style="width:160px;display:inline-block;vertical-align:middle"><i style="width:${Math.round(hy/1.5*100)}%"></i></div> ${Math.round(hy*100)}</div>
+        <div class="k">${T('On time','The chance your team has it ready on the date. A COO, a CTO and research help; quiet launches are easier, big reveals harder.')}</div><div class="v ${hc>=0.75?'good':hc<0.55?'warn':''}">${fmtPct(hc,0)}</div>
+        <div class="k">Still to pay</div><div class="v">${fmtMoney(Math.round(L.cost*0.5))} at launch</div></div>
+      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button class="btn sm primary" data-plx="tease" ${L.teasers>=3||left<1?'disabled':''} data-tip="Build hype: a sneak peek, a countdown or a leak. Up to three.">Release a teaser · ${fmtMoney(BE.teaserCost(S))}</button>
+        <span class="hint">${L.teasers}/3 teasers out</span><span style="flex:1"></span>
+        <button class="btn sm" data-plx="cancel" data-tip="Shelve it. The deposit is lost.">Cancel launch</button></div></div>`; }
+  const sel=`<select data-plitem>${items.map((x,i)=>`<option value="${i}" ${i===plItem?'selected':''}>${esc(x[0].toUpperCase()+x.slice(1))}</option>`).join('')}</select>`;
+  const opts=Object.entries(BE.LAUNCH_SIZES).map(([k,Z])=>{ const w=BE.launchWhy(S,k), c=BE.plLaunchCost(S,k);
+    return `<div class="sponsopt"><div><b>${esc(Z.name)}</b> <span class="hint">${Z.months} months to prepare</span><div class="hint">${esc(Z.desc)} Up to ${Math.round(Z.boost*100*1.3)}% more customers for four months.</div></div>
+      <button class="btn sm" data-plx="plan" data-k="${k}" ${w?'disabled':''} data-tip="${esc(w?w+'.':'Half now, half on launch day.')}">${fmtMoney(c)}</button></div>`; }).join('');
+  return `<div class="card"><h3>Product launch<span class="r">${sel}</span></h3>
+    <p class="hint" style="margin-top:0">Announce something new, build hype with teasers, then hit the date for a burst of sales and pre-orders. Slip, and you will have to delay or ship it rough.</p>
+    <div class="sponsopts">${opts}</div>
+    ${(p.launchLog||[]).length?`<h4 style="margin:12px 0 6px">Past launches</h4>`+logList(p.launchLog.slice(0,4),x=>`${esc(x.name)} · ${x.hit?`<span class="good">on time</span>${x.pre?`, ${fmtMoney(x.pre)} pre-orders`:''}`:'<span class="warn">rushed out</span>'}`):''}</div>`;
+}
+function plAction(d){ const p=P();
+  if (d.plx==='plan'){ const Z=BE.LAUNCH_SIZES[d.k], name=BE.launchItems(S)[plItem]; return askConfirm(`Plan a ${Z.name.toLowerCase()}?`,`Your ${name} launches in ${Z.months} months. ${fmtMoney(Math.round(BE.plLaunchCost(S,d.k)/2))} now and the same on launch day.`,()=>actR(BE.planLaunch(S,d.k,plItem)),'Plan launch'); }
+  if (d.plx==='tease') return actR(BE.teaser(S));
+  if (d.plx==='cancel') return askConfirm('Cancel the launch?','The deposit is lost and a few fans will be disappointed.',()=>actR(BE.cancelLaunch(S)),'Cancel launch');
+}
+const awLvl={};
+function awardsCard(){
+  const p=P(), A=BE.awardState(p), yr=BE.awardYear(S), open=BE.awardOpen(S), m=S.t%12, entries=A.year===yr?A.entries:{};
+  const night=dateLabel(S, S.t-m+BE.AWARD_MONTH+(m>BE.AWARD_MONTH?12:0)), opens=dateLabel(S, S.t-m+BE.AWARD_OPEN+(m>=BE.AWARD_OPEN?12:0));
+  const lvls=['Entry only','Small campaign','Campaign','Big campaign'];
+  const rows=BE.awardCats(S).map(c=>{ const e=entries[c.id], lv=awLvl[c.id]??(e?Math.min(3,e.lvl+1):1);
+    const cost=(e?0:BE.awardFee(S))+Math.max(0,Math.round((BE.AWARD_CAMPAIGN[lv]-(e?BE.AWARD_CAMPAIGN[e.lvl]:0))*BE.priceLevel(S)));
+    const act = c.why ? `<span class="hint">${ico('lock',12)} ${esc(c.why)}</span>`
+      : !open ? (e?`<span class="pill good">${esc(lvls[e.lvl])}</span>`:'<span class="hint">entries closed</span>')
+      : `<div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap;align-items:center">${e?`<span class="pill good">entered</span>`:''}<select data-awlvl="${c.id}">${lvls.map((x,i)=>e&&i<=e.lvl?'':`<option value="${i}" ${i===lv?'selected':''}>${x}</option>`).join('')}</select>
+         <button class="btn sm ${e?'':'primary'}" data-awd="enter" data-id="${c.id}" ${e&&e.lvl>=3?'disabled':''}>${e?'Step up':'Enter'} · ${fmtMoney(cost)}</button></div>`;
+    return `<tr><td><b>${esc(c.name)}</b><div class="hint">${esc(c.desc)}</div></td><td class="n">${act}</td></tr>`; }).join('');
+  const shelf=A.trophies.length?`<div class="row" style="gap:6px;flex-wrap:wrap;margin:4px 0 8px">${A.trophies.slice(0,12).map(x=>`<span class="pill good" data-tip="${esc(x.name+', '+x.year)}">🏆 ${esc(x.name)} ${x.year}</span>`).join('')}</div>`:'';
+  return `<div class="card"><h3>Industry awards night<span class="r">${A.trophies.length?`${A.trophies.length} troph${A.trophies.length===1?'y':'ies'}`:`${esc(IND().name)} awards`}</span></h3>
+    <p class="hint" style="margin-top:0">${open?`Entries are open until the end of October. The awards are in <b>${esc(night)}</b>.`:`Entries open in <b>${esc(opens)}</b>; the awards are in November.`} Enter up to three categories a year. A campaign wins votes, but judges still look at your numbers against your rivals'. Winners gain reputation, team pride and a few more customers.</p>
+    ${shelf}
+    <div class="tbl-scroll"><table class="compact"><thead><tr><th>Category</th><th class="n">${open?'Enter':'Status'}</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${A.log.length?`<h4 style="margin:12px 0 6px">Past years</h4><ul class="dlglog">${A.log.slice(0,3).map(x=>`<li><span class="hint">${x.year}</span> · ${x.out.map(o=>`${esc(o.cat)}: <span class="${o.res==='won'?'good':o.res==='runner-up'?'':'dim'}">${o.res}</span>`).join(' · ')}</li>`).join('')}</ul>`:''}</div>`;
+}
+function awdAction(d){ if (d.awd==='enter'){ const A=BE.awardState(P()), e=A.year===BE.awardYear(S)?A.entries[d.id]:null; const lv=awLvl[d.id]??(e?Math.min(3,e.lvl+1):1); delete awLvl[d.id]; return actR(BE.enterAward(S,d.id,lv)); } }
+function warCard(){
+  const p=P(), W=p.war, r=BE.warRival(S,p);
+  if (!W){ if (BE.isBrand(S) || !(p.warLog||[]).length && BE.stageReached(S)<1) return '';
+    return `<div class="card"><h3>Price wars<span class="r">at peace</span></h3>
+      <p class="hint" style="margin-top:0">Rivals that share a city with you can start a price war there, most often discounters and rivals you have fallen out with. You choose how to answer: match them, ignore them or out-quality them.</p>
+      ${logList((p.warLog||[]).slice(0,4),x=>`${esc(x.rival)} in ${esc(BE.CITY[x.city].name)}, ${x.months} months · ${x.how==='rival'?(x.won?'<span class="good">they backed down</span>':'they gave up'):x.how==='truce'?'truce':x.how==='surrender'?'<span class="warn">you stood down</span>':'burned out'}${x.paid?` · discounts ${fmtMoney(x.paid)}`:''}`)}</div>`; }
+  const resp=Object.entries(BE.WAR_RESP).map(([k,R])=>`<button class="${W.resp===k?'on':''}" data-pwar="resp" data-v="${k}" data-tip="${esc(R.desc+(k==='quality'&&!W.quality?` One-time ${fmtMoney(BE.warQualityCost(S,p,W.cityId))}.`:''))}">${esc(R.name)}</button>`).join('');
+  const mo=Math.round(BE.cityRevEst(S,p,W.cityId)*W.cut*0.9);
+  return `<div class="card"><h3>Price war in ${esc(BE.CITY[W.cityId].name)}<span class="r">month ${W.months+1}</span></h3>
+    <div class="kv" style="max-width:480px"><div class="k">Rival</div><div class="v"><b>${esc(r?r.name:'?')}</b> ${r?`<span class="dim">${esc(BE.PERSONALITIES[r.personality].name)}</span>`:''}</div>
+      <div class="k">Their cut</div><div class="v bad">−${Math.round(W.cut*100)}% prices</div>
+      <div class="k">${T('Their cash','Wars end when one side cannot afford to keep going. Rivals losing money for months give up sooner.')}</div><div class="v ${r&&r.cash<0?'bad':''}">${r?fmtMoney(r.cash):'—'}</div>
+      <div class="k">${T('Discounts so far','What matching their prices has cost you in lost margin.')}</div><div class="v">${fmtMoney(W.paid||0)}${W.resp==='match'?` <span class="dim">(about ${fmtMoney(mo)}/mo)</span>`:''}</div></div>
+    <div class="row between" style="align-items:center;margin:10px 0 6px;flex-wrap:wrap;gap:8px"><span>Your answer</span><div class="seg">${resp}</div></div>
+    <p class="hint">${esc(W.resp?BE.WAR_RESP[W.resp].desc:'Pick an answer.')}</p>
+    <div class="row" style="gap:8px"><button class="btn sm" data-pwar="truce" data-tip="Ask for a quiet truce. More likely the longer it drags on and the worse they are hurting.">Offer a truce</button>
+      <button class="btn sm" data-pwar="surrender" data-tip="Stop fighting now. They keep a small edge in this city for a while.">Stand down</button></div></div>`;
+}
+function warAction(d){ if (d.pwar==='resp'){ const W=P().war; if (d.v==='quality'&&W&&!W.quality) return askConfirm('Out-quality them?',`${fmtMoney(BE.warQualityCost(S,P(),W.cityId))} now on service, training and freshness in ${BE.CITY[W.cityId].name}.`,()=>actR(BE.setWarResponse(S,'quality')),'Spend it'); return actR(BE.setWarResponse(S,d.v)); }
+  if (d.pwar==='truce') return actR(BE.offerTruce(S));
+  if (d.pwar==='surrender') return askConfirm('Stand down?','You stop fighting. They keep a small edge in this city for six months.',()=>{ BE.endPriceWar(S,'surrender'); afterAction('You stand down.'); },'Stand down'); }
+function hallCard(){
+  if (BE.isBrand(S)) return ''; const p=P(), H=BE.hallState(p), cities=[...new Set(p.locations.map(l=>l.cityId))]; if (!cities.length) return '';
+  const rows=cities.map(cid=>{ const st=BE.cityStrict(cid), rel=BE.hallRel(p,cid), o=BE.permitOdds(S,p,cid);
+    return `<tr><td><b>${esc(BE.CITY[cid].name)}</b></td><td>${st>0.55?'<span class="pill bad">strict</span>':st>0.35?'<span class="pill warn">busy</span>':'<span class="pill good">easy</span>'}</td>
+      <td><div class="meter ${rel>=70?'good':rel<30?'bad':''}" style="width:90px;display:inline-block;vertical-align:middle"><i style="width:${Math.round(rel)}%"></i></div> <span class="mono">${Math.round(rel)}</span></td>
+      <td class="n mono">${fmtPct(o.chance,0)}<span class="dim"> · up to ${o.max} mo</span></td>
+      <td><label class="row" style="gap:6px;align-items:center"><input type="checkbox" data-chall="council" data-c="${cid}" ${H.attend[cid]?'checked':''}> attend</label></td>
+      <td class="n">${H.exp[cid]?'<span class="pill good">expediter ready</span>':`<button class="btn sm" data-chall="exp" data-c="${cid}" data-tip="Walks your next new location here through the permit office: much lower odds of a delay, and a shorter one.">Expediter · ${fmtMoney(BE.expediterCost(S))}</button>`}</td></tr>`; }).join('');
+  const pend=H.ballots.map(b=>{ const D=BE.BALLOTS.find(x=>x.id===b.id); return `<li>${esc(BE.CITY[b.cityId].name)} votes on the <b>${esc(D.name.toLowerCase())}</b> in ${esc(dateLabel(S,b.vote))} · ${b.side==='none'?'you stay out':'you campaign '+b.side}</li>`; }).join('');
+  return `<div class="card"><h3>City hall<span class="r">permits, council and ballots</span></h3>
+    <p class="hint" style="margin-top:0">Big, crowded cities are slow with permits: a new location can open months late. Sending people to council meetings (${fmtMoney(BE.councilCost(S))} a month per city) builds a relationship that gets things approved on time. Relationships fade if you never show up.</p>
+    <div class="tbl-scroll"><table class="compact"><thead><tr><th>City</th><th>Permits</th><th>${T('Relationship','How well city hall knows and trusts you. 40 is a stranger.')}</th><th class="n">${T('Delay risk','The chance your next new location here opens late, and by how much.')}</th><th>Council</th><th class="n"></th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${pend?`<h4 style="margin:12px 0 6px">On the ballot</h4><ul class="dlglog">${pend}</ul>`:''}
+    ${H.log.length||H.delays.length?`<h4 style="margin:12px 0 6px">History</h4>`+logList(H.log.slice(0,3).concat(H.delays.slice(0,3).map(x=>({t:x.t,delay:x}))).sort((a,b)=>b.t-a.t),x=>x.delay?`Permits held up a new location in ${esc(BE.CITY[x.delay.cityId].name)} by ${x.delay.months} month${x.delay.months>1?'s':''}`:`${esc(BE.CITY[x.cityId].name)} ${x.pass?'passed':'rejected'} the ${esc(x.name.toLowerCase())}${x.won==null?'':x.won?' · <span class="good">your side won</span>':' · <span class="warn">your side lost</span>'}`):''}</div>`;
+}
+function hallAction(d,el){ if (d.chall==='council') return actR(BE.setCouncil(S,d.c,el.checked)); if (d.chall==='exp') return actR(BE.hireExpediter(S,d.c)); }
+function moCard(){
+  if (!BE.moOn(S)) return ''; const p=P(), M=BE.moState(p), D=M.mode?BE.MO_MODES[M.mode]:null;
+  const opt=(k)=>{ const Z=BE.MO_MODES[k], w=BE.moWhy(S,k); return `<div class="sponsopt"><div><b>${esc(Z.name)}</b><div class="hint">${esc(Z.desc)}</div></div>
+    <button class="btn sm" data-mord="${k}" ${w?'disabled':''} data-tip="${esc(w?w+'.':'')}">${k==='own'?fmtMoney(BE.moBuildCost(S)):'Sign up'}</button></div>`; };
+  return `<div class="card"><h3>Mobile ordering<span class="r">${D?(M.mode==='own'?'your own app':'on a platform'):M.build?`app ready in ${M.build.left} mo`:'not offered'}</span></h3>
+    <p class="hint" style="margin-top:0">Order-ahead from a phone: shorter lines, more orders served at the rush, and regulars who come back more often. A platform is quick but takes a cut of every app order; your own app costs more up front.</p>
+    ${D?`<div class="kv" style="max-width:440px"><div class="k">Live since</div><div class="v">${esc(dateLabel(S,M.since))}</div><div class="k">${T('Rush capacity','Orders placed ahead are ready when customers arrive, so you serve more at the busiest hours.')}</div><div class="v good">+${Math.round((D.cap-1)*100*Math.min(1,M.months/4))}%</div>
+      <div class="k">${T('Fees last month','Platform commission, or hosting and card fees for your own app.')}</div><div class="v">${fmtMoney(M.lastFee||0)}</div></div>
+      <div class="row" style="gap:8px;margin-top:10px">${M.mode==='platform'?`<button class="btn sm" data-mord="own" ${BE.moWhy(S,'own')?'disabled':''} data-tip="${esc(BE.moWhy(S,'own')||'Build your own and leave the platform when it is ready.')}">Build your own app · ${fmtMoney(BE.moBuildCost(S))}</button>`:''}<button class="btn sm" data-mord="stop">Switch off</button></div>`
+     :`<div class="sponsopts">${opt('platform')}${M.build?'':opt('own')}</div>`}</div>`;
+}
+function moAction(d){ if (d.mord==='stop') return askConfirm('Switch off mobile ordering?','Regulars who order ahead will have to wait in line again.',()=>actR(BE.stopMobile(S)),'Switch off');
+  if (d.mord==='own') return askConfirm('Build your own ordering app?',`${fmtMoney(BE.moBuildCost(S))} now. Ready in five months.`,()=>actR(BE.startMobile(S,'own')),'Build it');
+  return actR(BE.startMobile(S,d.mord)); }
+function esCard(){
+  if (!BE.esOn(S)) return ''; const p=P(), E=BE.esState(p);
+  if (!E.on){ const w=BE.esWhy(S); return `<div class="card"><h3>Esports team<span class="r">none yet</span></h3>
+    <p class="hint" style="margin-top:0">Run a team that plays your games in a league. Two six-month seasons a year. Winning seasons bring prize money, sponsors, fans and new players for your games; losing ones cost salaries and little else.</p>
+    <button class="btn sm primary" data-esp="found" ${w?'disabled':''} data-tip="${esc(w?w+'.':'Team name, jerseys, a practice space and a coach.')}">Found a team · ${fmtMoney(BE.esFoundCost(S))}</button></div>`; }
+  const ts=BE.esTeamSkill(E), mk=BE.esMarket(S), se=E.season;
+  const ros=E.roster.slice().sort((a,b)=>b.skill-a.skill).map((x,i)=>`<tr><td>${esc(x.name)}${i<5?'':' <span class="dim">bench</span>'}</td><td class="n mono">${x.skill}</td><td class="n mono">${Math.floor(x.age)}</td><td class="n">${fmtMoney(x.salary)}</td><td class="n"><button class="btn sm" data-esp="rel" data-id="${x.id}" data-tip="Buy out their contract: one month's salary.">Release</button></td></tr>`).join('');
+  const fa=mk.map(x=>`<tr><td>${esc(x.name)}</td><td class="n mono">${x.skill}</td><td class="n mono">${Math.floor(x.age)}</td><td class="n">${fmtMoney(x.salary)}</td><td class="n"><button class="btn sm" data-esp="sign" data-id="${x.id}" ${E.roster.length>=7?'disabled':''} data-tip="Signing bonus: three months' salary.">Sign · ${fmtMoney(x.salary*3)}</button></td></tr>`).join('');
+  return `<div class="card"><h3>Esports team<span class="r">${fmtNum(E.fans)} fans${E.trophies?` · ${E.trophies} title${E.trophies>1?'s':''}`:''}</span></h3>
+    <div class="kv" style="max-width:440px"><div class="k">${T('Team skill','The average of your five best players. The league gets stronger every year.')}</div><div class="v">${ts?Math.round(ts):'<span class="warn">need five players</span>'}</div>
+      <div class="k">This season</div><div class="v">${se?`${se.w} wins, ${se.l} losses · ends ${esc(dateLabel(S,se.start+BE.ES_SEASON-1))}`:'starts when you have five players'}</div>
+      <div class="k">${T('Sponsors','Monthly sponsorship, which grows with your fan base.')}</div><div class="v">${fmtMoney(E.lastSpons||0)}/mo</div></div>
+    <h4 style="margin:12px 0 6px">Roster (${E.roster.length}/7)</h4><div class="tbl-scroll"><table class="compact"><thead><tr><th>Player</th><th class="n">Skill</th><th class="n">Age</th><th class="n">Salary/mo</th><th></th></tr></thead><tbody>${ros||'<tr><td colspan="5" class="dim">No players yet.</td></tr>'}</tbody></table></div>
+    <h4 style="margin:12px 0 6px">Free agents</h4><div class="tbl-scroll"><table class="compact"><thead><tr><th>Player</th><th class="n">Skill</th><th class="n">Age</th><th class="n">Salary/mo</th><th></th></tr></thead><tbody>${fa}</tbody></table></div>
+    ${E.results.length?`<h4 style="margin:12px 0 6px">Seasons</h4>`+logList(E.results.slice(0,4),x=>`${x.w}–${x.l}, finished ${['','1st','2nd','3rd','4th','5th','6th','7th','8th'][x.place]||x.place+'th'}${x.prize?` · ${fmtMoney(x.prize)} prize`:''}`):''}</div>`;
+}
+function espAction(d){ if (d.esp==='found') return actR(BE.foundTeam(S)); if (d.esp==='sign') return actR(BE.signEs(S,d.id)); if (d.esp==='rel') return askConfirm('Release this player?','You pay one month of salary to end the contract.',()=>actR(BE.releaseEs(S,d.id)),'Release'); }
+let phForm={size:'lodge', theme:'themed'};
+function hotelCard(){
+  if (!BE.hotelOn(S)) return ''; const p=P(), parks=BE.openLocs(p); if (!parks.length) return '';
+  const built=parks.filter(l=>l.hotel), free=parks.filter(l=>!l.hotel);
+  const hrows=built.map(l=>{ const H=l.hotel, live=BE.hotelLive(S,l); return `<tr><td><b>${esc(locName(l))}</b><div class="hint">${esc(BE.HOTEL_SIZES[H.size].name)}, ${esc(BE.HOTEL_THEMES[H.theme].name.toLowerCase())} · ${fmtNum(H.rooms)} rooms</div></td>
+    <td class="n">${live?fmtPct(H.occ||0,0):`opens ${esc(dateLabel(S,H.done))}`}</td><td class="n">${live?fmtMoney(H.lastRev||0):'—'}</td>
+    <td class="n"><label class="row" style="gap:6px;align-items:center;justify-content:flex-end" data-tip="Ticket-and-room packages: more nights booked and more park visits, at a small discount."><input type="checkbox" data-phtl="pkg" data-id="${l.id}" ${H.pkg?'checked':''}> packages</label></td></tr>`; }).join('');
+  const target=free[0];
+  const seg=(obj,key)=>Object.entries(obj).map(([k,Z])=>`<button class="${phForm[key]===k?'on':''}" data-phtl="${key}" data-v="${k}" data-tip="${esc(Z.desc)}">${esc(Z.name)}</button>`).join('');
+  const w=target?BE.hotelWhy(S,target.id,phForm.size,phForm.theme):'Every park has a hotel', cost=target?BE.hotelCost(S,phForm.size,phForm.theme):0;
+  return `<div class="card"><h3>Park hotels<span class="r">${built.length} of ${parks.length} park${parks.length>1?'s':''}</span></h3>
+    <p class="hint" style="margin-top:0">A resort next to the park: guests stay for days, buy multi-day tickets and come back. Hotels earn year-round, so they soften the off-season, and they draw extra guests to the park most when it is quiet.</p>
+    ${hrows?`<div class="tbl-scroll"><table class="compact"><thead><tr><th>Hotel</th><th class="n">Occupancy</th><th class="n">Room revenue</th><th class="n"></th></tr></thead><tbody>${hrows}</tbody></table></div>`:''}
+    ${target?`<h4 style="margin:12px 0 6px">Build at ${esc(locName(target))}</h4>
+    <div class="row between" style="align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px"><span>Size</span><div class="seg">${seg(BE.HOTEL_SIZES,'size')}</div></div>
+    <div class="row between" style="align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px"><span>Rooms</span><div class="seg">${seg(BE.HOTEL_THEMES,'theme')}</div></div>
+    <div class="row" style="gap:10px;align-items:center"><button class="btn sm primary" data-phtl="build" data-id="${target.id}" ${w?'disabled':''} data-tip="${esc(w?w+'.':'Paid now, added to the park\'s assets.')}">Build · ${fmtMoney(cost)}</button><span class="hint">${fmtNum(BE.HOTEL_SIZES[phForm.size].rooms)} rooms · ${BE.HOTEL_SIZES[phForm.size].months} months to build${w?` · <span class="warn">${esc(w)}</span>`:''}</span></div>`:''}</div>`;
+}
+function phAction(d,el){ if (d.phtl==='size'||d.phtl==='theme'){ phForm[d.phtl]=d.v; renderScreen(); return; }
+  if (d.phtl==='pkg') return actR(BE.setHotelPkg(S,d.id,el.checked));
+  if (d.phtl==='build'){ const Z=BE.HOTEL_SIZES[phForm.size]; return askConfirm(`Build a ${Z.name.toLowerCase()}?`,`${fmtMoney(BE.hotelCost(S,phForm.size,phForm.theme))} now. ${fmtNum(Z.rooms)} rooms, open in ${Z.months} months.`,()=>actR(BE.buildHotel(S,d.id,phForm.size,phForm.theme)),'Build'); } }
 /* ------------------------------ OPENING HOURS ----------------------- */
 function hoursOpts(l,cur){
   return BE.HOURS_IDS.map(k=>{ const why=BE.hoursWhy(S,l,k); if (why && k!==cur) return '';
@@ -14202,6 +14719,7 @@ function renderComp(){
       <div class="legend" style="margin-top:6px">${shareSeries.map(s=>`<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>
       <h4 style="margin-top:16px">Recent rival moves</h4>${newsList(S.news.filter(n=>n.kind==='rival').slice(0,5))}</div>
   </div>
+  <div class="sp"></div>${(()=>{ const x=warCard(); return x?x+'<div class="sp"></div>':''; })()}${awardsCard()}
   <div class="sp"></div>${mergerCard()}`;
 }
 
@@ -15542,7 +16060,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-wx],[data-rvp],[data-cel],[data-celmor],[data-hrsall],[data-insp],[data-dlv],[data-spons],[data-acad],[data-game],[data-ride],[data-dc],[data-cat]');
+  const t = e.target.closest('[data-plx],[data-awd],[data-pwar],[data-chall],[data-mord],[data-esp],[data-phtl],[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-wx],[data-rvp],[data-cel],[data-celmor],[data-hrsall],[data-insp],[data-dlv],[data-spons],[data-acad],[data-game],[data-ride],[data-dc],[data-cat]');
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -15558,6 +16076,13 @@ document.addEventListener('click', e=>{
   if (d.succ){ succAction(d); return; }
   if (d.rc){ recallAction(d); return; }
   if (d.ts){ tsAction(d); return; }
+  if (d.plx){ plAction(d); return; }
+  if (d.awd){ awdAction(d); return; }
+  if (d.pwar){ warAction(d); return; }
+  if (d.chall){ hallAction(d,t); return; }
+  if (d.mord){ moAction(d); return; }
+  if (d.esp){ espAction(d); return; }
+  if (d.phtl){ phAction(d,t); return; }
   if (d.wx){ wxAction(d); return; }
   if (d.cel){ celAction(d); return; }
   if (d.celmor){ UIP.celebMorals=!UIP.celebMorals; uiSave(); renderScreen(); return; }
@@ -15765,6 +16290,8 @@ document.addEventListener('change', e=>{
   if (t.dataset.priceinput){ const v=parseFloat(t.value); if (isFinite(v)&&v>0){ const k=t.dataset.priceinput; P().prices[k]=BE.round2(clamp(v,0.25,Math.max(99,priceRef(k)*10))); } t.value=pxStr(P().prices[t.dataset.priceinput],t.dataset.priceinput); updateOps(); }
   if (t.dataset.sponscity!=null){ sponsCity=t.value; renderScreen(); return; }
   if (t.dataset.rideloc!=null){ rideLoc=t.value; renderScreen(); return; }
+  if (t.dataset.plitem!=null){ plItem=+t.value; renderScreen(); return; }
+  if (t.dataset.awlvl){ awLvl[t.dataset.awlvl]=+t.value; renderScreen(); return; }
   if (t.dataset.ch){ renderTopbar(); }
   if (t.dataset.training!=null){ renderScreen(); }
   if (t.dataset.loanamt!=null){ const ct=BE.creditTerms(S,P()); const v=parseMoney(t.value); finUI.amt=clamp(Math.round(v/1000)*1000||5000,5000,Math.max(5000,ct.max)); renderScreen(); }

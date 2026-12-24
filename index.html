@@ -487,7 +487,7 @@ html[data-motion=reduce] #ticker .track{animation:none!important;padding-left:12
 .setsec{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:16px 0 2px}
 
 /* ===== Modern Ledger, dark mode ===== */
-html[data-theme=ledger][data-mode=dark]{
+html[data-theme=ledger][data-mode=dark],html[data-theme=custom][data-mode=dark]{
   --bg:#101518; --bg2:#151b1f; --panel:#192025; --panel2:#1f272d; --panel3:#283138; --line:#2b353c; --line2:#3d4951;
   --text:#e8ebe6; --muted:#aab4af; --dim:#96a29c;
   --good:#4cc38a; --bad:#f2766b; --warn:#e8b04a; --info:#6aa8f0;
@@ -503,6 +503,11 @@ html[data-theme=ledger][data-mode=dark] #nav button.on .ico{color:var(--accent)}
 html[data-theme=ledger][data-mode=dark] .tag.rival{background:#3a2430;color:#f4a6b8} html[data-theme=ledger][data-mode=dark] .stagetag{color:#c9b6ff;background:#2a2245}
 html[data-theme=ledger][data-mode=dark] .stars{color:#e8b04a} html[data-theme=ledger][data-mode=dark] tr.you td{background:rgba(232,176,74,.12)}
 html[data-theme=ledger][data-mode=dark] .tech.capstone{border-color:#6c5aa8;box-shadow:inset 0 0 0 1px #2a2245}
+html[data-theme=custom][data-mode=dark] #nav button.on{background:var(--panel2);color:#fff;box-shadow:inset 3px 0 0 var(--accent)}
+html[data-theme=custom][data-mode=dark] #nav button.on .ico{color:var(--accent)} html[data-theme=custom][data-mode=dark] #nav button.on .k{color:var(--side-dim)}
+html[data-theme=custom][data-mode=dark] .tag.rival{background:#3a2430;color:#f4a6b8} html[data-theme=custom][data-mode=dark] .stagetag{color:#c9b6ff;background:#2a2245}
+html[data-theme=custom][data-mode=dark] .stars{color:#e8b04a} html[data-theme=custom][data-mode=dark] tr.you td{background:rgba(232,176,74,.12)}
+html[data-theme=custom][data-mode=dark] .tech.capstone{border-color:#6c5aa8;box-shadow:inset 0 0 0 1px #2a2245}
 
 /* ===== Theme: Broadsheet ===== */
 html[data-theme=broadsheet]{
@@ -805,6 +810,29 @@ html[data-theme=desk][data-mode=dark] .card,html[data-theme=desk][data-mode=dark
 html[data-theme=desk][data-mode=dark] .alert{background:#4a3f14} html[data-theme=desk][data-mode=dark] .alert.bad{background:#4f2430}
 html[data-theme=desk][data-mode=dark] .alert.info{background:#1f3550} html[data-theme=desk][data-mode=dark] .alert.good{background:#25401f}
 html[data-theme=desk][data-mode=dark] .btn{background:var(--panel2);border-color:#8a744f}
+
+/* Theme editor, sound sliders and pinned HQ cards (v1.25) */
+.theditor{border:1px solid var(--line2);border-radius:8px;padding:12px 14px;margin:8px 0 4px;background:var(--panel2)}
+.theditor .cgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:8px 0}
+.theditor label.cpick{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.theditor input[type=color]{width:100%;height:34px;border:1px solid var(--line2);border-radius:6px;padding:2px;background:var(--field);cursor:pointer}
+.setrow input[type=range]{width:180px;accent-color:var(--accent)}
+.volrow{display:flex;align-items:center;gap:10px}
+.volrow .mono{width:34px;text-align:right}
+.pins{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:16px}
+.pin{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:var(--r);background:var(--panel);padding:10px 12px;position:relative}
+.pin .t{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px;display:flex;gap:6px;align-items:center}
+.pin .big{font:700 20px/1.2 var(--mono)}
+.pin .rows{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12.5px;margin-top:6px}
+.pin .rows .v{text-align:right;font-family:var(--mono)}
+.pin .x{position:absolute;top:6px;right:6px}
+.dashlist{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin:6px 0}
+.dashlist label{display:flex;gap:8px;align-items:center;padding:3px 0}
+/* Colour-blind friendly charts: Okabe-Ito colours, blue for good and vermillion for bad. Doubled attributes beat every theme. */
+html[data-cvd=on][data-cvd=on]{--c-blue:#0072b2;--c-green:#009e73;--c-amber:#e69f00;--c-purple:#882255;--c-teal:#56b4e9;--c-pink:#cc79a7;--c-lime:#999933;--c-orange:#d55e00;--c-red:#d55e00;--c-busy:#0072b2;--c-slow:#e69f00;--c-steel:#56b4e9;
+  --good:#0a64a4;--bad:#b34700;--good-bg:#e1ecf6;--bad-bg:#f8e6da}
+html[data-cvd=on][data-cvd=on][data-mode=dark]{--c-blue:#56b4e9;--c-green:#2ec4a0;--c-amber:#f0b429;--c-purple:#d17fb3;--c-teal:#8fd3f5;--c-pink:#e8a3c9;--c-lime:#cccc66;--c-orange:#ff8a3d;--c-red:#ff8a3d;--c-busy:#56b4e9;--c-slow:#f0b429;--c-steel:#8fd3f5;
+  --good:#6cbcf0;--bad:#ff9a57;--good-bg:#142a3d;--bad-bg:#3a2210}
 /* Narrow screens (down to 1024px): fewer columns, tighter spacing. Kept last so it wins. */
 @media (max-width:1100px){ #topbar{gap:10px} #topbar .tbwide,#topbar .co .sub{display:none} .endbtn{padding:9px 12px} }
 @media (max-width:1240px){ .rbar{min-width:74px} .rbar b{min-width:28px} #topbar{gap:14px} #topbar .stat.narrowhide{display:none} .g3{grid-template-columns:repeat(2,minmax(0,1fr))} .g4{grid-template-columns:repeat(2,minmax(0,1fr))} }
@@ -12617,9 +12645,18 @@ const THEMES = [
     pv:{light:['#111111','#f2efe6','#f5c400','#c8240f','#d8d5cc'], dark:['#000000','#111111','#f5c400','#ff6a52','#d8d5cc']}},
   {id:'desk', name:'Executive desk', desc:'A wooden desk with manila folders, paper and sticky notes.',
     pv:{light:['#5b3a22','#e9dab6','#fffdf6','#d9aa45','#e2c48a'], dark:['#2a190c','#2a1d12','#2e2419','#d9aa45','#a88a55']}},
+  {id:'custom', name:'Your theme', desc:'Your own colours and type, made in the theme editor.', custom:true,
+    get pv(){ return {light:customPal('light'), dark:customPal('dark')}; }, get accent(){ return {light:customPal('light')[3], dark:customPal('dark')[3]}; }},
 ];
-const SET_DEF = {theme:'ledger', mode:'light', textSize:'1', density:'normal', motion:'system', ticker:true, countUp:true, celebrate:true, crisisTint:true, confirmEnd:false, keyHints:true};
-let SET = (()=>{ const saved=metaGet('settings',{}), o=Object.assign({}, SET_DEF, saved);
+// Custom theme palettes: [sidebar, page, cards, highlight, text], one per mode, plus a typeface.
+const CUSTOM_DEF = {light:['#1f4d43','#f4f1ea','#fffdf8','#a96c2d','#1c2321'], dark:['#13302a','#101518','#192025','#e8b04a','#e8ebe6'], font:'sans'};
+const CUSTOM_FONTS = {sans:['Sans-serif','"Inter","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif'], serif:['Serif','"Caladea","Bitstream Charter","Charter","Iowan Old Style",Georgia,serif'], mono:['Monospace','"JetBrains Mono","SF Mono",ui-monospace,Menlo,Consolas,"Liberation Mono",monospace']};
+function customPal(mode){ let c=null; try{ c=SET.custom; }catch(e){} c=c||CUSTOM_DEF; const a=c[mode]; return Array.isArray(a)&&a.length===5 ? a : CUSTOM_DEF[mode]; }
+const SET_DEF = {theme:'ledger', mode:'light', followOS:false, textSize:'1', density:'normal', motion:'system', ticker:true, countUp:true, celebrate:true, crisisTint:true, confirmEnd:false, keyHints:true,
+  cvd:false, sound:false, vReg:60, vBell:50, vAmb:20, custom:CUSTOM_DEF};
+const setDefaults = ()=> JSON.parse(JSON.stringify(SET_DEF));
+let SET = (()=>{ const saved=metaGet('settings',{}), o=Object.assign(setDefaults(), saved);
+  if (!o.custom || !Array.isArray(o.custom.light) || !Array.isArray(o.custom.dark)) o.custom=setDefaults().custom;
   if (!saved.mode) o.mode = (saved.theme==='ledger-dark'||saved.theme==='terminal') ? 'dark' : 'light';   // settings saved by v1.23
   if (o.theme==='ledger-dark') o.theme='ledger';
   if (!THEMES.some(t=>t.id===o.theme)) o.theme='ledger';
@@ -12628,17 +12665,32 @@ let SET = (()=>{ const saved=metaGet('settings',{}), o=Object.assign({}, SET_DEF
 const isDark = ()=> SET.mode==='dark';
 let accentSrc = null;
 const themeOf = ()=> THEMES.find(t=>t.id===SET.theme) || THEMES[0];
+const OS_DARK = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+const CUSTOM_VARS = ['--bg','--bg2','--panel','--panel2','--panel3','--line','--line2','--text','--muted','--dim','--primary','--primary-2','--side-text','--side-dim','--field','--tickbg','--grid','--grid0','--ui','--serif','--cash-ink'];
+function hexMix(a,b,k){ const A=a.replace('#',''), B=b.replace('#',''); return '#'+[0,2,4].map(i=>Math.round(parseInt(A.substr(i,2),16)*(1-k)+parseInt(B.substr(i,2),16)*k).toString(16).padStart(2,'0')).join(''); }
+function relLum(hex){ const c=hex.replace('#',''); const f=v=>{ v/=255; return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4); }; return 0.2126*f(parseInt(c.substr(0,2),16))+0.7152*f(parseInt(c.substr(2,2),16))+0.0722*f(parseInt(c.substr(4,2),16)); }
+function contrastOf(a,b){ const x=relLum(a), y=relLum(b); return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05); }
+function customVars(){ const [sd,bg,card,acc,txt]=customPal(SET.mode), font=CUSTOM_FONTS[(SET.custom||{}).font]||CUSTOM_FONTS.sans;
+  const sideText = contrastOf('#ffffff',sd)>=contrastOf('#111111',sd) ? hexMix('#ffffff',sd,0.1) : hexMix('#111111',sd,0.1);
+  return {'--bg':bg,'--bg2':hexMix(bg,card,0.4),'--panel':card,'--panel2':hexMix(card,bg,0.55),'--panel3':hexMix(card,txt,0.08),'--line':hexMix(card,txt,0.13),'--line2':hexMix(card,txt,0.24),
+    '--text':txt,'--muted':hexMix(txt,card,0.28),'--dim':hexMix(txt,card,0.36),'--primary':sd,'--primary-2':hexMix(sd,sideText,0.12),'--side-text':sideText,'--side-dim':hexMix(sideText,sd,0.32),
+    '--field':hexMix(card,bg,0.2),'--tickbg':hexMix(bg,txt,0.04),'--grid':hexMix(card,txt,0.1),'--grid0':hexMix(card,txt,0.3),'--ui':font[1],'--serif':(SET.custom||{}).font==='sans'?'var(--ui)':font[1],'--cash-ink':txt}; }
 function applySettings(){
   const h=document.documentElement;
+  if (SET.followOS && OS_DARK) SET.mode = OS_DARK.matches ? 'dark' : 'light';
+  h.dataset.cvd=SET.cvd?'on':'off';
+  if (SET.theme==='custom'){ const v=customVars(); for (const k in v) h.style.setProperty(k,v[k]); } else for (const k of CUSTOM_VARS) h.style.removeProperty(k);
   h.dataset.theme=SET.theme; h.dataset.mode=SET.mode; h.dataset.density=SET.density; h.dataset.motion=SET.motion;
   h.dataset.ticker=SET.ticker?'on':'off'; h.dataset.keys=SET.keyHints?'on':'off'; h.dataset.tint=SET.crisisTint?'on':'off';
   h.style.setProperty('--zoom', SET.textSize);
   setAccent(accentSrc || BE.COLORS[0]);
   $$('.modebtn').forEach(b=>{ b.innerHTML=modeBtnInner(b.dataset.lbl==='1'); b.setAttribute('aria-label', isDark()?'Switch to light mode':'Switch to dark mode'); });
+  if (typeof ambUpdate==='function') ambUpdate();
 }
+if (OS_DARK && OS_DARK.addEventListener) OS_DARK.addEventListener('change', ()=>{ if (!SET.followOS) return; applySettings(); const body=$('#setbody'); if (body) body.innerHTML=settingsBody(); });
 function modeBtnInner(lbl){ return ico(isDark()?'sun':'moon',16)+(lbl?`<span>${isDark()?'Light mode':'Dark mode'}</span>`:''); }
 function modeBtn(lbl,extra=''){ return `<button class="btn modebtn ${lbl?'':'icon'}" ${extra} data-act="mode" data-lbl="${lbl?1:''}" aria-label="${isDark()?'Switch to light mode':'Switch to dark mode'}" data-tip="Switch between light and dark mode (M). Every theme has both.">${modeBtnInner(lbl)}</button>`; }
-function toggleMode(){ setSetting('mode', isDark()?'light':'dark'); const body=$('#setbody'); if (body) body.innerHTML=settingsBody(); }
+function toggleMode(){ if (SET.followOS){ SET.followOS=false; if (typeof toast==='function') toast('Switched by hand: no longer following your computer\'s setting.'); } setSetting('mode', isDark()?'light':'dark'); const body=$('#setbody'); if (body) body.innerHTML=settingsBody(); }
 function setSetting(k,v){ SET[k]=v; metaSet('settings',SET); applySettings(); if (typeof queueFit==='function') queueFit(); }
 function setAccent(color){
   accentSrc=color; const th=themeOf();
@@ -12774,9 +12826,11 @@ function barChartRaw({w=560,h=160,vals,labels,fmt=fmtMoney,name='Value'}){
   const lw=Math.max(...labels.map(l=>String(l).length))*7.3+16, step=Math.max(1,Math.ceil(n/6)); let lastX=-1e9;
   vals.forEach((v,i)=>{ const x=pl+i*bw+bw*0.15, y=Math.min(Y(v),Y(0)), hh=Math.max(1,Math.abs(Y(v)-Y(0)));
     g+=`<rect x="${x}" y="${y}" width="${bw*0.7}" height="${hh}" fill="${v>=0?'var(--good)':'var(--bad)'}" opacity=".85" rx="1.5" data-tip="<b>${esc(labels[i])}</b>\n${esc(name)}: ${fmt(v)}"/>`;
+    if (SET.cvd && v<0) g+=`<rect x="${x}" y="${y}" width="${bw*0.7}" height="${hh}" fill="url(#cvdhatch)" rx="1.5" pointer-events="none"/>`;
     const cx=pl+i*bw+bw/2; if (String(labels[i]) && cx-lastX>=lw){ lastX=cx; g+=`<text x="${pl+i*bw+bw/2}" y="${h-6}" text-anchor="middle">${labels[i]}</text>`; } });
-  return `<svg width="100%" viewBox="0 0 ${w} ${h}"  style="display:block">${g}</svg>`;
+  return `<svg width="100%" viewBox="0 0 ${w} ${h}"  style="display:block">${SET.cvd?CVD_DEFS:''}${g}</svg>`;
 }
+const CVD_DEFS = `<defs><pattern id="cvdhatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.4" height="6" fill="var(--panel)" opacity=".75"/></pattern></defs>`;
 function donut({slices,size=150,center=''}){
   const tot = sum(slices.map(s=>Math.max(0,s.value))); const r=size/2-8, cx=size/2, cy=size/2, sw=22;
   if (tot<=0) return '';
@@ -12932,14 +12986,15 @@ function decorateCards(root){
     const k=cardKey(h3); if (!k.split('|')[1]) continue; n++;
     const b=document.createElement('button'); b.className='cbtn'; b.dataset.collapse=k; b.setAttribute('aria-label','Collapse or expand'); b.dataset.tip='Collapse or expand this section. Remembered between visits.'; b.textContent='▾'; h3.prepend(b);
     if (col.has(k)) card.classList.add('collapsed'); }
-  const ph=root.querySelector('.pagehead'); if (ph && n>=3 && !ph.querySelector('.viewtools'))
-    ph.insertAdjacentHTML('beforeend',`<div class="viewtools"><button class="btn sm ghost" data-collapseall="1" data-tip="Fold every section on this screen down to its title.">Collapse all</button><button class="btn sm ghost" data-collapseall="0">Expand all</button></div>`);
+  const ph=root.querySelector('.pagehead'); if (ph && n>=3 && !ph.querySelector('[data-collapseall]')){ let vt=ph.querySelector('.viewtools');
+    if (!vt){ ph.insertAdjacentHTML('beforeend','<div class="viewtools"></div>'); vt=ph.querySelector('.viewtools'); }
+    vt.insertAdjacentHTML('afterbegin',`<button class="btn sm ghost" data-collapseall="1" data-tip="Fold every section on this screen down to its title.">Collapse all</button><button class="btn sm ghost" data-collapseall="0">Expand all</button>`); }
 }
 function toggleCollapse(k,on){ const col=new Set(UIP.collapsed||[]); if (on==null) on=!col.has(k); if (on) col.add(k); else col.delete(k); UIP.collapsed=[...col]; }
 function renderScreen(){
   const main=$('#main'); const y=main.scrollTop;
   const f = {hq:renderHQ, ops:renderOps, locs:renderLocs, rnd:renderRnd, mkt:renderMkt, people:renderPeople, fin:renderFin, comp:renderComp, news:renderNews, markets:renderMarkets, firm:renderFirm, life:renderLife, history:renderHistory, holdings:renderHoldings}[screen];
-  main.innerHTML = W(withScreenAlerts(f())); decorateCards(main); fitTables(main); fitCharts(main); main.scrollTop=y;
+  main.innerHTML = W(withScreenAlerts(f())); decorateCards(main); if (screen==='hq') applyDashHide(main); fitTables(main); fitCharts(main); main.scrollTop=y;
   if (screen==='ops') updateOps();
   if (screen==='mkt') updateMkt();
 }
@@ -13127,7 +13182,8 @@ function renderHQ(){
     {name:'Profit',value:Math.max(0,r.ni),color:'var(--good)'}] : [];
   const news = S.news.slice(0,6);
   return `
-  <div class="pagehead"><div><h2>Headquarters</h2><p>${esc(BE.CITY[p.home].name)} · Month ${S.t+1} · ${S.sandbox?'<span data-tip="'+esc(sandboxSummary(S.sandbox))+'">Sandbox</span>':esc(BE.DIFFICULTY[S.difficulty].name)}</p></div></div>
+  <div class="pagehead"><div><h2>Headquarters</h2><p>${esc(BE.CITY[p.home].name)} · Month ${S.t+1} · ${S.sandbox?'<span data-tip="'+esc(sandboxSummary(S.sandbox))+'">Sandbox</span>':esc(BE.DIFFICULTY[S.difficulty].name)}</p></div><div class="viewtools"><button class="btn sm" data-dash="open" data-tip="Pin cash runway, a city or a rival to the top of HQ, and hide the cards you do not use.">${ico('hq',14)} Customize</button></div></div>
+  ${pinsRow()}
   ${renderKPIs()}
   <div class="grid g21">
     <div class="card" style="align-self:start"><h3>Revenue, profit and cash<span class="r">last ${h.length||0} months</span></h3>
@@ -15774,31 +15830,140 @@ function settingsBody(){
   const onoff=k=>seg(k,[[true,'On'],[false,'Off']]);
   const row=(t,d,ctl)=>`<div class="setrow"><div class="lbl"><b>${t}</b><span>${d}</span></div>${ctl}</div>`;
   const prev=t=>{ const [sd,bg,card,acc,txt]=t.pv[SET.mode]; return `<div class="thprev" style="background:${bg}"><div class="sd" style="background:${sd}"><i style="background:${txt}"></i><i style="background:${txt};opacity:.5"></i><i style="background:${txt};opacity:.5"></i><i style="background:${txt};opacity:.5"></i></div><div class="mn"><b style="background:${acc}"></b><span><i style="background:${card};border:1px solid rgba(0,0,0,.12)"></i><i style="background:${card};border:1px solid rgba(0,0,0,.12)"></i><i style="background:${card};border:1px solid rgba(0,0,0,.12)"></i></span></div></div>`; };
-  return `<div class="setrow mode"><div class="lbl"><b>Dark mode</b><span>Every theme has a light and a dark version. Press M at any time to switch.</span></div>
+  return `<div class="setrow mode"><div class="lbl"><b>Dark mode</b><span>Every theme has a light and a dark version. Press M at any time to switch.${SET.followOS?' <b>Following your computer</b>: switching by hand turns that off.':''}</span></div>
       <button class="switch" role="switch" aria-checked="${isDark()}" aria-label="Dark mode" data-act="mode"></button></div>
+    ${row('Follow my computer','Light or dark follows your computer\'s setting, and switches when it does (for example at sunset).',onoff('followOS'))}
     <div class="setsec" style="margin-top:0">Theme</div>
     <div class="setgrid">${THEMES.map(t=>`<button class="thcard ${SET.theme===t.id?'on':''}" data-set="theme" data-v="${t.id}" aria-pressed="${SET.theme===t.id}">${prev(t)}<div class="t">${t.name}</div><div class="s">${t.desc}</div></button>`).join('')}</div>
-    <p class="hint" style="margin:4px 0 0">Original, Modern Ledger and Executive desk use your company colour for highlights. Broadsheet, Terminal and Poster use their own.</p>
+    <p class="hint" style="margin:4px 0 0">Original, Modern Ledger and Executive desk use your company colour for highlights. Broadsheet, Terminal, Poster and your own theme use their own.</p>
+    ${themeEditor()}
     <div class="setsec">Display</div>
     ${row('Text size','Makes the screens, pop-ups and menus bigger. The sidebar and top bar stay the same.',seg('textSize',[['1','Normal'],['1.1','Large'],['1.2','Larger']]))}
     ${row('Layout','Compact fits more on screen with less space between cards and rows.',seg('density',[['normal','Comfortable'],['compact','Compact']]))}
     ${row('Shortcut keys in the menu','Shows the key for each screen (1 to 9, 0, minus) next to its name.',onoff('keyHints'))}
+    ${row('Colour-blind friendly charts','Swaps chart and status colours for a palette people with colour blindness can tell apart (blue for good, orange for bad), and adds stripes to losses in bar charts.',onoff('cvd'))}
     <div class="setsec">Motion and effects</div>
     ${row('Animation','Reduce stops scrolling, fading and moving effects. Follow system uses your computer setting.',seg('motion',[['system','Follow system'],['reduce','Reduce']]))}
     ${row('News ticker','The scrolling Empire Street Journal headlines under the top bar.',onoff('ticker'))}
     ${row('Counting numbers','Cash and valuation count up to their new value after each month.',onoff('countUp'))}
     ${row('Celebrations','Confetti for big moments like an IPO, a funding round or a record.',onoff('celebrate'))}
     ${row('Crisis glow','A red glow around the screen while your company is in a cash crisis.',onoff('crisisTint'))}
+    <div class="setsec">Sound</div>
+    ${row('Sound','Off by default. A cash register when the month closes, a bell when a decision needs you, and a quiet office in the background.',onoff('sound'))}
+    ${SET.sound?[['vReg','Cash register','Plays when a month closes.','reg'],['vBell','Decision bell','Rings when a decision is waiting.','bell'],['vAmb','Desk ambience','A quiet office hum and a ticking clock while you play.','amb']].map(([k,t,d,id])=>row(t,d,`<div class="volrow"><input type="range" min="0" max="100" step="5" value="${SET[k]}" data-vol="${k}" aria-label="${t} volume"><span class="mono" id="vol-${k}">${SET[k]}</span>${id!=='amb'?`<button class="btn sm" data-sndtest="${id}">Play</button>`:''}</div>`)).join(''):''}
     <div class="setsec">Gameplay</div>
     ${row('Confirm before ending a month','Asks before End Month (and the Space or Enter key) closes the books.',onoff('confirmEnd'))}`;
 }
+
+function themeEditor(){
+  if (SET.theme!=='custom') return `<div class="row" style="gap:10px;align-items:center;margin-top:8px"><button class="btn sm" data-set="theme" data-v="custom">${ico('idea',14)} Make your own theme</button><span class="hint">Pick your own sidebar, page, card, highlight and text colours and a typeface.</span></div>`;
+  const pal=customPal(SET.mode), names=['Sidebar','Page','Cards','Highlight','Text'];
+  const [sd,bg,card,acc,txt]=pal, c1=contrastOf(txt,card), c2=contrastOf(txt,bg), c3=contrastOf(acc,card);
+  const warn=[c1<4.5?`text on cards is hard to read (${c1.toFixed(1)}:1)`:'', c2<4.5?`text on the page is hard to read (${c2.toFixed(1)}:1)`:'', c3<3?`the highlight is faint on cards (${c3.toFixed(1)}:1)`:''].filter(Boolean);
+  const font=(SET.custom.font||'sans');
+  return `<div class="theditor"><div class="row between" style="align-items:center;gap:8px;flex-wrap:wrap"><b>Theme editor</b><span class="hint">Editing the <b>${isDark()?'dark':'light'}</b> version. Switch modes to edit the other one.</span></div>
+    <div class="cgrid">${names.map((n,i)=>`<label class="cpick">${n}<input type="color" value="${pal[i]}" data-cthm="${i}"></label>`).join('')}</div>
+    <div class="row between" style="align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><span>Typeface</span><div class="seg">${Object.entries(CUSTOM_FONTS).map(([k,[n]])=>`<button class="${font===k?'on':''}" data-cfont="${k}">${n}</button>`).join('')}</div></div>
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span>Start from</span><select data-cfrom>${THEMES.filter(t=>!t.custom).map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select><button class="btn sm" data-cthmcopy="1">Copy its colours</button><span style="flex:1"></span><button class="btn sm" data-cthmreset="1">Reset this mode</button></div>
+    <p class="hint" id="cthmwarn" style="margin:8px 0 0">${warn.length?`<span class="warn">Careful: ${warn.join('; ')}.</span>`:'Readable: text and highlights have enough contrast.'}</p></div>`;
+}
+function customChanged(rerender){ metaSet('settings',SET); applySettings(); const body=$('#setbody'); if (!body) return;
+  if (rerender){ const y=body.parentElement.scrollTop; body.innerHTML=settingsBody(); body.parentElement.scrollTop=y; return; }
+  const t=THEMES.find(x=>x.custom), card=body.querySelector('.thcard[data-v="custom"]'); if (card){ const pv=card.querySelector('.thprev'); if (pv){ const tmp=document.createElement('div'); tmp.innerHTML=settingsBody(); const fresh=tmp.querySelector('.thcard[data-v="custom"] .thprev'); if (fresh) pv.replaceWith(fresh); } }
+  const w=body.querySelector('#cthmwarn'); if (w){ const tmp=document.createElement('div'); tmp.innerHTML=themeEditor(); const f=tmp.querySelector('#cthmwarn'); if (f) w.innerHTML=f.innerHTML; } }
+document.addEventListener('input', e=>{ const t=e.target;
+  if (t.dataset && t.dataset.cthm!=null){ SET.custom[SET.mode]=customPal(SET.mode).slice(); SET.custom[SET.mode][+t.dataset.cthm]=t.value; customChanged(false); return; }
+  if (t.dataset && t.dataset.vol){ SET[t.dataset.vol]=+t.value; metaSet('settings',SET); const o=$('#vol-'+t.dataset.vol); if (o) o.textContent=t.value; ambUpdate(); }
+});
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-cfont],[data-cthmcopy],[data-cthmreset],[data-sndtest]'); if (!b) return;
+  if (b.dataset.cfont){ SET.custom.font=b.dataset.cfont; customChanged(true); return; }
+  if (b.dataset.cthmcopy){ const sel=$('[data-cfrom]'), th=THEMES.find(t=>t.id===(sel&&sel.value)); if (th){ SET.custom[SET.mode]=th.pv[SET.mode].slice(); customChanged(true); } return; }
+  if (b.dataset.cthmreset){ SET.custom[SET.mode]=CUSTOM_DEF[SET.mode].slice(); customChanged(true); return; }
+  if (b.dataset.sndtest){ if (b.dataset.sndtest==='reg') playRegister(true); else playBell(true); }
+});
+/* ------------------------------ SOUND ------------------------------ */
+// Everything is synthesized with Web Audio: no files to load. Browsers only allow sound after a click, so the context starts on the first one.
+const SND = {ctx:null, amb:null, lastDec:null};
+function sndCtx(){ if (!SND.ctx){ const AC=window.AudioContext||window.webkitAudioContext; if (!AC) return null; try{ SND.ctx=new AC(); }catch(e){ return null; } }
+  if (SND.ctx.state==='suspended') SND.ctx.resume().catch(()=>{}); return SND.ctx; }
+function tone(c,freq,t,dur,vol,type='sine'){ const o=c.createOscillator(), g=c.createGain(); o.type=type; o.frequency.setValueAtTime(freq,t);
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002,vol),t+0.008); g.gain.exponentialRampToValueAtTime(0.0001,t+dur); o.connect(g).connect(c.destination); o.start(t); o.stop(t+dur+0.05); }
+function noiseBurst(c,t,dur,vol,freq){ const n=Math.floor(c.sampleRate*dur), buf=c.createBuffer(1,n,c.sampleRate), d=buf.getChannelData(0); for (let i=0;i<n;i++) d[i]=(Math.random()*2-1)*(1-i/n);
+  const src=c.createBufferSource(), f=c.createBiquadFilter(), g=c.createGain(); src.buffer=buf; f.type='bandpass'; f.frequency.value=freq; f.Q.value=0.8; g.gain.value=vol; src.connect(f).connect(g).connect(c.destination); src.start(t); }
+function playRegister(test){ if ((!SET.sound && !test) || !SET.vReg) return; const c=sndCtx(); if (!c) return; const v=SET.vReg/100*0.3, t=c.currentTime+0.02;
+  noiseBurst(c,t,0.07,v*1.6,900); tone(c,1400,t+0.03,0.06,v*0.5,'square');            // keys and the drawer
+  tone(c,2093,t+0.09,0.9,v); tone(c,2637,t+0.09,0.8,v*0.7); tone(c,4186,t+0.09,0.5,v*0.25); }   // the bell: ka-ching
+function playBell(test){ if ((!SET.sound && !test) || !SET.vBell) return; const c=sndCtx(); if (!c) return; const v=SET.vBell/100*0.25, t=c.currentTime+0.02;
+  tone(c,880,t,1.4,v); tone(c,1760,t,0.9,v*0.35); tone(c,2640,t,0.5,v*0.12); }
+function ambUpdate(){ const want=SET.sound && SET.vAmb>0 && typeof S!=='undefined' && S && !document.querySelector('#setup.on');
+  if (!want){ if (SND.amb){ try{ SND.amb.src.stop(); }catch(e){} clearInterval(SND.amb.tick); SND.amb=null; } return; }
+  const c=sndCtx(); if (!c) return; const vol=SET.vAmb/100*0.05;
+  if (SND.amb){ SND.amb.g.gain.setTargetAtTime(vol,c.currentTime,0.3); SND.amb.vol=vol; return; }
+  const n=c.sampleRate*4, buf=c.createBuffer(1,n,c.sampleRate), d=buf.getChannelData(0); let last=0;
+  for (let i=0;i<n;i++){ last=(last+0.02*(Math.random()*2-1))/1.02; d[i]=last*3.5; }      // brown noise: a soft room hum
+  const src=c.createBufferSource(), f=c.createBiquadFilter(), g=c.createGain(); src.buffer=buf; src.loop=true; f.type='lowpass'; f.frequency.value=420; g.gain.value=vol;
+  src.connect(f).connect(g).connect(c.destination); src.start();
+  SND.amb={src,g,vol, tick:setInterval(()=>{ if (!SND.amb || document.hidden) return; const t=c.currentTime; tone(c,3200,t,0.025,SND.amb.vol*0.35,'triangle'); },1000)}; }
+document.addEventListener('pointerdown', ()=>{ if (SET.sound){ sndCtx(); ambUpdate(); } });
+
+/* ------------------------------ CUSTOM DASHBOARD -------------------- */
+// Pins live in the save (cities and rivals differ between games); hidden HQ cards are remembered in this browser.
+function dashState(){ return S.dash ||= {pins:[]}; }
+const DASH_MAX = 4;
+function pinOptions(){ const p=P(), out=[{k:'runway', label:'Cash runway'}];
+  for (const cid of [...new Set(p.locations.map(l=>l.cityId))]) out.push({k:'city', id:cid, label:'City: '+BE.CITY[cid].name});
+  for (const c of S.companies) if (!c.isPlayer && c.alive) out.push({k:'rival', id:c.id, label:'Rival: '+c.name});
+  const have=dashState().pins; return out.filter(o=>!have.some(x=>x.k===o.k && x.id===o.id)); }
+function pinCard(pin,i){ const p=P(), x=`<button class="btn sm ghost icon x" data-dash="rm" data-i="${i}" aria-label="Unpin" data-tip="Unpin">×</button>`;
+  const rows=a=>`<div class="rows">${a.map(([k,v,c])=>`<span class="muted">${k}</span><span class="v ${c||''}">${v}</span>`).join('')}</div>`;
+  if (pin.k==='runway'){ const k=kpis(), r=lastRec(), cf=r?r.netCF:0, run=k.run==null?'—':k.run===Infinity?'∞':(p.cash<=0?'0 mo':k.run.toFixed(1)+' mo');
+    return `<div class="pin">${x}<div class="t">${ico('fin',13)} Cash runway</div><div class="big ${k.run!=null&&k.run<6?'bad':''}">${run}</div>${rows([['Cash',fmtMoney(p.cash)],['Last month',fmtSigned(cf,fmtMoney),signCls(cf)],['Can still borrow',fmtMoney(BE.creditTerms(S,p).max||0)]])}</div>`; }
+  if (pin.k==='city'){ const C=BE.CITY[pin.id]; if (!C) return '';
+    const L=BE.openLocs(p).filter(l=>l.cityId===pin.id), sat=L.length?Math.round(L.reduce((a,l)=>a+(l.sat||0),0)/L.length):null;
+    const riv=S.companies.filter(c=>!c.isPlayer&&c.alive&&BE.openLocs(c).some(l=>l.cityId===pin.id)).length, W=p.war&&p.war.cityId===pin.id;
+    return `<div class="pin">${x}<div class="t">${ico('locs',13)} ${esc(C.name)}${W?' <span class="pill bad">price war</span>':''}</div><div class="big">${fmtMoney(BE.cityRevEst(S,p,pin.id))}<span class="muted" style="font-size:12px;font-weight:400">/mo</span></div>
+      ${rows([[IND().locs[0].toUpperCase()+IND().locs.slice(1),L.length],['Satisfaction',sat==null?'—':sat,sat==null?'':sat>=70?'good':sat<55?'bad':''],['Rivals here',riv]])}</div>`; }
+  if (pin.k==='rival'){ const c=S.companies.find(z=>z.id===pin.id);
+    if (!c || !c.alive) return `<div class="pin">${x}<div class="t">${ico('comp',13)} Rival</div><div class="big dim">Gone</div><p class="hint" style="margin:4px 0 0">${c?esc(c.name)+' is out of business.':'This rival is gone.'}</p></div>`;
+    const rel=c.rel??0, pm=c.ai&&c.ai.priceMult;
+    return `<div class="pin" style="border-left-color:${c.color||'var(--accent)'}">${x}<div class="t">${ico('comp',13)} ${esc(c.name)}</div><div class="big">${fmtMoney(c.cash)}</div>
+      ${rows([['Style',esc(BE.PERSONALITIES[c.personality].name)],[IND().locs[0].toUpperCase()+IND().locs.slice(1),BE.openLocs(c).length],['Prices',pm?fmtSigned(pm-1,v=>fmtPct(v,0))+' vs market':'—'],['Relationship',esc(BE.relLabel(rel)),rel<-20?'bad':rel>20?'good':'']])}</div>`; }
+  return ''; }
+function pinsRow(){ if (!S || S.gameOver) return ''; const pins=dashState().pins; if (!pins.length) return '';
+  return `<div class="pins">${pins.map(pinCard).join('')}</div>`; }
+function applyDashHide(root){ const hide=new Set(UIP.dashHide||[]); if (!hide.size) return;
+  for (const h3 of root.querySelectorAll('.card > h3')) if (hide.has(cardKey(h3))) h3.parentElement.style.display='none';
+  for (const g of root.querySelectorAll('.grid')) if ([...g.children].every(c=>c.style.display==='none')){ g.style.display='none'; const sp=g.previousElementSibling; if (sp&&sp.classList.contains('sp')) sp.style.display='none'; } }
+function showDash(){ const opts=pinOptions(), pins=dashState().pins, hide=new Set(UIP.dashHide||[]);
+  const cards=[...$('#main').querySelectorAll('.card > h3')].map(h=>({k:cardKey(h), t:cardKey(h).split('|')[1]})).filter(c=>c.t);
+  const seen=new Set(), uniq=cards.filter(c=>!seen.has(c.k)&&seen.add(c.k));
+  for (const k of hide) if (!seen.has(k) && k.startsWith('hq|')) uniq.push({k, t:k.split('|')[1]});
+  openModal(`<div class="hd"><div class="k">Headquarters</div><h2>Customize HQ</h2></div><div class="bd">
+    <div class="setsec" style="margin-top:0">Pinned cards</div>
+    <p class="hint" style="margin-top:0">Pinned cards sit at the top of HQ. Up to ${DASH_MAX}. Pins are saved with this game.</p>
+    ${pins.length?`<ul class="dlglog">${pins.map((x,i)=>`<li class="row between" style="align-items:center">${esc(x.k==='runway'?'Cash runway':x.k==='city'?'City: '+(BE.CITY[x.id]||{name:'?'}).name:'Rival: '+((S.companies.find(c=>c.id===x.id)||{}).name||'gone'))}<button class="btn sm" data-dash="rm" data-i="${i}">Unpin</button></li>`).join('')}</ul>`:'<p class="hint">Nothing pinned yet.</p>'}
+    ${pins.length<DASH_MAX&&opts.length?`<div class="row" style="gap:8px;align-items:center;margin-top:6px"><select data-dashpick>${opts.map((o,i)=>`<option value="${i}">${esc(o.label)}</option>`).join('')}</select><button class="btn sm primary" data-dash="add">Pin it</button></div>`:''}
+    <div class="setsec">Cards on HQ</div>
+    <p class="hint" style="margin-top:0">Untick a card to hide it. Hidden cards stay hidden in every game until you show them again.</p>
+    <div class="dashlist">${uniq.map(c=>`<label><input type="checkbox" data-dashcard="${esc(c.k)}" ${hide.has(c.k)?'':'checked'}> ${esc(c.t)}</label>`).join('')}</div>
+  </div><div class="ft"><button class="btn" data-dash="showall" style="margin-right:auto">Show every card</button><button class="btn primary" data-dash="done">Done</button></div>`,{closable:true});
+  $('#modalbox').classList.add('wide'); }
+function dashAction(d,el){ const D=dashState();
+  if (d.dash==='open') return showDash();
+  if (d.dash==='done'){ closeModal(); renderScreen(); return; }
+  if (d.dash==='rm'){ D.pins.splice(+d.i,1); softSave(); renderScreen(); if (modalOpen()) showDash(); return; }
+  if (d.dash==='add'){ const sel=$('[data-dashpick]'), o=pinOptions()[+(sel&&sel.value)||0]; if (o && D.pins.length<DASH_MAX){ D.pins.push(o.id!=null?{k:o.k,id:o.id}:{k:o.k}); softSave(); } renderScreen(); showDash(); return; }
+  if (d.dash==='showall'){ UIP.dashHide=[]; uiSave(); renderScreen(); showDash(); return; }
+}
+document.addEventListener('change', e=>{ const t=e.target; if (!t.dataset || t.dataset.dashcard==null) return;
+  const hide=new Set(UIP.dashHide||[]); if (t.checked) hide.delete(t.dataset.dashcard); else hide.add(t.dataset.dashcard); UIP.dashHide=[...hide]; uiSave(); renderScreen(); });
 function showSettings(){
   openModal(`<div class="hd"><div class="k">Settings</div><h2>Settings</h2></div><div class="bd" id="setbody">${settingsBody()}</div>
     <div class="ft"><span class="hint" style="margin-right:auto">Saved in this browser for every game.</span><button class="btn" data-set-reset="1">Reset to defaults</button><button class="btn primary" data-act="settings-done">Done</button></div>`,{closable:true});
   $('#modalbox').classList.add('wide');
 }
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-set],[data-set-reset]'); if (!b) return;
-  if (b.dataset.setReset){ SET=Object.assign({},SET_DEF); metaSet('settings',SET); applySettings(); }
+  if (b.dataset.setReset){ SET=setDefaults(); metaSet('settings',SET); applySettings(); }
   else { const k=b.dataset.set, raw=b.dataset.v; setSetting(k, raw==='true'?true:raw==='false'?false:raw); }
   const body=$('#setbody'); if (body){ const y=body.parentElement.scrollTop; body.innerHTML=settingsBody(); body.parentElement.scrollTop=y; }
   if (S && !$('#setup').classList.contains('on')){ renderNav(); renderTopbar(); }
@@ -15817,6 +15982,7 @@ function showDecision(){
   BE.pruneDecisions(S);
   if (!S.pendingDecisions.length){ closeModal(); renderAll(); return; }
   const v = BE.decisionView(S,S.pendingDecisions[0]);
+  if (SND.lastDec!==S.pendingDecisions[0]){ SND.lastDec=S.pendingDecisions[0]; playBell(); }
   openModal(`<div class="hd"><div class="k">${esc(v.cat)} · decision ${1}/${S.pendingDecisions.length}</div><h2>${esc(v.title)}</h2></div>
     <div class="bd"><p style="margin-top:0;font-size:15px">${esc(v.text)}</p><div class="opts">
      ${v.options.map(o=>`<button class="opt" data-opt="${o.i}"><div class="t">${esc(o.label)}<span class="c">${o.cost||o.capex?fmtMoney(o.cost+o.capex):'free'}</span></div>${o.desc?`<div class="s">${esc(o.desc)}</div>`:''}</button>`).join('')}
@@ -16017,6 +16183,7 @@ function doEndMonth(force){
   if (DEBUG) S._lastMs = ms;
   saveTo('auto');
   renderAll(); animateTop(before);
+  playRegister();
   if (rv.gameOver) { showReview(rv); modalQueue.push(showGameOver); return; }
   showReview(rv);
   if (S.crisis && S.crisis.start===S.t-1) modalQueue.push(showCrisis);
@@ -16035,7 +16202,7 @@ function doSim3(){
     if (S.execReview){ why='executive reviews'; break; }
     if (S.boardMeeting){ why='board meeting'; break; }
   }
-  saveTo('auto'); renderAll(); animateTop(before);
+  saveTo('auto'); renderAll(); animateTop(before); playRegister();
   showReview(rv, `simulated ${n} month${n>1?'s':''}${why?' · stopped: '+why:''}`);
   if (rv.gameOver) modalQueue.push(showGameOver);
 }
@@ -16562,7 +16729,8 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  const t = e.target.closest('[data-plx],[data-awd],[data-pwar],[data-chall],[data-mord],[data-esp],[data-phtl],[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-wx],[data-rvp],[data-cel],[data-celmor],[data-hrsall],[data-insp],[data-dlv],[data-spons],[data-acad],[data-game],[data-ride],[data-dc],[data-cat]');
+  let t = e.target.closest('[data-dash],[data-plx],[data-awd],[data-pwar],[data-chall],[data-mord],[data-esp],[data-phtl],[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-wx],[data-rvp],[data-cel],[data-celmor],[data-hrsall],[data-insp],[data-dlv],[data-spons],[data-acad],[data-game],[data-ride],[data-dc],[data-cat]');
+  if (t===document.documentElement) t=null;   // <html> carries data-mode (light/dark): never treat it as a button
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
   const d=t.dataset;
@@ -16578,6 +16746,7 @@ document.addEventListener('click', e=>{
   if (d.succ){ succAction(d); return; }
   if (d.rc){ recallAction(d); return; }
   if (d.ts){ tsAction(d); return; }
+  if (d.dash){ dashAction(d,t); return; }
   if (d.plx){ plAction(d); return; }
   if (d.awd){ awdAction(d); return; }
   if (d.pwar){ warAction(d); return; }
@@ -17116,7 +17285,7 @@ function offerTour(){
     <div class="ft"><button class="btn" data-act="tour-no">No thanks</button><button class="btn primary" data-act="tour">Take the tour</button></div>`);
 }
 
-window.BE_UI = {get state(){return S;}, endMonth:doEndMonth, go, startWith(o){ S=BE.newGame(o); startPlaying(); }, useState(st){ S=st; startPlaying(); }};   // useState: tests only
+window.BE_UI = {get state(){return S;}, endMonth:doEndMonth, go, startWith(o){ S=BE.newGame(o); startPlaying(); }, useState(st){ S=st; startPlaying(); }, get sound(){ return {amb:!!SND.amb, ctx:SND.ctx&&SND.ctx.state}; }};   // useState: tests only
 applySettings();
 showMenu();
 })();

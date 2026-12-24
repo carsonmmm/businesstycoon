@@ -11301,6 +11301,37 @@ function netWorth(s){
 }
 // ---- public company tools ----
 function boardOk(s,amount){ const p=player(s); if (!p.pub) return true; return p.pub.sat>=40 || amount < marketCap(p)*0.1; }
+// ---- buying out an angel ----
+// While the company is private, an angel's stake can be bought back. They want fair value plus a premium, and at least
+// a little more than they put in. The company can pay (the shares are retired, so every other owner's slice grows)
+// or the founder can pay personally (the shares become the founder's).
+const ANGEL_PREMIUM = 1.25;
+function isAngel(iv){ return !!iv && /Angel|Pre-seed/.test(iv.round||'') && iv.pct>0.0005; }
+function angelOf(s,i){ const iv=player(s).cap.investors[+i]; return isAngel(iv) ? iv : null; }
+function angelPrice(s,i,frac){ const p=player(s), iv=angelOf(s,i); if (!iv) return 0; frac=frac===0.5?0.5:1;
+  const paid=iv.amount || iv.pct*1.5e6*priceLevel(s);   // starting angels put in no recorded cash: they value the round at $1.5M
+  const fair=iv.pct*Math.max(0,p.valuation)*ANGEL_PREMIUM, floor=paid*1.2;
+  return Math.max(10000, Math.round(Math.max(fair,floor)*frac/1000)*1000); }
+function angelBuyWhy(s,i,frac,who){ const p=player(s), iv=angelOf(s,i);
+  if (!iv) return 'That investor is not an angel';
+  if (p.pub) return 'Public now: angels sell on the stock exchange';
+  if (iv.t!=null && iv.amount && s.t-iv.t<12) return `${iv.name.replace(/ \(angel\)$/,'')} wants to see a year of growth first (${dateLabel(s,iv.t+12)})`;
+  const price=angelPrice(s,i,frac);
+  if (who==='me'){ if (s.founder.cash<price) return `You have ${fmtMoney(s.founder.cash)} of your own`; }
+  else if (p.cash<price) return 'The company does not have the cash';
+  return null; }
+const poss=n=>/s$/.test(n)?n+"'":n+"'s";
+function buyOutAngel(s,i,frac,who){ const p=player(s), why=angelBuyWhy(s,i,frac,who); if (why) return {ok:false, why};
+  frac=frac===0.5?0.5:1; who=who==='me'?'me':'co';
+  const iv=angelOf(s,i), price=angelPrice(s,i,frac), part=iv.pct*frac, nm=iv.name.replace(/ \(angel\)$/,'');
+  if (who==='me'){ s.founder.cash-=price; p.cap.founder+=part; }
+  else { p.cash-=price; p.books.equityIn-=price;                        // a buyback: equity out, the shares are retired
+    const k=1/(1-part); p.cap.founder*=k; p.cap.options*=k; for (const x of p.cap.investors) if (x!==iv) x.pct*=k; }
+  iv.pct = who==='me' ? iv.pct-part : (iv.pct-part)/(1-part);
+  if (frac===1 || iv.pct<0.0005) p.cap.investors=p.cap.investors.filter(x=>x!==iv);
+  (p.angelBuys ||= []).push({name:nm, t:s.t, pct:part, price, who});
+  addNews(s,`${p.name}'s founder buys out ${frac===1?'':'half of '}${poss(nm)} stake for ${fmtMoney(price)}.`,'player',false);
+  return {ok:true, msg:`${frac===1?'Bought out':'Bought half of'} ${poss(nm)} ${fmtPct(part,1)} for ${fmtMoney(price)}${who==='me'?' of your own money':''}. You now own ${fmtPct(p.cap.founder,1)}.`}; }
 function buyback(s,amount){
   const p=player(s); if (!p.pub) return {ok:false, why:'Only public companies can buy back shares'};
   amount=Math.round(amount); if (amount<=0 || p.cash<amount) return {ok:false, why:'Not enough cash'};
@@ -11543,6 +11574,7 @@ const ACHIEVEMENTS = [
   {id:'launch_hit', name:'Right on Time', desc:'Hit the date on a big reveal launch.', test:(s,p)=>(p.launchLog||[]).some(x=>x.hit&&x.k==='reveal')},
   {id:'war_won', name:'Blinked First? Not You', desc:'Make a rival give up a price war you fought back in.', test:(s,p)=>(p.warLog||[]).some(x=>x.won)},
   {id:'es_title', name:'League Champions', desc:'Win an esports league title.', test:(s,p)=>((p.es||{}).trophies||0)>0},
+  {id:'angel_out', name:'All Yours Again', desc:'Buy out every angel investor and own the whole company again.', test:(s,p)=>!!(p.angelBuys&&p.angelBuys.length) && !p.pub && p.cap.founder>0.999-p.cap.options},
   {id:'two_trades', name:'Two Trades', desc:'Start a second business in another industry.', test:(s,p)=>!!p.sis || (p.sisPast||[]).length>0},
   {id:'sister_1m', name:'Sibling Rivalry', desc:'Your second business sells $1M in a month.', test:(s,p)=>!!(p.sis&&p.sis.mil)},
   {id:'park_hotel', name:'Stay the Night', desc:'Open a hotel next to one of your parks.', test:(s,p)=>p.locations.some(l=>l.hotel && s.t>=l.hotel.done)},
@@ -12608,6 +12640,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // people & finance
   TRAITS, RATING_KEYS, RATING_NAMES, EXEC_ROLES, EXEC_IDS, BENEFITS, RATINGS, avgR, mgrFx, effRatings, cultureParts, quitRate,
   benefitCost, mgrMarketSalary, execMarketSalary, interview, recruitSearch, hireManager, hireExec, fireManager, fireExec, giveRaise,
+  ANGEL_PREMIUM, isAngel, angelOf, angelPrice, angelBuyWhy, buyOutAngel,
   SIS_PRICE, SIS_FOCUS, sisOf, sisUnitCost, sisUnitRev, sisSetup, sisUnitName, sisMaxUnits, sisWhy, startSister, sisOpenWhy, sisOpenUnit, sisCloseUnit, setSister, sisExec, sisMgrCost, sisValue, sisMonth, sellSister, sisToDivision,
   DIV_ECON, DIV_STRATS, holdingsOn, divSeed, divValue, divisionsValue, divTargets, buyDivision, startDivision, divOf, presCands, hirePresident, setDivStrategy, fundDivision, sellDivision,
   CEO_TRAITS, ceoOf, ceoFx, successionReady, successionOptions, handOver,
@@ -15226,11 +15259,11 @@ function finCapital(){
 }
 function finOwnership(){
   const p=P(), cap=p.cap, val=p.valuation;
-  const rows=[['You (founder)',cap.founder],['Employee options',cap.options],...cap.investors.map(iv=>[iv.name+' · '+iv.round,iv.pct])];
+  const rows=[['You (founder)',cap.founder],['Employee options',cap.options],...cap.investors.map((iv,i)=>[iv.name.replace(/ \(angel\)$/,'')+' · '+iv.round,iv.pct,i])];
   const colors=['var(--accent)','var(--c-purple)','var(--c-amber)','var(--c-green)','var(--c-pink)','var(--c-blue)'];
   return `<div class="card"><h3>Ownership</h3>
     <div class="row" style="gap:16px;align-items:center">${donut({slices:rows.map((r,i)=>({name:r[0],value:r[1]*Math.max(val,1),color:colors[i%colors.length]})),size:120,center:fmtPct(cap.founder,0)})}
-      <div style="flex:1;min-width:230px"><table><tbody>${rows.map((r,i)=>`<tr><td><span class="dot" style="background:${colors[i%colors.length]}"></span>${esc(r[0])}</td><td class="n">${fmtPct(r[1],1)}</td><td class="n dim">${fmtMoney(r[1]*Math.max(0,val))}</td></tr>`).join('')}</tbody></table></div></div>
+      <div style="flex:1;min-width:230px"><table><tbody>${rows.map((r,i)=>`<tr><td><span class="dot" style="background:${colors[i%colors.length]}"></span>${esc(r[0])}</td><td class="n">${fmtPct(r[1],1)}</td><td class="n dim">${fmtMoney(r[1]*Math.max(0,val))}</td>${r[2]!=null&&BE.isAngel(cap.investors[r[2]])&&!p.pub?`<td class="n"><button class="btn sm" style="white-space:nowrap" data-angel="open" data-i="${r[2]}" data-tip="Buy back this angel's shares, with company cash or your own money.">Buy out</button></td>`:'<td></td>'}</tr>`).join('')}</tbody></table></div></div>
     <div class="kv" style="margin-top:12px"><div class="k">${T('Your net worth','Your stake times the company valuation. This is your score.')}</div><div class="v"><b>${fmtMoney(cap.founder*Math.max(0,val))}</b></div></div></div>`;
 }
 
@@ -16021,6 +16054,31 @@ function ambUpdate(){ const want=SET.sound && SET.vAmb>0 && typeof S!=='undefine
 document.addEventListener('pointerdown', ()=>{ if (SET.sound){ sndCtx(); ambUpdate(); } });
 
 
+
+/* ------------------------------ ANGEL BUYOUT ------------------------ */
+let angelForm={frac:1, who:'co'};
+function showAngel(i){
+  const p=P(), iv=BE.angelOf(S,i); if (!iv){ closeModal(); return; }
+  const nm=iv.name.replace(/ \(angel\)$/,''), F=angelForm, price=BE.angelPrice(S,i,F.frac), part=iv.pct*F.frac, why=BE.angelBuyWhy(S,i,F.frac,F.who);
+  const after = F.who==='me' ? p.cap.founder+part : p.cap.founder/(1-part);
+  const fair=part*Math.max(0,p.valuation);
+  openModal(`<div class="hd"><div class="k">Ownership</div><h2>Buy out ${esc(nm)}</h2></div><div class="bd">
+    <p style="margin-top:0">${esc(nm)} owns ${fmtPct(iv.pct,1)} of ${esc(p.name)}${iv.amount?`, bought for ${fmtMoney(iv.amount)} in ${esc(dateLabel(S,iv.t))}`:' from the start'}. Angels sell, but not cheap: they want what the stake is worth plus ${fmtPct(BE.ANGEL_PREMIUM-1,0)}, and at least a little more than they paid.</p>
+    <div class="sisopt"><div class="row between" style="align-items:center;gap:8px"><b>How much</b><span class="seg"><button class="${F.frac===0.5?'on':''}" data-angel="frac" data-v="0.5" data-i="${i}">Half</button><button class="${F.frac===1?'on':''}" data-angel="frac" data-v="1" data-i="${i}">All of it</button></span></div></div>
+    <div class="sisopt"><div class="row between" style="align-items:center;gap:8px"><b>Who pays</b><span class="seg"><button class="${F.who==='co'?'on':''}" data-angel="who" data-v="co" data-i="${i}">The company</button><button class="${F.who==='me'?'on':''}" data-angel="who" data-v="me" data-i="${i}">You personally</button></span></div>
+      <div class="hint">${F.who==='co'?`The company buys the shares back and retires them, so every other owner's slice grows. Company cash: ${fmtMoney(p.cash)}.`:`You buy the shares with your own money, and they become yours. Your cash: ${fmtMoney(S.founder.cash)}.`}</div></div>
+    <div class="kv"><div class="k">${T('Fair value','The stake times the company\'s current valuation.')}</div><div class="v">${fmtMoney(fair)}</div>
+      <div class="k">Their price</div><div class="v"><b>${fmtMoney(price)}</b></div>
+      <div class="k">Your stake after</div><div class="v">${fmtPct(p.cap.founder,1)} → <b>${fmtPct(after,1)}</b></div></div>
+    ${why?`<p class="warn" style="margin-bottom:0">${esc(why)}.</p>`:''}
+  </div><div class="ft"><button class="btn" data-act="close">Not now</button><button class="btn primary" data-angel="buy" data-i="${i}" ${why?'disabled':''}>Pay ${fmtMoney(price)}</button></div>`,{closable:true});
+}
+function angelAction(d){
+  if (d.angel==='open'){ angelForm={frac:1, who:'co'}; showAngel(d.i); return; }
+  if (d.angel==='frac'){ angelForm.frac=+d.v; showAngel(d.i); return; }
+  if (d.angel==='who'){ angelForm.who=d.v; showAngel(d.i); return; }
+  if (d.angel==='buy'){ const r=BE.buyOutAngel(S,+d.i,angelForm.frac,angelForm.who); closeModal(); afterAction(r.ok?r.msg:r.why); return; }
+}
 /* ------------------------------ SECOND INDUSTRY UI ------------------ */
 let sisPick=null, sisName='';
 function sisterCard(){
@@ -16476,7 +16534,14 @@ function sandboxStepHTML(){ const SB=BE.SANDBOX, sb=setup.sb;
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.25', title:'The whole planned list: four industries, seven new systems, a second business and new settings', tag:'new', items:[
+  {v:'1.26', title:'Buy out your angel investors', tag:'new', items:[
+    'Angel investors can now be bought out. In Finance, under Ownership, every angel has a Buy out button while your company is private.',
+    'Buy half their stake or all of it. Angels want what the stake is worth plus 25%, and never less than a little more than they put in.',
+    'Pay with company cash and the shares are retired, so every other owner\'s slice grows. Or pay with your own money and the shares become yours.',
+    'Angels who invested less than a year ago want to see some growth first. The pre-seed angels that app and game studios start with can be bought out from day one.',
+    'New achievement: All Yours Again, for buying out every angel and owning the whole company again.',
+  ]},
+  {v:'1.25', title:'The whole planned list: four industries, seven new systems, a second business and new settings', items:[
     'Board promises: a pool of 28 promises, and each meeting offers three. They rotate, so recent ones step aside, and bigger promises unlock as your company grows (9 at the start, all 28 as a corporation).',
     'Four new industries, twenty-two in all: a regional airline, a real estate brokerage, a trucking and logistics company, and a streaming service. Each has its own products, research, events and achievements.',
     'Product launches (Marketing): plan a quiet launch, an event or a big reveal, run teasers to build hype, and hit the date for a burst of pre-orders. Miss it and you choose whether to slip or ship.',
@@ -16671,6 +16736,8 @@ const PATCH_NOTES = [
   {v:'0.1', title:'The core loop', items:['Open one location, set prices and staff, and play month by month.']},
 ];
 const PATCH_PLANNED = [
+  ['Buy out venture investors', 'Offer to buy back shares from your Seed and Series investors too. They drive a harder bargain than angels, and their board seats go with them.'],
+  ['Secondary sales', 'Sell some of your own shares to a new investor before an IPO, to put cash in your pocket without diluting the company.'],
   ['Airport slots and fleets', 'For airlines: buy and lease aircraft, bid for gates at busy airports, and choose which routes to fly.'],
   ['Recommendation engine', 'For streaming: a studio that turns what people watch into what you make next, with hits, flops and a content budget.'],
   ['Freight contracts', 'For trucking: bid on long contracts with big shippers. Steady loads, tight margins, and penalties for late deliveries.'],
@@ -16915,7 +16982,7 @@ function startPlaying(){
 
 /* ------------------------------ EVENTS (DOM) ------------------------ */
 document.addEventListener('click', e=>{
-  let t = e.target.closest('[data-sis],[data-dash],[data-plx],[data-awd],[data-pwar],[data-chall],[data-mord],[data-esp],[data-phtl],[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-wx],[data-rvp],[data-cel],[data-celmor],[data-hrsall],[data-insp],[data-dlv],[data-spons],[data-acad],[data-game],[data-ride],[data-dc],[data-cat]');
+  let t = e.target.closest('[data-angel],[data-sis],[data-dash],[data-plx],[data-awd],[data-pwar],[data-chall],[data-mord],[data-esp],[data-phtl],[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-wx],[data-rvp],[data-cel],[data-celmor],[data-hrsall],[data-insp],[data-dlv],[data-spons],[data-acad],[data-game],[data-ride],[data-dc],[data-cat]');
   if (t===document.documentElement) t=null;   // <html> carries data-mode (light/dark): never treat it as a button
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
@@ -16932,6 +16999,7 @@ document.addEventListener('click', e=>{
   if (d.succ){ succAction(d); return; }
   if (d.rc){ recallAction(d); return; }
   if (d.ts){ tsAction(d); return; }
+  if (d.angel){ angelAction(d); return; }
   if (d.sis){ sisAction(d); return; }
   if (d.dash){ dashAction(d,t); return; }
   if (d.plx){ plAction(d); return; }

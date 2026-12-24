@@ -620,6 +620,12 @@ Three events (`delivery_hike`, `inspector_tip`, `team_pitch`), four achievements
 - **Custom HQ**: up to four pins saved in the game (`S.dash.pins`). Hidden cards are remembered per browser (`UIP.dashHide`, keyed like the collapse state).
 - **Fix** (also shipped as 1.24.1): `<html data-mode>` matched the wizard's `[data-mode]` buttons in the main click handler, so a click on empty space opened the main menu. The handler now ignores the root element.
 
+### Update 1.26: angel buyouts
+
+- `buyOutAngel(s, i, frac, who)` buys half (`frac` 0.5) or all of an angel's stake (round `Angel` or `Pre-seed`) while the company is private. `angelPrice` is the larger of fair value × 1.25 (`ANGEL_PREMIUM`) and 1.2 × what they paid. Starting pre-seed angels have no recorded amount, so they are treated as investing at a $1.5M round.
+- `who:'co'`: the company pays. Cash and `books.equityIn` go down by the price, the shares are retired, and every other holder scales by 1/(1−stake). `who:'me'`: the founder pays from `s.founder.cash` and the stake moves to `cap.founder`.
+- `angelBuyWhy` blocks public companies, angels who invested less than 12 months ago, and missing cash. The buy-out dialog is opened from Finance → Ownership. New achievement: `angel_out`.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

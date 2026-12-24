@@ -10150,7 +10150,12 @@ function removeDirector(s,id){
 function boardMetrics(s){
   const p=player(s), q=quarters(s), a=q[0]||{rev:0,ni:0}, b=q[1]||null, h=s.history.months, last=h[h.length-1]||{rev:0,ni:0};
   const burn=Math.max(1,last.rev-last.ni);
-  return {rev:a.rev, ni:a.ni, growth: b&&b.rev>0 ? a.rev/b.rev-1 : 0, margin: a.rev>0 ? a.ni/a.rev : 0, cash:p.cash, months:p.cash/burn, rep:p.rep, morale:boardMorale(p), burn, hasPrev:!!b};
+  const q3=h.slice(-3), S3=k=>sum(q3.map(x=>x[k]||0)), L=openLocs(p), y=q[4]||null;
+  return {rev:a.rev, ni:a.ni, growth: b&&b.rev>0 ? a.rev/b.rev-1 : 0, margin: a.rev>0 ? a.ni/a.rev : 0, cash:p.cash, months:p.cash/burn, rep:p.rep, morale:boardMorale(p), burn, hasPrev:!!b,
+    gm: S3('rev')>0 ? S3('gross')/S3('rev') : 0, ovh:S3('overhead'), ebitda:S3('ebitda'), capex:S3('capex'), mkt:S3('marketing'), payroll:S3('payroll'),
+    opcfMin: q3.length ? Math.min(...q3.map(x=>x.opCF||0)) : 0, yoy: y&&y.rev>0 ? a.rev/y.rev-1 : 0, yoyOk:!!(y&&y.rev>0),
+    locs:L.length, cities:new Set(L.map(l=>l.cityId)).size, share:last.share||0, aw:last.aw||0, sat:last.sat||0, debt:debtTotal(p), drawn:p.credit?p.credit.drawn:0,
+    culture:p.people?p.people.culture:0, lowMorale:L.filter(l=>l.morale<45).length, intl:Object.keys(p.intl||{}).length, st:stageReached(s)};
 }
 function agendaDelta(s,ag,M){
   switch(ag){
@@ -10161,22 +10166,93 @@ function agendaDelta(s,ag,M){
     case 'people': return clamp((M.morale-60)/4,-8,6);
   } return 0;
 }
-const COMMIT_KINDS = {
-  growth:{test:(M,c)=>M.rev>=c.target, show:(c)=>`Revenue of at least ${fmtMoney(c.target)} next quarter (+${Math.round(c.pct*100)}%)`, now:M=>fmtMoney(M.rev)},
-  profit:{test:(M,c)=>c.target<=0 ? M.ni>=0 : M.margin>=c.target, show:(c)=>c.target<=0?'Break even next quarter (net income of zero or better)':`A net margin of at least ${fmtPct(c.target,1)} next quarter`, now:M=>M.rev>0?fmtPct(M.margin,1):'n/a'},
-  cash:{test:(M,c)=>M.cash>=c.target, show:(c)=>`At least ${fmtMoney(c.target)} of cash at quarter end`, now:M=>fmtMoney(M.cash)},
-  brand:{test:(M,c)=>M.rep>=c.target, show:(c)=>`Reputation of ${c.target} or better by quarter end`, now:M=>String(Math.round(M.rep))},
-  people:{test:(M,c)=>M.morale>=c.target, show:(c)=>`Average staff morale of ${c.target} or better by quarter end`, now:M=>String(Math.round(M.morale))},
-};
-function makeProposal(s,ag,M,who){
-  const c={kind:ag, who};
-  if (ag==='growth'){ c.pct=clamp(Math.round(Math.max(0,M.growth)*60+2)/100,0.02,0.10); c.target=Math.round(M.rev*(1+c.pct)/1000)*1000; }
-  else if (ag==='profit'){ c.target = M.margin<0.005 ? 0 : Math.round(Math.max(0.02,M.margin-0.01)*1000)/1000; }
-  else if (ag==='cash'){ c.target=Math.round(Math.max(M.cash*0.9, M.burn*3)/1000)*1000; }
-  else if (ag==='brand'){ c.target=Math.min(95,Math.round(M.rep)+3); }
-  else if (ag==='people'){ c.target=clamp(Math.round(M.morale)+2,50,85); }
-  c.label=COMMIT_KINDS[ag].show(c);
-  return c;
+// The board's promise pool. A promise unlocks once the company reaches its stage (st, 0 Startup to 4 Corporation);
+// each meeting draws three, leaning on the agendas around the table, and rests the ones offered at the last two meetings.
+const r1k=v=>Math.round(v/1000)*1000;
+const PROMISES = [
+  // growth
+  {id:'growth', ag:'growth', st:0, name:'Revenue target', make:(s,M)=>{ const pct=clamp(Math.round(Math.max(0,M.growth)*60+2)/100,0.02,0.10); return {pct, target:r1k(M.rev*(1+pct))}; },
+    show:c=>`Revenue of at least ${fmtMoney(c.target)} next quarter (+${Math.round(c.pct*100)}%)`, test:(M,c)=>M.rev>=c.target, now:M=>fmtMoney(M.rev)},
+  {id:'g_open', ag:'growth', st:0, name:'New locations', need:(s,M)=>!isBrand(s), make:(s,M)=>({n:M.st>=3?3:M.st>=2?2:1, base:M.locs}),
+    show:c=>`Open ${c.n===1?'a new location':c.n+' new locations'} by quarter end`, test:(M,c)=>M.locs>=c.base+c.n, now:(M,c)=>`${Math.max(0,M.locs-c.base)} opened`},
+  {id:'g_aw', ag:'growth', st:0, name:'Brand awareness', need:(s,M)=>M.aw<0.9, make:(s,M)=>({target:Math.round((M.aw+0.03)*100)/100}),
+    show:c=>`Home-city brand awareness of ${fmtPct(c.target,0)} by quarter end`, test:(M,c)=>M.aw>=c.target-0.0005, now:M=>fmtPct(M.aw,0)},
+  {id:'g_city', ag:'growth', st:1, name:'New city', need:(s,M)=>!isBrand(s) && M.cities<CITIES.length, make:(s,M)=>({base:M.cities}),
+    show:()=>'Open in a city where you have no location yet', test:(M,c)=>M.cities>c.base, now:M=>`${M.cities} cities`},
+  {id:'g_share', ag:'growth', st:2, name:'Market share', need:(s,M)=>M.share>0, make:(s,M)=>({target:Math.round((M.share+Math.max(0.002,M.share*0.05))*1000)/1000}),
+    show:c=>`Market share of ${fmtPct(c.target,1)} or more next quarter`, test:(M,c)=>M.share>=c.target, now:M=>fmtPct(M.share,1)},
+  {id:'g_yoy', ag:'growth', st:3, name:'Year-over-year growth', need:(s,M)=>M.yoyOk, make:()=>({target:0.15}),
+    show:c=>`Revenue up ${fmtPct(c.target,0)} on the same quarter last year`, test:(M,c)=>M.yoy>=c.target, now:M=>fmtPct(M.yoy,1)},
+  {id:'g_intl', ag:'growth', st:3, name:'Go abroad', need:(s,M)=>M.intl<INTL_REGIONS.length, make:(s,M)=>({base:M.intl}),
+    show:()=>'Launch in a new country or region abroad', test:(M,c)=>M.intl>c.base, now:M=>`${M.intl} markets abroad`},
+  {id:'g_intl2', ag:'growth', st:4, name:'Global push', need:(s,M)=>M.intl<=INTL_REGIONS.length-2, make:(s,M)=>({base:M.intl}),
+    show:()=>'Launch in two new markets abroad this quarter', test:(M,c)=>M.intl>=c.base+2, now:(M,c)=>`${Math.max(0,M.intl-c.base)} launched`},
+  // profit
+  {id:'profit', ag:'profit', st:0, name:'Net margin', make:(s,M)=>({target: M.margin<0.005 ? 0 : Math.round(Math.max(0.02,M.margin-0.01)*1000)/1000}),
+    show:c=>c.target<=0?'Break even next quarter (net income of zero or better)':`A net margin of at least ${fmtPct(c.target,1)} next quarter`, test:(M,c)=>c.target<=0 ? M.ni>=0 : M.margin>=c.target, now:M=>M.rev>0?fmtPct(M.margin,1):'n/a'},
+  {id:'p_gross', ag:'profit', st:1, name:'Gross margin', need:(s,M)=>M.rev>0 && M.gm>0, make:(s,M)=>({target:Math.round(M.gm*1000)/1000}),
+    show:c=>`Hold gross margin at ${fmtPct(c.target,1)} or better`, test:(M,c)=>M.gm>=c.target-0.0005, now:M=>fmtPct(M.gm,1)},
+  {id:'p_mkt', ag:'profit', st:1, name:'Marketing discipline', need:(s,M)=>M.rev>0 && M.mkt/M.rev>0.03, make:(s,M)=>({target:Math.round(Math.max(0.02,M.mkt/M.rev*0.9)*1000)/1000}),
+    show:c=>`Keep marketing at or below ${fmtPct(c.target,1)} of revenue next quarter`, test:(M,c)=>M.rev>0 && M.mkt/M.rev<=c.target, now:M=>M.rev>0?fmtPct(M.mkt/M.rev,1):'n/a'},
+  {id:'p_overhead', ag:'profit', st:2, name:'Overhead cut', need:(s,M)=>M.ovh>20000, make:(s,M)=>({target:r1k(M.ovh*0.95)}),
+    show:c=>`Cut overhead to ${fmtMoney(c.target)} or less next quarter (−5%)`, test:(M,c)=>M.ovh<=c.target, now:M=>fmtMoney(M.ovh)},
+  {id:'p_ebitda', ag:'profit', st:2, name:'EBITDA', make:(s,M)=>({target:Math.max(0,r1k(M.ebitda*1.05))}),
+    show:c=>c.target>0?`EBITDA of at least ${fmtMoney(c.target)} next quarter`:'Positive EBITDA next quarter', test:(M,c)=>M.ebitda>=Math.max(1,c.target), now:M=>fmtMoney(M.ebitda)},
+  {id:'p_payroll', ag:'profit', st:2, name:'Payroll ratio', need:(s,M)=>M.rev>0 && M.payroll>0, make:(s,M)=>({target:Math.round(Math.min(0.9,M.payroll/M.rev+0.005)*1000)/1000}),
+    show:c=>`Keep payroll at or below ${fmtPct(c.target,1)} of revenue`, test:(M,c)=>M.rev>0 && M.payroll/M.rev<=c.target, now:M=>M.rev>0?fmtPct(M.payroll/M.rev,1):'n/a'},
+  {id:'p_ni', ag:'profit', st:3, name:'Earnings growth', need:(s,M)=>M.ni>0, make:(s,M)=>({target:r1k(M.ni*1.05)}),
+    show:c=>`Net income of at least ${fmtMoney(c.target)} next quarter (+5%)`, test:(M,c)=>M.ni>=c.target, now:M=>fmtMoney(M.ni)},
+  // cash
+  {id:'cash', ag:'cash', st:0, name:'Cash cushion', make:(s,M)=>({target:r1k(Math.max(M.cash*0.9, M.burn*3))}),
+    show:c=>`At least ${fmtMoney(c.target)} of cash at quarter end`, test:(M,c)=>M.cash>=c.target, now:M=>fmtMoney(M.cash)},
+  {id:'c_runway', ag:'cash', st:0, name:'Runway', need:(s,M)=>M.ni<0, make:()=>({target:6}),
+    show:c=>`At least ${c.target} months of runway at quarter end`, test:(M,c)=>M.months>=c.target, now:M=>`${Math.max(0,M.months).toFixed(1)} months`},
+  {id:'c_opcf', ag:'cash', st:1, name:'Cash every month', make:()=>({}),
+    show:()=>'Positive operating cash flow in every month of the quarter', test:M=>M.opcfMin>0, now:M=>M.opcfMin>0?'every month':'not every month'},
+  {id:'c_debt', ag:'cash', st:1, name:'Pay down debt', need:(s,M)=>M.debt>20000, make:(s,M)=>({target:r1k(M.debt*0.9)}),
+    show:c=>`Cut total debt to ${fmtMoney(c.target)} or less (−10%)`, test:(M,c)=>M.debt<=c.target, now:M=>fmtMoney(M.debt)},
+  {id:'c_credit', ag:'cash', st:1, name:'Clear the credit line', need:(s,M)=>M.drawn>0, make:()=>({}),
+    show:()=>'Repay the credit line in full by quarter end', test:M=>M.drawn<=0, now:M=>fmtMoney(M.drawn)+' drawn'},
+  {id:'c_capex', ag:'cash', st:2, name:'Capital spending cap', need:(s,M)=>M.capex>50000, make:(s,M)=>({target:r1k(M.capex*0.8)}),
+    show:c=>`Keep capital spending under ${fmtMoney(c.target)} next quarter`, test:(M,c)=>M.capex<=c.target, now:M=>fmtMoney(M.capex)},
+  // reputation
+  {id:'brand', ag:'brand', st:0, name:'Reputation', make:(s,M)=>({target:Math.min(95,Math.round(M.rep)+3)}),
+    show:c=>`Reputation of ${c.target} or better by quarter end`, test:(M,c)=>M.rep>=c.target, now:M=>String(Math.round(M.rep))},
+  {id:'b_sat', ag:'brand', st:0, name:'Customer satisfaction', need:(s,M)=>M.sat>0 && M.sat<93, make:(s,M)=>({target:clamp(Math.round(M.sat)+2,50,95)}),
+    show:c=>`Average customer satisfaction of ${c.target} or better`, test:(M,c)=>M.sat>=c.target, now:M=>String(Math.round(M.sat))},
+  {id:'b_rep80', ag:'brand', st:4, name:'Admired company', need:(s,M)=>M.rep<80, make:()=>({target:80}),
+    show:()=>'Reputation of 80 or better: one of the most admired companies in the country', test:(M,c)=>M.rep>=c.target, now:M=>String(Math.round(M.rep))},
+  // people
+  {id:'people', ag:'people', st:0, name:'Staff morale', make:(s,M)=>({target:clamp(Math.round(M.morale)+2,50,85)}),
+    show:c=>`Average staff morale of ${c.target} or better by quarter end`, test:(M,c)=>M.morale>=c.target, now:M=>String(Math.round(M.morale))},
+  {id:'h_culture', ag:'people', st:1, name:'Company culture', need:(s,M)=>M.culture>0 && M.culture<92, make:(s,M)=>({target:Math.min(95,Math.round(M.culture)+3)}),
+    show:c=>`Company culture score of ${c.target} or better`, test:(M,c)=>M.culture>=c.target, now:M=>String(Math.round(M.culture))},
+  {id:'h_low', ag:'people', st:1, name:'No unhappy teams', need:(s,M)=>!isBrand(s) && M.locs>=2, make:()=>({}),
+    show:()=>'No location with staff morale below 45 at quarter end', test:M=>M.lowMorale===0, now:M=>M.lowMorale?`${M.lowMorale} below 45`:'none below 45'},
+  {id:'h_morale70', ag:'people', st:4, name:'Great place to work', need:(s,M)=>M.morale<70, make:()=>({target:70}),
+    show:()=>'Average staff morale of 70 or better: a great place to work', test:(M,c)=>M.morale>=c.target, now:M=>String(Math.round(M.morale))},
+];
+const PROMISE = Object.fromEntries(PROMISES.map(x=>[x.id,x]));
+const COMMIT_KINDS = PROMISE;   // older saves stored the promise type as kind
+function promiseCatalog(s){ const st=stageReached(s); return PROMISES.map(x=>({id:x.id, name:x.name, ag:x.ag, st:x.st, unlocked:st>=x.st})); }
+function makeProposal(s,id,M,who){
+  const P=PROMISE[id], c=Object.assign({kind:id, ag:P.ag, who}, P.make(s,M));
+  c.label=P.show(c); return c;
+}
+function drawProposals(s,B,M){
+  const st=stageReached(s), recent=new Set(B.recent||[]);
+  const ok=PROMISES.filter(x=>x.st<=st && (!x.need || x.need(s,M)));
+  const lastOnes=new Set(B.recentPrev||[]);
+  let pool=ok.filter(x=>!recent.has(x.id)); if (pool.length<3) pool=ok.filter(x=>!lastOnes.has(x.id)); if (pool.length<3) pool=ok;
+  const w={}; for (const m of B.members) w[m.agenda]=(w[m.agenda]||0)+1+(100-m.conf)/100;
+  const out=[], used={};
+  while (out.length<3 && pool.length){
+    const wt=pool.map(x=>(0.35+(w[x.ag]||0)) * (used[x.ag]?0.25:1) * (x.st>=Math.max(1,st-1)?1.3:1));   // newly unlocked promises come up more often
+    let r=rnd(s)*sum(wt), i=0; while (i<wt.length-1 && r>wt[i]){ r-=wt[i]; i++; }
+    const x=pool.splice(i,1)[0]; out.push(x.id); used[x.ag]=1;
+  }
+  B.recent=[...out, ...(B.recentPrev||[])]; B.recentPrev=out;
+  return out;
 }
 function boardMonth(s,ctx){
   const p=player(s); if (!boardNeeded(s)){ if (p.board) p.board=null; if (s.boardMeeting) s.boardMeeting=null; return; }   // also clears boards older saves gave to angel backers
@@ -10188,9 +10264,9 @@ function boardMonth(s,ctx){
   const indep=B.members.filter(m=>m.kind==='independent').length, floor=55+4*indep;
   // promises made last quarter
   let kept=0, missed=0;
-  for (const c of B.commit){ const ok=COMMIT_KINDS[c.kind].test(M,c);
-    results.push({label:c.label, ok, now:COMMIT_KINDS[c.kind].now(M)});
-    for (const m of B.members){ const k=m.agenda===c.kind?1.4:1, st=m.kind==='independent'?0.6:1; m.conf=clamp(m.conf+(ok?5:-8)*k*st,0,100); }
+  for (const c of B.commit){ const P=PROMISE[c.kind]; if (!P) continue; const ok=!!P.test(M,c), ag=c.ag||P.ag;
+    results.push({label:c.label, ok, now:P.now(M,c)});
+    for (const m of B.members){ const k=m.agenda===ag?1.4:1, st=m.kind==='independent'?0.6:1; m.conf=clamp(m.conf+(ok?5:-8)*k*st,0,100); }
     if (ok){ kept++; B.kept++; B.streak++; } else { missed++; B.missed++; B.streak=0; } }
   // the quarter itself, through each director's eyes
   if (M.hasPrev) for (const m of B.members){ if (added.includes(m)) continue; const st=m.kind==='independent'?0.6:1;
@@ -10206,11 +10282,8 @@ function boardMonth(s,ctx){
       warn = B.low>=2 && p.cap.founder<0.5 ? 'The investors on your board control the company and are discussing a new CEO. Win back their confidence soon or you will be replaced.' : 'The board will not back another funding round until its confidence recovers above 40.'; }
     else warn='Directors are talking to shareholders behind your back. Shareholder satisfaction is falling.';
   } else { B.low=0; if (conf>=40) B.block=false; }
-  // new proposals: the two loudest agendas around the table
-  const tally={}; for (const m of B.members) tally[m.agenda]=(tally[m.agenda]||0)+1+(100-m.conf)/100;
-  const ags=Object.keys(tally).sort((a,b)=>tally[b]-tally[a]||a.localeCompare(b)).slice(0,2);
-  if (ags.length<2){ const extra=['cash','profit','growth'].find(a=>!ags.includes(a)); ags.push(extra); }
-  const proposals=ags.map(ag=>{ const who=B.members.filter(m=>m.agenda===ag).map(m=>m.name); return makeProposal(s,ag,M,who.length?who:['the whole board']); });
+  // new proposals: three from the promise pool, drawn by the agendas around the table
+  const proposals=drawProposals(s,B,M).map(id=>{ const ag=PROMISE[id].ag, who=B.members.filter(m=>m.agenda===ag).map(m=>m.name); return makeProposal(s,id,M,who.length?who:['the whole board']); });
   const qn=Math.floor((s.t%12)/3)+1, yr=s.startYear+Math.floor(s.t/12);
   s.boardMeeting={t:s.t, label:`Q${qn} ${yr}`, M:{rev:M.rev, ni:M.ni, growth:M.growth, margin:M.margin, cash:M.cash, rep:Math.round(M.rep), morale:Math.round(M.morale)}, results, before:before==null?null:Math.round(before), conf:Math.round(conf), proposals, warn, newSeats:added.map(m=>m.name+' ('+m.firm+')')};
   B.commit=[];
@@ -10224,8 +10297,9 @@ function resolveBoardMeeting(s,choices,skipped){
   const out=[];
   if (skipped){ for (const m of B.members) m.conf=clamp(m.conf-3,0,100); out.push('You skipped the board meeting. Directors are not pleased.'); }
   else R.proposals.forEach((c,i)=>{
-    if (choices[i]){ B.commit.push({kind:c.kind, target:c.target, pct:c.pct, label:c.label}); for (const m of B.members) if (m.agenda===c.kind) m.conf=clamp(m.conf+2,0,100); out.push(`You promise: ${c.label.charAt(0).toLowerCase()+c.label.slice(1)}.`); }
-    else { for (const m of B.members) m.conf=clamp(m.conf-(m.agenda===c.kind?4:1),0,100); out.push(`You decline: ${c.label.charAt(0).toLowerCase()+c.label.slice(1)}.`); } });
+    const ag=c.ag||PROMISE[c.kind].ag;
+    if (choices[i]){ B.commit.push(Object.assign({}, c, {who:undefined})); for (const m of B.members) if (m.agenda===ag) m.conf=clamp(m.conf+2,0,100); out.push(`You promise: ${c.label.charAt(0).toLowerCase()+c.label.slice(1)}.`); }
+    else { for (const m of B.members) m.conf=clamp(m.conf-(m.agenda===ag?4:1),0,100); out.push(`You decline: ${c.label.charAt(0).toLowerCase()+c.label.slice(1)}.`); } });
   B.log.unshift({t:R.t, label:R.label, conf:R.conf, results:R.results, promised:B.commit.map(c=>c.label), skipped:!!skipped}); B.log=B.log.slice(0,8);
   s.boardMeeting=null;
   return {ok:true, out};
@@ -11550,7 +11624,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   DELIVERY_TIERS, delivFit, delivWhy, setDelivery, negotiateWhy, negotiateOdds, negotiateDelivery, delivCalc, delivScale,
   SPONSOR_KINDS, sponsCities, sponsFee, sponsName, sponsorWhy, signSponsor, dropSponsor, sponsExitFee, sponsorMonthly,
   ACADEMY_TIERS, ACADEMY_FOCUS, acadWhy, setAcademy, acadFx, acadCost, acadScale,
-  rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, MERGE_PREMIUMS, rivalWorth, playerWorth, rivalDebt, mergeWhy, mergeTerms, proposeMerger, completeMerger, resolveCulture, absorbRival, ESOP_MGR_PCT, ESOP_SWAP, esopState, esopVal, vestFrac, grantsFor, personEquity, esopBoost, swapPayWhy, swapPay, refreshWhy, refreshPct, refreshGrant, setMgrPlan, staffGrantWhy, staffGrant, esopMonth, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
+  promiseCatalog, PROMISES, rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, MERGE_PREMIUMS, rivalWorth, playerWorth, rivalDebt, mergeWhy, mergeTerms, proposeMerger, completeMerger, resolveCulture, absorbRival, ESOP_MGR_PCT, ESOP_SWAP, esopState, esopVal, vestFrac, grantsFor, personEquity, esopBoost, swapPayWhy, swapPay, refreshWhy, refreshPct, refreshGrant, setMgrPlan, staffGrantWhy, staffGrant, esopMonth, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
   INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
@@ -11857,6 +11931,7 @@ const SCREENS = [
 ];
 // One stroke icon set for the interface chrome (no emoji as icons).
 const ICONS = {
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
   hq:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/>',
@@ -13726,7 +13801,7 @@ function showBoardMeeting(){
   const R=S.boardMeeting; if (!R) return;
   const M=R.M, B=P().board;
   const res = R.results.length ? `<h4 style="margin:4px 0 6px">Last quarter's promises</h4><ul class="dlglog">${R.results.map(x=>`<li><b class="${x.ok?'good':'bad'}">${x.ok?'✓ Kept':'✗ Missed'}</b> · ${esc(x.label)} <span class="hint">(actual ${esc(x.now)})</span></li>`).join('')}</ul>` : '';
-  const props = R.proposals.map((c,i)=>{ const A=BE.BOARD_AGENDAS[c.kind], on=bdChoice[i];
+  const props = R.proposals.map((c,i)=>{ const A=BE.BOARD_AGENDAS[c.ag||c.kind], on=bdChoice[i];
     return `<div class="rvrow"><div class="rvh"><div><b>${A.icon} ${esc(c.label)}</b><div class="hint">Raised by ${esc(c.who.slice(0,3).join(', '))} · ${esc(A.name)} agenda</div></div></div>
       <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm ${on===true?'primary':''}" data-bdc="${i}:1" data-tip="Directors who care about ${esc(A.name.toLowerCase())} warm to you now. Keep the promise next quarter for a big boost; miss it and confidence drops hard.">Promise it</button><button class="btn sm ${on===false?'primary':''}" data-bdc="${i}:0" data-tip="Safe, but the directors who raised it lose a little confidence.">Decline</button></div></div>`; }).join('');
   const d = R.before==null ? '' : ` <span class="${signCls(R.conf-R.before)}">${fmtSigned(R.conf-R.before,v=>String(Math.round(v)))}</span>`;
@@ -13742,7 +13817,7 @@ function showBoardMeeting(){
       </div>
       ${res}
       <h4 style="margin:12px 0 6px">The board asks you to commit</h4>
-      <p class="muted" style="margin-top:0">Each promise is checked at the next meeting, three months from now. ${P().pub?'Confidence moves shareholder satisfaction and your share price.':'Confidence moves the valuation investors offer in funding rounds.'}</p>
+      <p class="muted" style="margin-top:0">Each promise is checked at the next meeting, three months from now. The board's requests change from meeting to meeting, and bigger companies face new kinds of promises. ${P().pub?'Confidence moves shareholder satisfaction and your share price.':'Confidence moves the valuation investors offer in funding rounds.'}</p>
       ${props}
     </div>
     <div class="ft"><span class="hint" style="margin-right:auto">${B?B.members.length:0} directors</span><button class="btn" data-act="bd-later">Decide later</button><button class="btn primary" data-act="bd-confirm" ${ready?'':'disabled data-tip="Promise or decline each item first."'}>Close the meeting</button></div>`, {closable:true});
@@ -13771,8 +13846,20 @@ function boardCard(){
     <div class="tbl-scroll"><table><thead><tr><th>Director</th><th>Seat</th><th>Cares about</th><th colspan="2">Confidence</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     <p class="hint">Right now: revenue last quarter ${fmtMoney(M.rev)}, margin ${M.rev>0?fmtPct(M.margin,1):'n/a'}, cash ${fmtMoney(M.cash)}, reputation ${Math.round(M.rep)}, staff morale ${Math.round(M.morale)}.</p>
     ${prom}
+    ${promiseBook()}
     <h4 style="margin:14px 0 6px">Independent directors</h4><p class="hint" style="margin-top:0">Independents are steadier than investors: their confidence moves less, and each one pulls the whole board's mood up a little. They are paid a yearly retainer.</p>${cands}
     ${log}</div>`;
+}
+function promiseBook(){
+  const cat=BE.promiseCatalog(S), on=cat.filter(x=>x.unlocked).length, st=BE.stageReached(S);
+  const next=cat.filter(x=>!x.unlocked).sort((a,b)=>a.st-b.st)[0];
+  const cols=Object.keys(BE.BOARD_AGENDAS).map(ag=>{ const A=BE.BOARD_AGENDAS[ag];
+    return `<div><div style="font-weight:600;margin-bottom:4px">${A.icon} ${esc(A.name)}</div><ul class="plain" style="margin:0;padding:0;list-style:none;font-size:13px">${cat.filter(x=>x.ag===ag).map(x=>x.unlocked
+      ? `<li style="padding:2px 0">${esc(x.name)}</li>`
+      : `<li style="padding:2px 0" class="dim" data-tip="Unlocks when your company becomes a ${esc(BE.SIZE_STAGES[x.st].name)}.">${ico('lock',12)} ${esc(x.name)} <span class="hint">· ${esc(BE.SIZE_STAGES[x.st].name)}</span></li>`).join('')}</ul></div>`; }).join('');
+  return `<details class="pbook" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Promise book · ${on} of ${cat.length} unlocked</summary>
+    <p class="hint" style="margin:6px 0 10px">Each meeting the board picks three promises from the ones you have unlocked, leaning on what the directors care about. Promises offered at the last two meetings rest for a while. ${next?`Next unlocks at ${esc(BE.SIZE_STAGES[next.st].name)}.`:'Every promise is unlocked.'}</p>
+    <div class="grid" style="grid-template-columns:repeat(5,1fr);gap:12px">${cols}</div></details>`;
 }
 function boardAction(d){
   const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||'');

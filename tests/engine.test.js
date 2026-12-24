@@ -662,7 +662,7 @@ for (const ind of BE.INDUSTRY_IDS){ const I=BE.INDUSTRIES[ind], ids=new Set(I.rn
   ok(I.rnd.length>=40 && ids.size===I.rnd.length, ind+': at least 40 unique R&D projects ('+I.rnd.length+')');
   ok(I.rnd.every(x=>(x.req||[]).every(r=>ids.has(r))), ind+': every prerequisite exists');
   ok([0,1,2,3,4].every(l=>I.rnd.some(x=>(x.lvl||0)===l && !x.prog)), ind+': projects at every company stage');
-  const np=I.products.find(p=>p.req && I.rnd.find(x=>x.id===p.req && /Unlocks/.test(x.desc)) && ['plant','plantfwd','physio','slides','aiplus','sparkling','tires','mealkits','cowork','swim','laminated','browbar','interior','cocktail','prekr','remaster','cabana'].includes(p.id));
+  const np=I.products.find(p=>p.req && I.rnd.find(x=>x.id===p.req && /Unlocks/.test(x.desc)) && ['plant','plantfwd','physio','slides','aiplus','sparkling','tires','mealkits','cowork','swim','laminated','browbar','interior','cocktail','prekr','remaster','cabana','jets','vacation','hazmat','gamespass'].includes(p.id));
   ok(np, ind+': a new product unlocked by new research');
   if (!np) continue;
   const g=grownGame('rnd2-'+ind,18,{industry:ind},(s,p)=>true), s=g.s, p=BE.player(s); if (s.gameOver) continue; s.pendingDecisions=[];

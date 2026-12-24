@@ -2162,6 +2162,246 @@ const INDUSTRIES = {
     franchise:false,
     words:{chains:'theme park companies', served:'park guests', tagline:'"the best day of the summer."', bestOf:'Best Theme Park', staffEvent:'ride operators', equipment:'the big coaster', place:'park'},
   },
+  airline: {
+    id:'airline', name:'Regional Airlines', short:'Airlines', kind:'store', model:'visits', icon:'✈️',
+    unit:'passenger', units:'passengers', loc:'base', locs:'bases', startDesc:'Two turboprops at a small airport', startSite:'commuter',
+    blurb:'Planes are expensive, fuel is volatile and an empty seat is lost forever. Fill every flight, sell the bags and the snacks, and pray the price of jet fuel stays down.',
+    exps:{a:1.0, b:1.0, c:1.2, e:1.8},
+    marketElasticity:0.55, cyclicality:1.4,
+    demandPerCapita:0.009, slotVisits:5000, independentShare:0.5, invMonths:0.02, mktEff:0.9,
+    season:[0.80,0.82,1.00,0.95,1.00,1.20,1.30,1.25,0.90,0.95,1.05,1.20],   // summer trips and the holidays
+    products:[
+      {id:'fares',   name:'Ticket Fares',        ref:168, cost:46,  attach:1.00, elast:1.5, maxAtt:1, beans:0.7, starter:true},
+      {id:'bags',    name:'Checked Bags',        ref:35,  cost:6,   attach:0.35, elast:0.9, beans:0,   starter:true},
+      {id:'snacks',  name:'Snacks & Drinks',     ref:7,   cost:2.2, attach:0.40, elast:0.8, beans:0.2, starter:true},
+      {id:'seats',   name:'Seat Selection',      ref:22,  cost:1,   attach:0.18, elast:1.0, beans:0,   launch:20000, desc:'Pay a little to pick the window. Pure profit, a little resented.'},
+      {id:'cargo',   name:'Belly Cargo',         ref:120, cost:35,  attach:0.05, elast:0.8, beans:0.3, launch:40000, perLoc:30000, req:'cargo', desc:'Packages and mail in the hold under the passengers.'},
+      {id:'business',name:'Business Class',      ref:420, cost:140, attach:0.04, elast:1.2, beans:0.5, launch:120000, perLoc:150000, req:'cabin', draw:0.02, desc:'Wider seats, real meals and lounge access up front.'},
+      {id:'charter', name:'Charter Flights',     ref:900, cost:520, attach:0.01, elast:0.9, beans:0.6, launch:80000, req:'charter', draw:0.01, desc:'Sports teams, tour groups and weddings rent the whole plane.'},
+      {id:'miles',   name:'Miles Program Sales', ref:15,  cost:3,   attach:0, elast:1.0, beans:0, launch:150000, req:'miles', grocery:true, natRate:0.00012, desc:'Banks and hotels buy your miles to reward their customers. Sales follow brand awareness.'},
+    ],
+    tiers:[
+      {name:'No-frills', q:0.82, cost:0.85, ovh:0.85, desc:'Tight seats and fees for everything.'},
+      {name:'Standard',  q:1.00, cost:1.00, ovh:1.00, desc:'On time, clean cabins, a free soda.'},
+      {name:'Comfort',   q:1.13, cost:1.18, ovh:1.20, desc:'More legroom, free bags, friendly crews.'},
+      {name:'Premium',   q:1.26, cost:1.40, ovh:1.45, desc:'Leather seats, lounges and real meals on every flight.'},
+    ],
+    tierCaption:'cabins, legroom and service',
+    sites:{
+      commuter:{name:'Commuter base',      rent:0.40, traffic:0.85, build:0.30, cap:0.35, ovh:0.4, months:3, desc:'Two turboprops at a small field. Short hops to the big hub.'},
+      regional:{name:'Regional base',      rent:1.00, traffic:1.00, build:1.00, cap:1.00, months:6, desc:'A dozen regional jets at a mid-size airport. The standard.'},
+      hub:     {name:'Hub airport base',   rent:1.70, traffic:1.25, build:1.80, cap:1.70, ovh:1.6, months:8, max:1, desc:'Gates at the big airport and connections everywhere. Expensive slots. One per city.'},
+      focus:   {name:'Focus city',         rent:1.30, traffic:1.10, build:2.50, cap:2.40, ovh:2.0, months:10, max:1, req:'focuscity', desc:'A crew base, a maintenance hangar and dozens of daily departures. Needs the focus-city plan from R&D. One per city.'},
+    },
+    rnd:[
+      {id:'booking',  name:'Online booking engine',  cost:60000,  months:2, chance:0.95, req:[], fx:{overhead:0.95, cardFee:-0.004}, desc:'Sell direct instead of through travel agents: overhead −5%, lower card fees.'},
+      {id:'yield',    name:'Revenue management',     cost:110000, months:4, chance:0.85, req:['booking'], fx:{demand:1.05}, desc:'Cheap seats on empty flights, dear seats on full ones: +5% passengers.'},
+      {id:'turns',    name:'Fast turnarounds',       cost:80000,  months:3, chance:0.90, req:[], fx:{prod:1.07}, desc:'Planes back in the air in 25 minutes: crews fly 7% more passengers.'},
+      {id:'fuelhedge',name:'Fuel hedging desk',      cost:90000,  months:3, chance:0.85, req:[], fx:{cogs:p=>p.id==='fares'?0.96:1}, desc:'Lock in jet fuel prices ahead of time: fare costs −4%.'},
+      {id:'ontime',   name:'On-time operations',     cost:100000, months:4, chance:0.85, req:['turns'], fx:{sat:3}, rep:2, desc:'Spare crews and a control center: +3 satisfaction and a reputation boost.'},
+      {id:'cargo',    name:'Cargo division',         cost:70000,  months:3, chance:0.90, req:[], desc:'Unlocks Belly Cargo.'},
+      {id:'cabin',    name:'Two-class cabins',       cost:180000, months:5, chance:0.80, req:['ontime'], fx:{quality:0.02}, desc:'Refit the planes with a business cabin: +0.02 quality. Unlocks Business Class.'},
+      {id:'charter',  name:'Charter sales team',     cost:60000,  months:2, chance:0.90, req:[], desc:'Unlocks Charter Flights.'},
+      {id:'miles',    name:'Frequent flyer program', cost:200000, months:6, chance:0.75, req:['booking'], fx:{freq:1.05}, desc:'Miles for every flight: +5% repeat trips. Unlocks Miles Program Sales nationwide.'},
+      {id:'newjets',  name:'Fuel-efficient jets',    cost:400000, months:8, chance:0.75, req:['fuelhedge'], fx:{cogs:p=>p.id==='fares'?0.92:1, quality:0.02}, rep:2, desc:'A new generation of engines: fare costs −8%, +0.02 quality.'},
+      {id:'focuscity',name:'Focus-city plan',        cost:500000, months:8, chance:0.70, req:['yield','turns'], desc:'Unlocks the Focus city site type.'},
+      {id:'saf',      name:'Sustainable fuel blend', cost:250000, months:5, chance:0.80, req:[], fx:{cogs:p=>p.id==='fares'?1.01:1}, rep:4, desc:'Blend in sustainable fuel: costs a little more, big reputation boost.'},
+    ],
+    suppliers:[
+      {key:'mro',  name:'Skyline Aircraft Maintenance', base:3000000, desc:'An aircraft maintenance shop. Owning it cuts base build-out costs by 15% and planes wear slower.', fx:{build:0.85, wear:0.8}},
+      {key:'fuel', name:'Tri-State Jet Fuel',           base:2500000, desc:'A jet fuel distributor. Owning it cuts fare costs by 6%.', fx:{cogs:p=>p.id==='fares'?0.94:1}},
+    ],
+    chainNames:['SkyHop','Blue Heron Air','Lakeshore Airways','Cardinal Air','Summit Air','Coastal Connect','Prairie Wings','Northstar Regional','Bayline Air','Pinecrest Airways','Sundance Air','Tailwind Express'],
+    site:{baseRent:50000, buildout:12000000, capacity:6000, overhead:70000, buildMonths:6, life:240},
+    staff:{role:'Pilot or flight attendant', roles:'Pilots, crews and ground staff', hourly:32, perFTE:190, minCrew:8, hours:150},
+    commodity:'jet fuel', commodityEvent:false, cashMult:4.5, goalScale:5, startFte:14, botPriceCap:1.12, botSite:'commuter', rampStart:0.6, rampStep:0.03, leanMargin:0.06,
+    valuation:{revMult:0.8, ebitdaMult:7},
+    sanity:{perLoc:[250000,2000000], price:[120,220]},
+    rivalNames:['Jetstream Regional','Horizon Lines','Peak Air','Riverside Air','Eagle Connect','Meridian Airways','Coast-to-Coast Air','Valley Air','Sky Commuter','Heartland Air'],
+    rivalSites:{discounter:['commuter','regional'], premium:['regional','hub']},
+    acqSites:['commuter','commuter','regional'],
+    franchise:false,
+    words:{chains:'airlines', served:'passengers flown', tagline:'"we\'ll get you there."', bestOf:'Regional Airline of the Year', staffEvent:'pilots', equipment:'a regional jet', place:'gate'},
+  },
+  brokerage: {
+    id:'brokerage', name:'Real Estate Brokerages', short:'Real estate', kind:'store', model:'visits', icon:'🏡',
+    unit:'client', units:'clients', loc:'office', locs:'offices', startDesc:'One storefront office', startSite:'storefront',
+    blurb:'Agents keep most of every commission, so the money is in volume: more listings, more buyers, more agents. When mortgage rates rise, the phones go quiet.',
+    exps:{a:1.0, b:0.9, c:1.1, e:2.0},
+    marketElasticity:0.7, cyclicality:1.6,
+    demandPerCapita:0.0004, slotVisits:95, independentShare:0.8, invMonths:0, cardFee:0.0, mktEff:0.9,
+    season:[0.70,0.80,1.05,1.20,1.25,1.25,1.15,1.05,0.95,0.90,0.80,0.75],   // the spring market
+    products:[
+      {id:'buyside', name:'Buyer Commissions',  ref:8800,  cost:6550, attach:0.52, elast:8, maxAtt:1.2, beans:0, starter:true},
+      {id:'listing', name:'Listing Commissions',ref:9800,  cost:7280, attach:0.45, elast:8, maxAtt:1.2, beans:0, starter:true},
+      {id:'referral',name:'Mortgage Referrals', ref:900,   cost:150,  attach:0.16, elast:0.8, beans:0,  starter:true},
+      {id:'rentals', name:'Rental Leasing',     ref:1600,  cost:900,  attach:0.10, elast:1.0, beans:0,  launch:20000, desc:'Find tenants for landlords for a month of rent.'},
+      {id:'title',   name:'Title & Escrow',     ref:1100,  cost:450,  attach:0.25, elast:0.8, beans:0,  launch:60000, req:'title', desc:'Close the deal in-house: title insurance and escrow fees.'},
+      {id:'pm',      name:'Property Management',ref:2200,  cost:1300, attach:0.05, elast:0.9, beans:0,  launch:50000, perLoc:15000, req:'pm', draw:0.01, desc:'Run rental homes for owners for a share of the rent.'},
+      {id:'luxury',  name:'Luxury Listings',    ref:38000, cost:27500,attach:0.02, elast:2, beans:0, launch:80000, perLoc:20000, req:'luxury', draw:0.02, desc:'Million-dollar homes, glossy brochures and drone videos.'},
+      {id:'commercial',name:'Commercial Deals', ref:22000, cost:15000,attach:0.015,elast:2, beans:0, launch:100000, req:'commercial', draw:0.01, desc:'Offices, shops and warehouses for business clients.'},
+      {id:'portal',  name:'Home Search Portal', ref:30,    cost:5,    attach:0, elast:1.0, beans:0, launch:200000, req:'portal', grocery:true, natRate:0.00003, desc:'A national listings site; agents pay to be featured. Sign-ups follow brand awareness.'},
+    ],
+    tiers:[
+      {name:'Discount',  q:0.85, cost:0.96, ovh:0.85, desc:'Low fees, self-serve showings.'},
+      {name:'Standard',  q:1.00, cost:1.00, ovh:1.00, desc:'Experienced agents and good photos.'},
+      {name:'Boutique',  q:1.12, cost:1.04, ovh:1.25, desc:'Staging, videos and agents who know every street.'},
+      {name:'Luxury',    q:1.24, cost:1.08, ovh:1.55, desc:'Concierge service and a client list to match.'},
+    ],
+    tierCaption:'agents, marketing and service',
+    sites:{
+      storefront:{name:'Storefront office',  rent:0.70, traffic:0.90, build:0.50, cap:0.70, months:2, desc:'A desk, a window full of listings and a few agents.'},
+      main:      {name:'Main street office', rent:1.00, traffic:1.05, build:1.00, cap:1.00, months:2, desc:'The office everyone walks past. The standard.'},
+      suburb:    {name:'Suburban office',    rent:0.80, traffic:1.00, build:0.90, cap:1.00, months:2, desc:'Where families buy their first houses.'},
+      tower:     {name:'Downtown flagship',  rent:2.00, traffic:1.25, build:1.60, cap:1.40, ovh:1.4, months:3, max:1, desc:'A glass-walled office for luxury and commercial clients. One per city.'},
+      teamhub:   {name:'Agent team hub',     rent:1.20, traffic:1.00, build:1.40, cap:1.90, ovh:1.3, months:3, req:'teams', desc:'Room for fifty agents and a training floor. Needs agent teams from R&D.'},
+    },
+    rnd:[
+      {id:'crm',       name:'Lead CRM',               cost:50000,  months:2, chance:0.95, req:[], fx:{demand:1.04, overhead:0.97}, desc:'Never lose a lead: +4% clients, overhead −3%.'},
+      {id:'photos',    name:'Pro photos & 3D tours',  cost:40000,  months:2, chance:0.95, req:[], fx:{quality:0.02}, desc:'Every listing looks its best: +0.02 quality.'},
+      {id:'ads',       name:'Listing ad engine',      cost:70000,  months:3, chance:0.90, req:['crm'], fx:{demand:1.04}, desc:'Targeted ads for every new listing: +4% clients.'},
+      {id:'title',     name:'Title company',          cost:120000, months:4, chance:0.85, req:[], desc:'Unlocks Title & Escrow.'},
+      {id:'training',  name:'Agent academy',          cost:80000,  months:3, chance:0.90, req:[], fx:{prod:1.06, sat:2}, desc:'New agents close deals sooner: staff handle 6% more clients, +2 satisfaction.'},
+      {id:'pm',        name:'Property management arm',cost:100000, months:4, chance:0.85, req:[], desc:'Unlocks Property Management.'},
+      {id:'luxury',    name:'Luxury division',        cost:150000, months:5, chance:0.80, req:['photos'], rep:2, desc:'Unlocks Luxury Listings.'},
+      {id:'teams',     name:'Agent teams',            cost:120000, months:4, chance:0.85, req:['training'], fx:{prod:1.05}, desc:'Lead agents with assistants: +5% productivity. Unlocks the Agent team hub site type.'},
+      {id:'commercial',name:'Commercial desk',        cost:160000, months:5, chance:0.80, req:['crm'], desc:'Unlocks Commercial Deals.'},
+      {id:'avm',       name:'Home value estimator',   cost:140000, months:5, chance:0.80, req:['ads'], fx:{demand:1.04}, desc:'"What is my home worth?" brings sellers to you: +4% clients.'},
+      {id:'portal',    name:'National listings portal',cost:350000,months:7, chance:0.70, req:['avm'], desc:'Unlocks the Home Search Portal nationwide.'},
+      {id:'esign',     name:'E-signatures & digital closings',cost:60000, months:2, chance:0.95, req:[], fx:{overhead:0.94, sat:1}, desc:'No more printing: overhead −6%, +1 satisfaction.'},
+    ],
+    suppliers:[
+      {key:'mortgage', name:'Hearthstone Mortgage', base:2000000, desc:'A mortgage lender. Owning it makes mortgage referrals far more profitable.', fx:{cogs:p=>p.id==='referral'?0.3:1}},
+      {key:'stage',    name:'Open House Staging Co.', base:800000, desc:'A home-staging company. Owning it cuts listing costs by 2%.', fx:{cogs:p=>p.id==='listing'||p.id==='luxury'?0.98:1}},
+    ],
+    chainNames:['Keystone Realty','Hearth & Home','Cornerstone Realty','Blue Door Homes','Maple Lane Realty','Front Porch Realty','Bridgeway Homes','Northgate Realty','Harbor Homes','Elm Street Realty','Golden Key Realty','Open Door Group'],
+    site:{baseRent:10000, buildout:1000000, capacity:140, overhead:9000, buildMonths:2, life:180},
+    staff:{role:'Agent', roles:'Agents and coordinators', hourly:25, perFTE:7, minCrew:4, hours:160},
+    commodity:null, commodityEvent:false, cashMult:3, goalScale:10, botPriceCap:1.08, botSite:'storefront', leanMargin:0.08,
+    valuation:{revMult:0.5, ebitdaMult:8},
+    sanity:{perLoc:[300000,1800000], price:[6000,12500]},
+    rivalNames:['Coldwater Realty','Summit Homes Group','Liberty Realty','Signature Properties','Crown Realty','Bayside Homes','True North Realty','Meridian Realty','Hometown Realty Co.','Parkview Properties'],
+    rivalSites:{discounter:['storefront','suburb','main'], premium:['main','tower','suburb']},
+    acqSites:['storefront','main','suburb'],
+    franchise:true,
+    words:{chains:'brokerages', served:'clients served', tagline:'"we know the neighborhood."', bestOf:'Brokerage of the Year', staffEvent:'agents', equipment:'the listings system', place:'office'},
+  },
+  trucking: {
+    id:'trucking', name:'Trucking & Logistics', short:'Trucking', kind:'store', model:'visits', icon:'🚚',
+    unit:'load', units:'loads', loc:'terminal', locs:'terminals', startDesc:'Three trucks and a yard', startSite:'yard',
+    blurb:'Every truck is a small business on wheels: diesel, drivers and miles. Keep the trucks full both ways, keep your drivers happy, and win the big shippers\' contracts.',
+    exps:{a:0.9, b:1.0, c:1.0, e:2.0},
+    marketElasticity:0.5, cyclicality:1.3,
+    demandPerCapita:0.0016, slotVisits:420, independentShare:0.8, invMonths:0, cardFee:0.002, mktEff:0.7,
+    season:[0.85,0.85,0.95,1.00,1.00,1.00,0.98,1.02,1.08,1.15,1.15,0.97],   // the fall retail peak
+    products:[
+      {id:'ftl',     name:'Full Truckloads',     ref:2400, cost:1100, attach:0.75, elast:4, maxAtt:1.2, beans:0.6, starter:true},
+      {id:'ltl',     name:'Partial Loads (LTL)', ref:520,  cost:240,  attach:0.45, elast:2, beans:0.5, starter:true},
+      {id:'fees',    name:'Accessorial Fees',    ref:140,  cost:15,   attach:0.30, elast:0.7, beans:0,   starter:true},
+      {id:'reefer',  name:'Refrigerated Freight',ref:3100, cost:1350, attach:0.10, elast:2, beans:0.6, launch:60000, perLoc:120000, req:'reefer', draw:0.03, desc:'Food and medicine kept cold coast to coast.'},
+      {id:'expedite',name:'Expedited Freight',   ref:1900, cost:800,  attach:0.06, elast:1.2, beans:0.6, launch:30000, req:'expedite', desc:'Team drivers who never stop. Pricey and fast.'},
+      {id:'warehouse',name:'Warehousing',        ref:600,  cost:280,  attach:0.12, elast:0.9, beans:0,  launch:80000, perLoc:200000, req:'warehouse', draw:0.02, desc:'Store goods between trips and charge by the pallet.'},
+      {id:'lastmile',name:'Last-Mile Delivery',  ref:85,   cost:40,   attach:0.40, elast:1.0, beans:0.4, launch:60000, perLoc:60000, req:'lastmile', draw:0.02, desc:'Vans that take parcels the last few miles to the door.'},
+      {id:'broker',  name:'Freight Brokerage',   ref:220,  cost:40,   attach:0, elast:1.0, beans:0, launch:150000, req:'brokerage', grocery:true, natRate:0.00004, desc:'Match other carriers\' trucks with shippers nationwide and keep the spread. Volume follows brand awareness.'},
+    ],
+    tiers:[
+      {name:'Bare-bones', q:0.84, cost:0.92, ovh:0.85, desc:'Old trucks, no tracking, cheap rates.'},
+      {name:'Standard',   q:1.00, cost:1.00, ovh:1.00, desc:'Late-model trucks and on-time delivery.'},
+      {name:'Premium',    q:1.12, cost:1.08, ovh:1.20, desc:'Live tracking, spotless safety record.'},
+      {name:'White-glove',q:1.24, cost:1.18, ovh:1.45, desc:'Dedicated fleets and a manager for every big shipper.'},
+    ],
+    tierCaption:'trucks, tracking and service',
+    sites:{
+      yard:    {name:'Truck yard',          rent:0.50, traffic:0.85, build:0.45, cap:0.55, months:2, desc:'A gravel lot and a few trucks. Cheap to start.'},
+      terminal:{name:'Freight terminal',    rent:1.00, traffic:1.00, build:1.00, cap:1.00, months:4, desc:'Loading docks, a dispatch office and a full fleet. The standard.'},
+      crossdock:{name:'Cross-dock hub',     rent:1.40, traffic:1.15, build:1.60, cap:1.70, ovh:1.4, months:6, max:1, req:'crossdock', desc:'Freight moves from truck to truck without stopping. Needs cross-docking from R&D. One per city.'},
+      port:    {name:'Port & rail terminal',rent:1.60, traffic:1.20, build:1.80, cap:1.80, ovh:1.5, months:6, max:1, desc:'Containers off ships and trains. Big volume, big rent. One per city.'},
+    },
+    rnd:[
+      {id:'tms',      name:'Dispatch software',      cost:50000,  months:2, chance:0.95, req:[], fx:{overhead:0.95, prod:1.03}, desc:'Plan every route on screen: overhead −5%, drivers 3% more productive.'},
+      {id:'eld',      name:'Electronic logbooks',    cost:40000,  months:2, chance:0.95, req:[], fx:{sat:1}, rep:1, desc:'Safer hours and fewer fines: +1 satisfaction and a small reputation boost.'},
+      {id:'backhaul', name:'Backhaul matching',      cost:90000,  months:3, chance:0.85, req:['tms'], fx:{cogs:p=>p.id==='ftl'?0.94:1}, desc:'No more driving home empty: truckload costs −6%.'},
+      {id:'tracking', name:'Live shipment tracking', cost:70000,  months:3, chance:0.90, req:['tms'], fx:{demand:1.04, sat:2}, desc:'Shippers see every truck on a map: +4% loads, +2 satisfaction.'},
+      {id:'reefer',   name:'Refrigerated trailers',  cost:120000, months:4, chance:0.85, req:[], desc:'Unlocks Refrigerated Freight.'},
+      {id:'expedite', name:'Team-driver program',    cost:60000,  months:2, chance:0.90, req:['eld'], desc:'Unlocks Expedited Freight.'},
+      {id:'warehouse',name:'Warehousing division',   cost:150000, months:5, chance:0.80, req:[], desc:'Unlocks Warehousing.'},
+      {id:'lastmile', name:'Delivery van fleet',     cost:110000, months:4, chance:0.85, req:['tracking'], desc:'Unlocks Last-Mile Delivery.'},
+      {id:'aero',     name:'Aerodynamic trailers',   cost:100000, months:3, chance:0.90, req:[], fx:{cogs:p=>p.beans>0.3?0.96:1}, desc:'Skirts and tails on every trailer: fuel-heavy freight costs −4%.'},
+      {id:'crossdock',name:'Cross-docking',          cost:250000, months:6, chance:0.75, req:['tms','warehouse'], desc:'Unlocks the Cross-dock hub site type.'},
+      {id:'brokerage',name:'Freight brokerage desk', cost:300000, months:6, chance:0.75, req:['tracking'], desc:'Unlocks Freight Brokerage nationwide.'},
+      {id:'electric', name:'Electric trucks',        cost:450000, months:8, chance:0.70, req:['aero'], fx:{cogs:p=>p.beans>0.3?0.92:1}, rep:4, desc:'Battery trucks on short routes: fuel-heavy freight costs −8% and a big reputation boost.'},
+    ],
+    suppliers:[
+      {key:'diesel', name:'Crossroads Fuel Stops', base:2500000, desc:'A chain of truck stops. Owning it cuts fuel-heavy freight costs by 6%.', fx:{cogs:p=>p.beans>0.3?0.94:1}},
+      {key:'dealer', name:'Interstate Truck Sales', base:2000000, desc:'A truck dealership. Owning it cuts terminal build-out costs by 15%.', fx:{build:0.85, wear:0.85}},
+    ],
+    chainNames:['Iron Horse Freight','Blue Line Logistics','Redwood Trucking','Crossroads Freight','Summit Haulers','Keystone Logistics','Prairie Freight','Northbound Trucking','Liberty Carriers','Big Sky Freight','Harbor Logistics','Ridgeline Transport'],
+    site:{baseRent:14000, buildout:1800000, capacity:600, overhead:10000, buildMonths:3, life:180},
+    staff:{role:'Driver', roles:'Drivers and dock crews', hourly:30, perFTE:13, minCrew:5, hours:180},
+    commodity:'diesel', commodityEvent:false, cashMult:4, goalScale:10, botPriceCap:1.08, botSite:'yard', leanMargin:0.07,
+    valuation:{revMult:0.6, ebitdaMult:7},
+    sanity:{perLoc:[400000,2500000], price:[1800,3200]},
+    rivalNames:['Midwest Express Freight','Atlas Carriers','Lone Star Logistics','Pioneer Freight Lines','Granite Transport','Eagle Freight','Pacific Haulers','Patriot Logistics','Ironwood Freight','Mainline Carriers'],
+    rivalSites:{discounter:['yard','terminal'], premium:['terminal','port']},
+    acqSites:['yard','terminal','yard'],
+    franchise:false,
+    words:{chains:'carriers', served:'loads delivered', tagline:'"on time, every time."', bestOf:'Carrier of the Year', staffEvent:'drivers', equipment:'a tractor-trailer', place:'yard'},
+  },
+  streaming: {
+    id:'streaming', name:'Streaming Services', short:'Streaming', kind:'brand', model:'users', icon:'📺',
+    unit:'subscriber', units:'subscribers', loc:'studio', locs:'studios', hqName:'Studio', startDesc:'A niche service and a small library',
+    blurb:'Content is king and it is expensive. Every show you license or make costs money up front; subscribers pay monthly and cancel the moment you run out of things to watch.',
+    exps:{a:1.3, b:1.0, c:0, e:1.0},
+    marketElasticity:0.25, cyclicality:0.4,
+    demandPerCapita:0.004, independentShare:10.0, mktEff:2.6, womK:50, corpPct:0.05, invMonths:0,
+    season:[1.08,1.04,1.00,0.97,0.95,0.94,0.95,0.97,1.00,1.02,1.04,1.10],   // winter nights on the couch
+    churn:0.075, viral:0.015, userCost:0.35, addressable:0.06,
+    products:[
+      {id:'ads',     name:'Ad-supported tier',   ref:0.45, cost:0, attach:1.0,   elast:0.5, starter:true, perUser:true, desc:'Ad revenue per viewer per month. More ads mean more money and more cancellations.'},
+      {id:'standard',name:'Standard plan',       ref:11.99,cost:0, fee:0.10, attach:0.06, elast:1.4, starter:true, desc:'Ad-free HD streaming. App stores keep a share of in-app sign-ups.'},
+      {id:'premium4k',name:'Premium 4K plan',    ref:19.99,cost:0, fee:0.10, attach:0.02, elast:1.3, launch:40000, req:'uhd', cannib:{standard:0.05}, desc:'4K, more screens and downloads.'},
+      {id:'rentals', name:'Movie rentals',       ref:4.99, cost:2.2, attach:0.03, elast:1.1, launch:30000, desc:'New releases to rent for 48 hours. Studios take a big cut.'},
+      {id:'sports',  name:'Live sports add-on',  ref:9.99, cost:4.5, attach:0.015,elast:1.0, launch:250000, req:'live', draw:0.03, desc:'Live games every weekend. Expensive rights, very loyal fans.'},
+      {id:'bundle',  name:'Partner bundles',     ref:0.25, cost:0, attach:1.0,   elast:0.5, launch:60000, req:'bundles', perUser:true, draw:0.02, desc:'Phone carriers and cable boxes include your service, per viewer per month.'},
+      {id:'licensing',name:'Licensing your originals',ref:30, cost:4, attach:0, elast:1.0, launch:300000, req:'originals', grocery:true, natRate:0.00002, desc:'Sell your hit shows to TV channels abroad. Deals follow brand awareness. Price per deal unit.'},
+    ],
+    tiers:[
+      {name:'Bare library',q:0.82, cost:0.65, ovh:0.80, desc:'Old movies and reruns.'},
+      {name:'Solid',       q:1.00, cost:1.00, ovh:1.00, desc:'Recent films and a few good shows.'},
+      {name:'Prestige',    q:1.14, cost:1.50, ovh:1.40, desc:'Award-winning series and big-name films.'},
+      {name:'Blockbuster', q:1.28, cost:2.10, ovh:2.00, desc:'The shows everyone talks about on Monday.'},
+    ],
+    tierCaption:'library and originals',
+    sites:{ hq:{name:'Studio', hq:true, rent:1.0, traffic:1, build:1.0, cap:1.0, months:0, desc:'Offices, an edit suite and a server room.'} },
+    rnd:[
+      {id:'recs',     name:'Recommendation engine', cost:60000,  months:2, chance:0.95, req:[], fx:{churn:0.93}, desc:'"Because you watched...": churn −7%.'},
+      {id:'cdn',      name:'Own streaming network', cost:120000, months:4, chance:0.85, req:[], fx:{userCost:0.85}, desc:'Your own servers near viewers: cost per viewer −15%.'},
+      {id:'uhd',      name:'4K streaming',          cost:80000,  months:3, chance:0.90, req:['cdn'], fx:{quality:0.02}, desc:'+0.02 quality. Unlocks the Premium 4K plan.'},
+      {id:'tvapps',   name:'Smart TV apps',         cost:50000,  months:2, chance:0.95, req:[], fx:{demand:1.05}, desc:'On every TV and console: +5% sign-ups.'},
+      {id:'profiles', name:'Profiles & kids mode',  cost:40000,  months:2, chance:0.95, req:[], fx:{churn:0.96, sat:1}, desc:'Everyone in the house gets their own list: churn −4%.'},
+      {id:'downloads',name:'Offline downloads',     cost:50000,  months:2, chance:0.95, req:['cdn'], fx:{churn:0.97}, desc:'Watch on the plane: churn −3%.'},
+      {id:'originals',name:'Original productions',  cost:300000, months:6, chance:0.75, req:['recs'], fx:{quality:0.04, churn:0.95}, rep:3, desc:'Shows you own forever: +0.04 quality, churn −5%. Unlocks licensing your originals.'},
+      {id:'bundles',  name:'Partner bundles team',  cost:90000,  months:3, chance:0.85, req:['tvapps'], desc:'Unlocks Partner bundles.'},
+      {id:'live',     name:'Live streaming tech',   cost:200000, months:5, chance:0.80, req:['cdn'], desc:'Unlocks the Live sports add-on.'},
+      {id:'dubbing',  name:'Dubbing & subtitles',   cost:70000,  months:3, chance:0.90, req:[], fx:{demand:1.05}, desc:'Thirty languages: +5% sign-ups.'},
+      {id:'adtech',   name:'Ad targeting',          cost:80000,  months:3, chance:0.85, req:[], fx:{arpu:1.12}, desc:'Better-matched ads: ad revenue per viewer +12%.'},
+      {id:'passwords',name:'Password-sharing crackdown',cost:60000, months:2, chance:0.90, req:['profiles'], fx:{demand:1.04, churn:1.03}, desc:'Freeloaders become paying viewers: +4% sign-ups, but churn +3%.'},
+    ],
+    suppliers:[
+      {key:'studio', name:'Lighthouse Pictures', base:4000000, desc:'A film studio. Owning it cuts content cost per viewer by 20%.', fx:{userCost:0.8}},
+      {key:'adnet',  name:'Primetime Ad Exchange', base:2000000, desc:'An ad exchange. Owning it lifts ad revenue per viewer by 12%.', fx:{arpu:1.12}},
+    ],
+    chainNames:['Marquee','Nightcap','Reelhouse','Couchside','Loop TV','Flicker','Curtain Call','Matinee','Binge Box','Afterglow','Lantern TV','Popcorn+'],
+    site:{baseRent:5000, buildout:80000, capacity:1e12, overhead:4000, buildMonths:1, life:60},
+    staff:{role:'Engineer or programmer', roles:'Engineers and programmers', hourly:55, perFTE:30000, minCrew:3, hours:160},
+    startFte:4, cashMult:3, startInvestors:[{name:'Angel investors', pct:0.12, round:'Pre-seed'}],
+    commodity:null, commodityEvent:false, funding:true,
+    valuation:{revMult:1.5, ebitdaMult:12, perUser:3},
+    sanity:{arpu:[0.5,4]},
+    rivalNames:['Showcase+','StreamCity','Vista Play','Primeview','Galaxy TV','Odyssey Stream','Boxset','Sunset Screen','Encore Play','Channel Nine Plus'],
+    franchise:false,
+    words:{chains:'streaming services', served:'subscribers', tagline:'"what are we watching tonight?"', bestOf:'Streaming Service of the Year', staffEvent:'engineers', equipment:'the streaming servers', place:'library'},
+  },
 };
 // ---- R&D expansion ----
 // lvl: the company stage you must have reached (0 Startup, 1 Small business, 2 Growing, 3 National, 4 Corporation).
@@ -2369,6 +2609,47 @@ const RND_MORE = {
     {id:'crowdai', name:'Crowd-flow AI', cost:700000, months:7, chance:0.75, req:['vqueue', 'dynamic'], lvl:3, fx:{prod:1.06, sat:2}, desc:'Steer guests away from crowded lands: crews 6% more productive, +2 satisfaction.'},
     {id:'immersive', name:'Immersive themed land', cost:900000, months:8, chance:0.70, req:['characters', 'darkride'], lvl:3, fx:{quality:0.03, demand:1.03}, desc:'A whole land you can walk into, with costumed characters and themed shops: +0.03 quality, +3% guests.'},
     {id:'hypercoaster', name:'Record-breaking hypercoaster', cost:2500000, months:10, chance:0.55, req:['vrcoaster', 'crowdai', 'immersive'], lvl:4, fx:{quality:0.04, demand:1.06}, rep:4, desc:'Breakthrough: the tallest, fastest coaster in the world. +0.04 quality, +6% guests and a big reputation boost.'},
+  ],
+  airline:[
+    {id:'lounge', name:'Airport lounges', cost:220000, months:5, chance:0.85, req:['booking'], lvl:1, fx:{sat:2, quality:0.01}, desc:'Quiet seats, coffee and a view of the runway: +2 satisfaction, +0.01 quality.'},
+    {id:'crewsched', name:'Crew scheduling system', cost:150000, months:4, chance:0.85, req:['turns'], lvl:1, fx:{prod:1.05, morale:2}, desc:'Fairer rosters and fewer surprise shifts: crews 5% more productive, +2 morale.'},
+    {id:'codeshare', name:'Codeshare with a big airline', cost:300000, months:6, chance:0.75, req:['yield'], lvl:2, fx:{demand:1.06}, desc:'Your flights sold on their website, connections to the world: +6% passengers.'},
+    {id:'predictmx', name:'Predictive maintenance', cost:280000, months:5, chance:0.80, req:['ontime'], lvl:2, fx:{wear:0.75, sat:1}, desc:'Sensors on every engine catch problems early: planes wear 25% slower, +1 satisfaction.'},
+    {id:'wifi', name:'Onboard Wi-Fi', cost:200000, months:4, chance:0.85, req:[], lvl:2, fx:{sat:2}, desc:'Stream and work in the air: +2 satisfaction.'},
+    {id:'aiyield', name:'AI pricing engine', cost:600000, months:7, chance:0.75, req:['yield','codeshare'], lvl:3, fx:{demand:1.04, cogs:p=>p.id==='fares'?0.98:1}, desc:'Prices every seat on every flight every minute: +4% passengers and fare costs −2%.'},
+    {id:'electric', name:'Electric commuter planes', cost:900000, months:9, chance:0.65, req:['newjets'], lvl:3, fx:{cogs:p=>p.id==='fares'?0.9:1}, rep:4, desc:'Battery planes on the shortest hops: fare costs −10% and a big reputation boost.'},
+    {id:'hydrogen', name:'Hydrogen regional jets', cost:2800000, months:12, chance:0.50, req:['electric','aiyield'], lvl:4, fx:{cogs:p=>p.id==='fares'?0.85:1, quality:0.03}, rep:5, desc:'Breakthrough: zero-emission jets on every route. Fare costs −15%, +0.03 quality.'},
+  ],
+  brokerage:[
+    {id:'openhouse', name:'Virtual open houses', cost:60000, months:2, chance:0.90, req:['photos'], lvl:1, fx:{demand:1.03}, desc:'Live-streamed tours for buyers far away: +3% clients.'},
+    {id:'coach', name:'Agent coaching program', cost:90000, months:3, chance:0.90, req:['training'], lvl:1, fx:{prod:1.04, morale:2}, desc:'Weekly coaching for every agent: 4% more productive, +2 morale.'},
+    {id:'ibuyer', name:'Instant cash offers', cost:400000, months:6, chance:0.75, req:['avm'], lvl:2, fx:{demand:1.06}, desc:'Buy homes straight from sellers who want speed: +6% clients.'},
+    {id:'newbuild', name:'New-construction desk', cost:200000, months:5, chance:0.80, req:['crm'], lvl:2, fx:{demand:1.03}, desc:'Sell homes for builders before they are finished: +3% clients.'},
+    {id:'relocate', name:'Corporate relocation team', cost:180000, months:4, chance:0.85, req:['commercial'], lvl:2, fx:{demand:1.03, sat:1}, desc:'Handle every move for big employers: +3% clients, +1 satisfaction.'},
+    {id:'datahub', name:'Market data platform', cost:500000, months:7, chance:0.75, req:['portal'], lvl:3, fx:{demand:1.04, quality:0.02}, desc:'Know every sale in every zip code: +4% clients, +0.02 quality.'},
+    {id:'blockchain', name:'Digital title registry', cost:600000, months:7, chance:0.70, req:['title','esign'], lvl:3, fx:{overhead:0.92, cogs:p=>p.id==='title'?0.8:1}, desc:'Closings in a day instead of a month: overhead −8%, title costs −20%.'},
+    {id:'national', name:'National referral network', cost:2400000, months:11, chance:0.50, req:['datahub','ibuyer'], lvl:4, fx:{demand:1.08}, rep:4, desc:'Breakthrough: every move in America starts with you. +8% clients.'},
+  ],
+  trucking:[
+    {id:'telematics', name:'Truck telematics', cost:90000, months:3, chance:0.90, req:['eld'], lvl:1, fx:{wear:0.85, cogs:p=>p.beans>0.3?0.98:1}, desc:'Track speed, idling and braking: trucks wear 15% slower and fuel-heavy freight costs −2%.'},
+    {id:'driverapp', name:'Driver app', cost:70000, months:2, chance:0.90, req:['tms'], lvl:1, fx:{morale:3}, desc:'Loads, pay and home time on a phone: +3 morale.'},
+    {id:'intermodal', name:'Intermodal rail partnership', cost:300000, months:6, chance:0.75, req:['backhaul'], lvl:2, fx:{cogs:p=>p.id==='ftl'?0.94:1}, desc:'Long hauls ride the train: truckload costs −6%.'},
+    {id:'dock', name:'Dock automation', cost:250000, months:5, chance:0.80, req:['warehouse'], lvl:2, fx:{prod:1.05}, desc:'Conveyors and scanners at every dock: 5% more productive.'},
+    {id:'routeai', name:'Route optimization AI', cost:200000, months:4, chance:0.85, req:['tracking'], lvl:2, fx:{cogs:p=>p.beans>0.3?0.96:1}, desc:'Shorter routes and fewer empty miles: fuel-heavy freight costs −4%.'},
+    {id:'platoon', name:'Truck platooning', cost:700000, months:8, chance:0.70, req:['telematics','routeai'], lvl:3, fx:{cogs:p=>p.beans>0.3?0.94:1}, desc:'Trucks follow each other closely to cut drag: fuel-heavy freight costs −6%.'},
+    {id:'hydrogen', name:'Hydrogen fuel-cell trucks', cost:900000, months:9, chance:0.65, req:['electric'], lvl:3, fx:{cogs:p=>p.beans>0.3?0.92:1}, rep:4, desc:'Long range with no diesel: fuel-heavy freight costs −8% and a reputation boost.'},
+    {id:'autonomous', name:'Self-driving trucks', cost:3000000, months:12, chance:0.50, req:['platoon','hydrogen'], lvl:4, fx:{prod:1.25, cogs:p=>p.beans>0.3?0.92:1}, rep:3, desc:'Breakthrough: trucks drive the highways themselves. 25% more productive and lower fuel costs.'},
+  ],
+  streaming:[
+    {id:'trailers', name:'Autoplay trailers', cost:30000, months:1, chance:0.95, req:[], fx:{demand:1.02}, desc:'Hover to watch a preview: +2% sign-ups.'},
+    {id:'skipintro', name:'Skip intro and next episode', cost:20000, months:1, chance:0.95, req:[], fx:{churn:0.98}, desc:'Binge without touching the remote: churn −2%.'},
+    {id:'docs', name:'Documentary unit', cost:150000, months:4, chance:0.85, req:['originals'], lvl:1, fx:{quality:0.02}, rep:2, desc:'Award-bait documentaries: +0.02 quality and a reputation boost.'},
+    {id:'kidsorig', name:'Kids originals', cost:180000, months:5, chance:0.85, req:['profiles'], lvl:1, fx:{churn:0.96}, desc:'Cartoons parents trust: churn −4%.'},
+    {id:'intlorig', name:'International originals', cost:400000, months:6, chance:0.75, req:['dubbing','originals'], lvl:2, fx:{demand:1.06, quality:0.02}, desc:'Hit shows from Seoul, Madrid and Mumbai: +6% sign-ups, +0.02 quality.'},
+    {id:'codec', name:'Efficient video codec', cost:250000, months:5, chance:0.80, req:['cdn'], lvl:2, fx:{userCost:0.85}, desc:'The same picture with half the data: cost per viewer −15%.'},
+    {id:'interactive', name:'Interactive shows', cost:600000, months:7, chance:0.70, req:['intlorig'], lvl:3, fx:{quality:0.03, churn:0.97}, desc:'Choose-your-own-adventure stories: +0.03 quality, churn −3%.'},
+    {id:'aistudio', name:'AI-assisted production', cost:900000, months:8, chance:0.65, req:['codec','docs'], lvl:3, fx:{userCost:0.85}, desc:'Cheaper effects and faster editing: cost per viewer −15%.'},
+    {id:'megafranchise', name:'Blockbuster franchise', cost:3000000, months:12, chance:0.50, req:['interactive','aistudio'], lvl:4, fx:{demand:1.08, quality:0.04, churn:0.94}, rep:5, desc:'Breakthrough: a franchise the whole world watches. +8% sign-ups, +0.04 quality, churn −6%.'},
   ],
 };
 // Research programs every company can run: they change how R&D itself works.
@@ -2638,6 +2919,62 @@ const RND_EXTRA = {
     {id:'safetysense', name:'Ride safety sensors', cost:500000, months:6, chance:0.80, req:['parts'], lvl:3, fx:{wear:0.8}, rep:2, desc:'Sensors on every bolt and wheel: rides wear 20% slower and a reputation boost.'},
     {id:'studiodeal', name:'Movie studio partnership', cost:2200000, months:10, chance:0.55, req:['immersive'], lvl:4, fx:{demand:1.05, quality:0.02}, desc:'Breakthrough: rides based on the biggest films of the year. +5% guests, +0.02 quality.'},
   ],
+  airline:[
+    {id:'kiosks', name:'Self check-in kiosks', cost:40000, months:2, chance:0.95, req:[], fx:{prod:1.03}, desc:'Shorter lines at the counter: staff 3% more productive.'},
+    {id:'deicing', name:'De-icing pad', cost:60000, months:2, chance:0.95, req:[], fx:{sat:1}, desc:'Fewer winter delays: +1 satisfaction.'},
+    {id:'bagtrack', name:'Bag tracking tags', cost:50000, months:2, chance:0.95, req:[], lvl:1, fx:{sat:1}, rep:1, desc:'Passengers see their bag on a map: +1 satisfaction.'},
+    {id:'charterjets', name:'Private jet service', cost:300000, months:5, chance:0.80, req:['charter'], lvl:2, desc:'Small jets for executives. Unlocks Private Jet Flights.'},
+    {id:'snackbox', name:'Snack boxes for sale', cost:15000, months:1, chance:0.95, req:[], fx:{sat:1}, desc:'Better snacks than peanuts: +1 satisfaction.'},
+    {id:'gatecrew', name:'Gate agent training', cost:30000, months:1, chance:0.95, req:[], fx:{sat:1}, desc:'Calm, quick boarding: +1 satisfaction.'},
+    {id:'mobilepass', name:'Mobile boarding passes', cost:35000, months:2, chance:0.95, req:['booking'], fx:{overhead:0.98}, desc:'No paper, no kiosk lines: overhead −2%.'},
+    {id:'groundpower', name:'Electric ground equipment', cost:90000, months:3, chance:0.90, req:[], lvl:1, fx:{overhead:0.96}, rep:1, desc:'Electric tugs and power at every gate: overhead −4%.'},
+    {id:'redeye', name:'Red-eye schedule', cost:70000, months:2, chance:0.90, req:['turns'], lvl:1, fx:{prod:1.03}, desc:'Planes fly overnight too: crews 3% more productive.'},
+    {id:'vacations', name:'Vacation packages', cost:120000, months:4, chance:0.85, req:['booking'], lvl:2, fx:{demand:1.03}, desc:'Flight, hotel and car in one price: +3% passengers.'},
+    {id:'simcenter', name:'Flight simulator center', cost:450000, months:6, chance:0.80, req:['crewsched'], lvl:3, fx:{sat:1, morale:3}, desc:'Train your own pilots in-house: +3 morale and +1 satisfaction.'},
+    {id:'cargojets', name:'Dedicated cargo jets', cost:500000, months:7, chance:0.75, req:['cargo'], lvl:3, fx:{arpu:1.0, demand:1.02}, desc:'Freighters for the overnight parcel market: +2% passengers from the bigger network.'},
+  ],
+  brokerage:[
+    {id:'signs', name:'Branded yard signs', cost:15000, months:1, chance:0.95, req:[], fx:{demand:1.02}, desc:'A sign on every lawn you list: +2% clients.'},
+    {id:'staging', name:'Home staging team', cost:50000, months:2, chance:0.95, req:[], fx:{quality:0.01}, desc:'Furniture that sells homes faster: +0.01 quality.'},
+    {id:'drone', name:'Drone videos', cost:30000, months:1, chance:0.95, req:['photos'], lvl:1, fx:{demand:1.02}, desc:'Every listing from the air: +2% clients.'},
+    {id:'vacation', name:'Vacation rentals desk', cost:150000, months:4, chance:0.85, req:['pm'], lvl:2, desc:'Run beach houses and cabins for owners. Unlocks Vacation Rental Management.'},
+    {id:'scripts', name:'Listing scripts', cost:10000, months:1, chance:0.95, req:[], fx:{prod:1.02}, desc:'What to say on every call: agents 2% more productive.'},
+    {id:'reviews', name:'Client review program', cost:15000, months:1, chance:0.95, req:[], fx:{demand:1.02}, desc:'Ask every happy client for a review: +2% clients.'},
+    {id:'textbot', name:'Text-back lead bot', cost:40000, months:2, chance:0.90, req:['crm'], fx:{demand:1.02}, desc:'Every lead gets a reply in a minute: +2% clients.'},
+    {id:'concierge', name:'Move-in concierge', cost:70000, months:2, chance:0.90, req:[], lvl:1, fx:{sat:2}, desc:'Movers, utilities and internet set up for every buyer: +2 satisfaction.'},
+    {id:'farming', name:'Neighborhood farming', cost:60000, months:3, chance:0.90, req:['ads'], lvl:1, fx:{demand:1.03}, desc:'Newsletters and events in the same streets every month: +3% clients.'},
+    {id:'investor', name:'Investor services desk', cost:160000, months:4, chance:0.85, req:['pm'], lvl:2, fx:{demand:1.03}, desc:'Help landlords buy their next rental: +3% clients.'},
+    {id:'leadscore', name:'AI lead scoring', cost:350000, months:6, chance:0.80, req:['avm'], lvl:3, fx:{prod:1.05}, desc:'Know which leads will buy this year: agents 5% more productive.'},
+    {id:'global', name:'International buyers desk', cost:400000, months:6, chance:0.75, req:['luxury'], lvl:3, fx:{demand:1.03}, rep:2, desc:'Buyers from abroad for luxury homes: +3% clients.'},
+  ],
+  trucking:[
+    {id:'tarps', name:'Load securement training', cost:20000, months:1, chance:0.95, req:[], fx:{sat:1}, desc:'Fewer damaged loads: +1 satisfaction.'},
+    {id:'fuelcard', name:'Fleet fuel cards', cost:30000, months:1, chance:0.95, req:[], fx:{cogs:p=>p.beans>0.3?0.99:1}, desc:'Discounts at every truck stop: fuel-heavy freight costs −1%.'},
+    {id:'apu', name:'Idle-free cab heaters', cost:60000, months:2, chance:0.95, req:[], lvl:1, fx:{morale:2, cogs:p=>p.beans>0.3?0.99:1}, desc:'Warm cabs without idling the engine: +2 morale and a little less fuel.'},
+    {id:'hazmat', name:'Hazmat certification', cost:180000, months:4, chance:0.85, req:['eld'], lvl:2, desc:'Haul chemicals and fuel safely. Unlocks Hazmat Freight.'},
+    {id:'sleeper', name:'Better sleeper cabs', cost:25000, months:1, chance:0.95, req:[], fx:{morale:2}, desc:'Real mattresses and fridges: +2 morale.'},
+    {id:'pallets', name:'Pallet exchange program', cost:15000, months:1, chance:0.95, req:[], fx:{overhead:0.98}, desc:'No more lost pallets: overhead −2%.'},
+    {id:'dashcams', name:'Dash cameras', cost:40000, months:2, chance:0.95, req:[], fx:{sat:1}, rep:1, desc:'Proof in every claim and safer driving: +1 satisfaction.'},
+    {id:'tirepressure', name:'Tire pressure monitoring', cost:50000, months:2, chance:0.90, req:['eld'], lvl:1, fx:{wear:0.9}, desc:'Fewer blowouts: trucks wear 10% slower.'},
+    {id:'cdlschool', name:'Driving school', cost:120000, months:4, chance:0.85, req:[], lvl:1, fx:{morale:2, prod:1.02}, desc:'Train your own drivers: +2 morale, 2% more productive.'},
+    {id:'yardauto', name:'Automated yard gates', cost:150000, months:4, chance:0.85, req:['tms'], lvl:2, fx:{prod:1.03}, desc:'Trucks check in without stopping: 3% more productive.'},
+    {id:'coldchain', name:'Cold-chain monitoring', cost:300000, months:5, chance:0.80, req:['reefer'], lvl:3, fx:{sat:2}, desc:'Temperature logs for every load: +2 satisfaction.'},
+    {id:'drones', name:'Drone yard inventory', cost:400000, months:6, chance:0.75, req:['dock'], lvl:3, fx:{overhead:0.95}, desc:'Drones count every trailer: overhead −5%.'},
+  ],
+  streaming:[
+    {id:'watchparty', name:'Watch parties', cost:40000, months:2, chance:0.95, req:[], fx:{viral:1.1}, desc:'Watch together with friends far away: word of mouth +10%.'},
+    {id:'clips', name:'Clips for social media', cost:25000, months:1, chance:0.95, req:[], fx:{demand:1.02}, desc:'Shareable moments from every show: +2% sign-ups.'},
+    {id:'podcasts', name:'Companion podcasts', cost:60000, months:2, chance:0.90, req:[], lvl:1, fx:{churn:0.98}, desc:'Cast interviews after every episode: churn −2%.'},
+    {id:'games', name:'Games on the service', cost:300000, months:6, chance:0.75, req:['tvapps'], lvl:2, desc:'Casual games for subscribers. Unlocks the Games Pass add-on.'},
+    {id:'thumbs', name:'Personalized thumbnails', cost:25000, months:1, chance:0.95, req:[], fx:{demand:1.02}, desc:'The poster that makes you click: +2% sign-ups.'},
+    {id:'subtitles', name:'Better subtitles', cost:15000, months:1, chance:0.95, req:[], fx:{sat:1}, desc:'Accurate, well-timed captions: +1 satisfaction.'},
+    {id:'freetrial', name:'Free trial funnel', cost:40000, months:2, chance:0.90, req:[], fx:{demand:1.03, churn:1.01}, desc:'A free week for new viewers: +3% sign-ups, churn +1%.'},
+    {id:'collections', name:'Curated collections', cost:50000, months:2, chance:0.90, req:['recs'], lvl:1, fx:{churn:0.98}, desc:'Hand-picked lists for every mood: churn −2%.'},
+    {id:'shortform', name:'Short-form clips app', cost:120000, months:4, chance:0.85, req:['clips'], lvl:1, fx:{viral:1.1}, desc:'Bite-size scenes that send people to the full show: word of mouth +10%.'},
+    {id:'reality', name:'Reality TV unit', cost:200000, months:5, chance:0.80, req:['originals'], lvl:2, fx:{demand:1.03}, desc:'Cheap to make, everyone talks about it: +3% sign-ups.'},
+    {id:'stunts', name:'Live event specials', cost:400000, months:6, chance:0.75, req:['live'], lvl:3, fx:{demand:1.03}, desc:'Award shows and concerts streamed live: +3% sign-ups.'},
+    {id:'theater', name:'Theatrical releases', cost:500000, months:6, chance:0.70, req:['docs'], lvl:3, fx:{quality:0.02}, rep:3, desc:'Your best films in cinemas first: +0.02 quality and prestige.'},
+  ],
 };
 // One new product per industry, unlocked by research above.
 const RND_PRODUCTS = {
@@ -2659,6 +2996,10 @@ const RND_PRODUCTS = {
   daycare: {id:'prekr',   name:'Pre-K Readiness',      ref:210,  cost:60,   attach:0.10, elast:0.7, beans:0, launch:20000, req:'prek', draw:0.03, desc:'A school-readiness add-on for four-year-olds. Parents pay for a head start.'},
   gamedev: {id:'remaster',name:'Remastered Classics',  ref:14.99,cost:0, fee:0.30, attach:0.006, elast:1.1, launch:50000, req:'remaster', draw:0.02, desc:'Your old games rebuilt for new hardware. Nostalgia sells. Platform stores keep 30%.'},
   themepark:{id:'cabana', name:'Private Cabanas',      ref:180,  cost:30,   attach:0.006, elast:0.9, beans:0, launch:40000, perLoc:60000, req:'cabanas', draw:0.01, desc:'A shaded cabana with a fridge, a TV and a server. A handful a day, huge margin.'},
+  airline: {id:'jets',    name:'Private Jet Flights', ref:2800, cost:1700, attach:0.002, elast:0.9, beans:0.5, launch:150000, req:'charterjets', draw:0.005, desc:'Small jets for executives who will not wait at the gate.'},
+  brokerage:{id:'vacation',name:'Vacation Rental Management', ref:1400, cost:800, attach:0.03, elast:0.9, beans:0, launch:40000, req:'vacation', draw:0.01, desc:'Beach houses and cabins, booked and cleaned for a share of the rent.'},
+  trucking:{id:'hazmat',  name:'Hazmat Freight',      ref:3600, cost:1600, attach:0.05, elast:1.5, beans:0.6, launch:60000, perLoc:40000, req:'hazmat', draw:0.02, desc:'Chemicals and fuel, hauled by certified drivers at premium rates.'},
+  streaming:{id:'gamespass',name:'Games Pass add-on',  ref:4.99, cost:0.8, attach:0.02, elast:1.1, launch:60000, req:'games', draw:0.01, desc:'Casual games for every subscriber who wants more than shows.'},
 };
 // Research programs that change how R&D itself works.
 const RND_SHARED2 = [
@@ -2672,7 +3013,7 @@ const INDUSTRY_IDS = Object.keys(INDUSTRIES);
 const NAME_HINTS = {coffee:'Northside Coffee',food:'Smoke & Salt Kitchen',gym:'Ironhouse Fitness',sneakers:'Stride Athletics',apps:'Pocketful Labs',drinks:'Peak Hydration',
   cars:'Riverside Motors',grocery:'Green Basket Market',hotels:'Lantern Lodge',clothing:'Plainsight Apparel',
   bakery:'Morning Crumb Bakery',salon:'Silver Shears Salon',carwash:'Bright Bay Car Wash',brewery:'Tall Pines Brewing',
-  petcare:'Happy Paws Pet Care',daycare:'Little Oaks Learning Center',gamedev:'Lantern Fox Games',themepark:'Sunny Hills Fun Park'};
+  petcare:'Happy Paws Pet Care',daycare:'Little Oaks Learning Center',gamedev:'Lantern Fox Games',themepark:'Sunny Hills Fun Park',airline:'Bluebird Regional Air',brokerage:'Front Porch Realty',trucking:'Iron Horse Freight',streaming:'Lantern TV'};
 
 // Rival personalities. All six are defined now; stage 1 uses the Discounter and the Premium Brand.
 const PERSONALITIES = {
@@ -2770,8 +3111,8 @@ const LOGO_ICONS = {
   flame:{name:'Flame',ind:['food','gym','drinks','bakery']}, dumbbell:{name:'Dumbbell',ind:['gym']}, bolt:{name:'Bolt',ind:['gym','drinks','apps','cars','gamedev']},
   shoe:{name:'Sneaker',ind:['sneakers']}, shirt:{name:'Shirt',ind:['clothing','sneakers','salon']}, phone:{name:'Phone',ind:['apps','gamedev']},
   drop:{name:'Drop',ind:['drinks','carwash','brewery']}, car:{name:'Car',ind:['cars','carwash']}, cart:{name:'Cart',ind:['grocery']}, leaf:{name:'Leaf',ind:['grocery','coffee','drinks','bakery','brewery','salon']},
-  bed:{name:'Bed',ind:['hotels']}, key:{name:'Key',ind:['hotels','cars']}, crown:{name:'Crown',ind:['themepark']}, star:{name:'Star',ind:['gamedev','themepark','daycare']},
-  mountain:{name:'Mountain',ind:[]}, wave:{name:'Wave',ind:[]}, heart:{name:'Heart',ind:['petcare','daycare']}, anchor:{name:'Anchor',ind:[]}, sun:{name:'Sun',ind:['daycare','themepark']},
+  bed:{name:'Bed',ind:['hotels']}, key:{name:'Key',ind:['hotels','cars','brokerage']}, crown:{name:'Crown',ind:['themepark']}, star:{name:'Star',ind:['gamedev','themepark','daycare','streaming']},
+  mountain:{name:'Mountain',ind:['airline']}, wave:{name:'Wave',ind:[]}, heart:{name:'Heart',ind:['petcare','daycare']}, anchor:{name:'Anchor',ind:['trucking']}, sun:{name:'Sun',ind:['daycare','themepark']},
 };
 function iconsFor(ind){ return Object.keys(LOGO_ICONS).filter(k=>!LOGO_ICONS[k].ind.length || LOGO_ICONS[k].ind.includes(ind)); }
 // A random logo. rnd() returns 0..1 (the seeded game RNG for rivals, Math.random in the setup screen).
@@ -2793,7 +3134,7 @@ const NAME_NOUNS = {
   bakery:['Bakery','Bakehouse','Breads','Baking Co.','Patisserie','Ovens'], salon:['Salon','Barbers','Hair Studio','Beauty Bar','Cuts','Hair Co.'],
   carwash:['Car Wash','Auto Spa','Wash Co.','Express Wash','Shine','Suds'], brewery:['Brewing','Brewing Co.','Ales','Beer Co.','Brewery','Brewhouse'],
   petcare:['Pet Care','Pet Spa','Paws','Pet Resort','Pet Co.','Grooming'], daycare:['Learning Center','Kids','Academy','Child Care','Early Learning','Preschool'],
-  gamedev:['Games','Studios','Interactive','Entertainment','Game Co.','Arcade'], themepark:['Fun Park','Adventures','Parks','Fun Center','Resorts','Kingdom'],
+  gamedev:['Games','Studios','Interactive','Entertainment','Game Co.','Arcade'], themepark:['Fun Park','Adventures','Parks','Fun Center','Resorts','Kingdom'], airline:['Air','Airways','Airlines','Regional','Express','Wings'], brokerage:['Realty','Homes','Properties','Real Estate','Realty Group','Home Co.'], trucking:['Freight','Logistics','Trucking','Transport','Carriers','Haulers'], streaming:['TV','Play','Stream','+','Plus','Studios'],
 };
 const COIN_A = ['Bre','Zo','Lu','Ka','No','Vel','Ari','Sol','Ty','Mo','Fen','Qui','Ora','Ves','Ilo','Pax'];
 const COIN_B = ['vio','ra','mo','lix','nda','ro','va','tto','sa','ly','ze','na','rel','vo'];
@@ -2833,6 +3174,10 @@ const TAGLINES = {
   daycare:['Where little ones grow.','Learning through play.','A second home for your kids.','Safe, happy, curious.'],
   gamedev:['One more round.','Made by players, for players.','Press start.','Worlds worth getting lost in.'],
   themepark:['The best day of the summer.','Thrills for the whole family.','Scream a little.','Where memories are made.'],
+  airline:['We\'ll get you there.','Your hometown airline.','Short hops, big smiles.','Fly the friendly skies of home.'],
+  brokerage:['We know the neighborhood.','Find your way home.','Sold on service.','Every home has a story.'],
+  trucking:['On time, every time.','We deliver.','Miles ahead.','Built for the long haul.'],
+  streaming:['What are we watching tonight?','Press play.','Stories worth staying up for.','Something for everyone.'],
   any:['Built to last.','Small start, big plans.','Quality you can count on.','Proudly local.','Done right, every time.'],
 };
 function suggestTaglines(ind, rnd, n=4){ const pool=(TAGLINES[ind]||[]).concat(TAGLINES.any), out=[];
@@ -3492,7 +3837,7 @@ function rivalName(s,names){
   const used=new Set(s.companies.map(c=>c.name));
   const free=names.filter(n=>!used.has(n));
   if (free.length) return names.splice(names.indexOf(pick(s,free)),1)[0];
-  const ind=IND(s); return pick(s,LAST)+' '+({coffee:'Coffee',food:'Kitchen',gym:'Fitness',sneakers:'Footwear',apps:'Labs',drinks:'Beverage',cars:'Motors',grocery:'Market',hotels:'Hotels',clothing:'Apparel',bakery:'Bakery',salon:'Salon',carwash:'Car Wash',brewery:'Brewing',petcare:'Pet Care',daycare:'Learning',gamedev:'Games',themepark:'Parks'}[ind.id]||'Co.');
+  const ind=IND(s); return pick(s,LAST)+' '+({coffee:'Coffee',food:'Kitchen',gym:'Fitness',sneakers:'Footwear',apps:'Labs',drinks:'Beverage',cars:'Motors',grocery:'Market',hotels:'Hotels',clothing:'Apparel',bakery:'Bakery',salon:'Salon',carwash:'Car Wash',brewery:'Brewing',petcare:'Pet Care',daycare:'Learning',gamedev:'Games',themepark:'Parks',airline:'Air',brokerage:'Realty',trucking:'Freight',streaming:'TV'}[ind.id]||'Co.');
 }
 function rivalColor(s,usedColors){ const free=COLORS.filter(x=>!usedColors.has(x)); const col=free.length? pick(s,free) : pick(s,COLORS); usedColors.add(col); return col; }
 function addRivalLocation(s,r,cityId,shape,opts={}){
@@ -4662,7 +5007,7 @@ function cogsMult(fx,p){ let m=1; for (const f of fx.cogs) m*=f(p); return m; }
 const DIV_ECON = {coffee:{m:0.12,g:0.08}, food:{m:0.08,g:0.07}, gym:{m:0.15,g:0.07}, sneakers:{m:0.12,g:0.10}, apps:{m:0.18,g:0.18},
   drinks:{m:0.10,g:0.09}, cars:{m:0.035,g:0.04}, grocery:{m:0.03,g:0.04}, hotels:{m:0.18,g:0.06}, clothing:{m:0.10,g:0.08},
   bakery:{m:0.09,g:0.06}, salon:{m:0.10,g:0.05}, carwash:{m:0.22,g:0.07}, brewery:{m:0.11,g:0.08},
-  petcare:{m:0.11,g:0.07}, daycare:{m:0.12,g:0.05}, gamedev:{m:0.16,g:0.15}, themepark:{m:0.20,g:0.05}};
+  petcare:{m:0.11,g:0.07}, daycare:{m:0.12,g:0.05}, gamedev:{m:0.16,g:0.15}, themepark:{m:0.20,g:0.05}, airline:{m:0.10,g:0.04}, brokerage:{m:0.12,g:0.05}, trucking:{m:0.09,g:0.04}, streaming:{m:0.15,g:0.14}};
 const DIV_STRATS = {
   grow:    {name:'Grow',     g:0.004,  m:-0.03,  up:0,   desc:'Reinvest everything: faster growth, thinner margins, nothing sent up.'},
   balanced:{name:'Balanced', g:0,      m:0,      up:0.5, desc:'Send half the profit up and reinvest the rest.'},
@@ -4699,7 +5044,7 @@ function startDivision(s,ind){ const p=player(s), seed=divSeed(s);
   if ((p.divisions||[]).some(d=>d.ind===ind)) return {ok:false, why:'You already have a division there'};
   if (p.cash<seed) return {ok:false, why:'Not enough cash'};
   p.cash-=seed; p.books.acquisitions+=seed;
-  const nm=p.name.split(' ')[0]+' '+({coffee:'Coffee',food:'Kitchen',gym:'Fitness',sneakers:'Footwear',apps:'Labs',drinks:'Beverage',cars:'Motors',grocery:'Market',hotels:'Hotels',clothing:'Apparel',bakery:'Bakery',salon:'Salon',carwash:'Car Wash',brewery:'Brewing',petcare:'Pet Care',daycare:'Learning',gamedev:'Games',themepark:'Parks'}[ind]||'Ventures');
+  const nm=p.name.split(' ')[0]+' '+({coffee:'Coffee',food:'Kitchen',gym:'Fitness',sneakers:'Footwear',apps:'Labs',drinks:'Beverage',cars:'Motors',grocery:'Market',hotels:'Hotels',clothing:'Apparel',bakery:'Bakery',salon:'Salon',carwash:'Car Wash',brewery:'Brewing',petcare:'Pet Care',daycare:'Learning',gamedev:'Games',themepark:'Parks',airline:'Air',brokerage:'Realty',trucking:'Freight',streaming:'TV'}[ind]||'Ventures');
   const d=newDivision(s,{ind, name:nm, origin:'started', rev:Math.round(seed*0.03), cash:seed, cost:seed, pres:null});
   addNews(s,`${p.name} launches ${nm}, a new ${INDUSTRIES[ind].name.toLowerCase()} business.`,'player',true); return {ok:true, id:d.id}; }
 function divOf(s,id){ return (player(s).divisions||[]).find(d=>d.id===id)||null; }
@@ -4828,11 +5173,11 @@ const SEGMENTS = {
   business:  {name:'Business',   wants:'Reliability, convenience and many locations. Decent quality; price matters less.'},
 };
 const SEG_IDS = Object.keys(SEGMENTS);
-const SEG_BIZ = {hotels:2.2, apps:1.5, coffee:1.3, cars:1.0, food:1.0, gym:0.8, drinks:0.5, grocery:0.4, clothing:0.4, sneakers:0.3, bakery:1.1, salon:0.5, carwash:0.9, brewery:0.6, petcare:0.3, daycare:1.2, gamedev:0.6, themepark:1.4};
+const SEG_BIZ = {hotels:2.2, apps:1.5, coffee:1.3, cars:1.0, food:1.0, gym:0.8, drinks:0.5, grocery:0.4, clothing:0.4, sneakers:0.3, bakery:1.1, salon:0.5, carwash:0.9, brewery:0.6, petcare:0.3, daycare:1.2, gamedev:0.6, themepark:1.4, airline:2.0, brokerage:0.8, trucking:2.5, streaming:0.9};
 const SEG_BIZ_NAME = {hotels:'Business travelers', apps:'Teams and companies', coffee:'Office workers', cars:'Fleet buyers', food:'Office lunch crowd',
   gym:'Corporate wellness', drinks:'Offices and teams', grocery:'Offices and caterers', clothing:'Workwear buyers', sneakers:'Team buyers',
   bakery:'Office catering', salon:'Bridal and event parties', carwash:'Fleet managers', brewery:'Bars and event planners',
-  petcare:'Dog-friendly offices', daycare:'Employer partners', gamedev:'Brand partners', themepark:'Company outings and school trips'};
+  petcare:'Dog-friendly offices', daycare:'Employer partners', gamedev:'Brand partners', themepark:'Company outings and school trips', airline:'Corporate travel contracts', brokerage:'Employee relocation programs', trucking:'Shipper contracts', streaming:'Hotel and airline deals'};
 function segName(s,id){ return id==='business' ? (SEG_BIZ_NAME[s.industry]||'Business') : SEGMENTS[id].name; }
 function segMix(s,cityId){ const C=CITY[cityId], inc=C.income;
   const premium=clamp(0.12+0.4*(inc-1),0.05,0.32), budget=clamp(0.3-0.45*(inc-1),0.14,0.45);
@@ -4885,7 +5230,7 @@ const INTL = Object.fromEntries(INTL_REGIONS.map(r=>[r.id,r]));
 const INTL_FIT = {coffee:[1,0.8,0.95,0.85, 1.05,0.95,0.7,0.6], food:[1,0.75,0.8,0.85, 0.95,1.0,0.75,0.75], gym:[1,0.9,0.85,0.9, 1.05,0.95,0.7,0.6], sneakers:[1,1,1.1,0.95, 1,1.1,0.9,0.95], apps:[1,0.95,0.9,1, 1,0.95,1.05,1.1],
   drinks:[1,0.85,0.9,1.05, 1,1.05,0.9,0.95], cars:[0.95,0.55,0.5,0.7, 0.85,0.9,0.4,0.45], grocery:[0.9,0.6,0.55,0.7, 0.8,0.7,0.4,0.5], hotels:[1,0.95,1,0.9, 1,1.15,0.8,0.7], clothing:[1,1,0.95,0.9, 1,1.1,0.85,0.8],
   bakery:[1,0.85,0.95,0.85, 1.05,0.95,0.7,0.65], salon:[1,0.85,0.9,0.85, 1,1,0.75,0.7], carwash:[0.95,0.6,0.6,0.75, 0.9,0.85,0.5,0.5], brewery:[1,0.9,0.9,0.8, 1,0.9,0.7,0.6],
-  petcare:[1,0.85,0.9,0.8, 0.95,0.9,0.65,0.6], daycare:[1,0.8,0.85,0.75, 0.9,0.85,0.6,0.55], gamedev:[1,1,0.95,1.05, 1.05,1,1.15,1.1], themepark:[1,0.8,0.9,0.85, 1.1,1.05,0.7,0.6]};
+  petcare:[1,0.85,0.9,0.8, 0.95,0.9,0.65,0.6], daycare:[1,0.8,0.85,0.75, 0.9,0.85,0.6,0.55], gamedev:[1,1,0.95,1.05, 1.05,1,1.15,1.1], themepark:[1,0.8,0.9,0.85, 1.1,1.05,0.7,0.6], airline:[1,0.9,1,0.9, 1.05,1.05,0.8,0.75], brokerage:[1,0.9,0.9,0.85, 1.1,1,0.7,0.7], trucking:[1,0.95,1,1, 1,1,0.9,0.9], streaming:[1,1,0.95,1.05, 1.05,1,1.1,1.1]};
 const INTL_MKT = [0, 15000, 45000];   // monthly marketing levels per region (own operation), times region size and price level
 function intlFit(s,id){ return (INTL_FIT[s.industry]||[])[INTL_REGIONS.findIndex(r=>r.id===id)] ?? 1; }
 // The second wave of regions opens to national companies that already run one foreign market.
@@ -5001,6 +5346,10 @@ const SUPPLY_NAMES = {
   daycare: {good:'meals and classroom supplies',   v:['ValuKids Supply','Classroom Direct','Little Sprouts Organic Foods']},
   gamedev: {good:'game servers',                   v:['BudgetHost Servers','PlayCloud','Titan Game Cloud']},
   themepark:{good:'food, souvenirs and ride parts', v:['Midway Bulk Supply','ParkPro Supply','Premier Attractions Supply']},
+  airline:{good:'jet fuel and catering', v:['Skyway Fuel Partners','Gate Gourmet Supply','AirServe Logistics']},
+  brokerage:{good:'listing marketing and signs', v:['Signpost Printing','HomeShots Media','ListingPro Marketing']},
+  trucking:{good:'diesel, tires and parts', v:['Interstate Fuel Supply','Roadway Tire Co.','Big Rig Parts']},
+  streaming:{good:'film and TV licenses', v:['Silver Reel Licensing','Vantage Film Library','Global Rights Group']},
 };
 const CONTRACTS = {
   spot:   {name:'Spot prices',      months:0,  prem:0,    desc:'Pay the market price each month: cheaper when prices fall, painful when they spike.'},
@@ -5745,7 +6094,7 @@ function INDUSTRY_EVENTS(){ return [
     resolve:s=>{ if (chance(s,0.25)) return 'A 200-slide deck and very little you did not already know.'; const k=0.96+rnd(s)*0.02; pMod(s,'cogs',k,12,'Efficiency program'); return `They find real savings: costs ${fmtPct(1-k,1)} lower for a year.`; }},
    {label:'No thanks', desc:'', cost:()=>0, resolve:()=>'You trust your own team.'},
   ]},
- {id:'exclusive_supplier', cat:'Opportunity', choice:true, inds:['coffee','food','gym','sneakers','drinks','cars','grocery','hotels','clothing','bakery','salon','carwash','brewery','petcare','daycare','themepark'], size:[2,4], cd:30, weight:()=>0.15,
+ {id:'exclusive_supplier', cat:'Opportunity', choice:true, inds:['coffee','food','gym','sneakers','drinks','cars','grocery','hotels','clothing','bakery','salon','carwash','brewery','petcare','daycare','themepark','airline','trucking'], size:[2,4], cd:30, weight:()=>0.15,
   title:'A supplier wants an exclusive deal', text:s=>`Your biggest supplier offers a volume discount if ${player(s).name} buys only from them for two years.`,
   data:()=>({}), options:[
    {label:'Sign for two years', desc:'Costs 4% lower for 24 months. If they stumble, you have no backup.', cost:()=>0,
@@ -6091,6 +6440,124 @@ function INDUSTRY_EVENTS(){ return [
    {label:'Crunch to ship on time', desc:'Players get their season. Developers burn out.', cost:()=>0, resolve:s=>{ for (const l of player(s).locations) l.morale=clamp(l.morale-8,0,100); return 'It ships on time. Two developers update their resumes.'; }},
    {label:'Delay the season', desc:'Tell players the truth.', cost:()=>0, resolve:s=>{ pMod(s,'churn',1.06,1,'Season delay'); return 'Players grumble, then enjoy a polished season.'; }},
    {label:'Hire contractors', desc:'Outsource the art to finish on time.', cost:s=>E$(s,3000), resolve:()=>'The season ships on time without the all-nighters.'},
+  ]},
+ // ---- regional airlines ----
+ {id:'air_storm', cat:'Problem', choice:true, inds:['airline'], months:[0,1,11], cd:6, weight:()=>0.4,
+  title:'A winter storm grounds the fleet', text:()=>'Snow and ice shut down three of your airports for two days. Hundreds of passengers are stranded in terminals.',
+  data:()=>({}), options:[
+   {label:'Hotels and meals for everyone', desc:'Look after every stranded passenger.', cost:s=>E$(s,5000), resolve:s=>{ repA(s,3); satA(s,2); return 'Passengers post photos of the free hotel. The story is a good one.'; }},
+   {label:'Rebook them, nothing more', desc:'It is the weather. Rules say you owe nothing.', cost:()=>0, resolve:s=>{ repA(s,-2); satA(s,-3); return 'Angry posts from airport floors go viral.'; }},
+  ]},
+ {id:'air_pilots', cat:'People', choice:true, inds:['airline'], cd:14, weight:s=>s.t>6?0.25:0,
+  title:'Pilots are being poached', text:()=>'The big airlines are hiring, and your best captains are getting offers with signing bonuses.',
+  data:()=>({}), options:[
+   {label:'Retention bonuses', desc:'Pay to keep the cockpits full.', cost:s=>E$(s,6000), resolve:s=>{ for (const l of player(s).locations) l.morale=clamp(l.morale+4,0,100); return 'Your captains stay. The crew room cheers.'; }},
+   {label:'Start a pilot academy', desc:'Train your own pipeline. Takes time.', cost:s=>E$(s,3000), resolve:s=>{ pMod(s,'capacity',0.95,3,'Pilot shortage'); return 'A few flights are cancelled while the first class trains.'; }},
+   {label:'Let them go', desc:'Hire replacements.', cost:()=>0, resolve:s=>{ pMod(s,'capacity',0.88,3,'Pilot shortage'); satA(s,-2); return 'Cancelled flights pile up for a few months.'; }},
+  ]},
+ {id:'air_fuel', cat:'Economy', choice:false, inds:['airline'], cd:12, weight:()=>0.25,
+  apply:s=>{ pMod(s,'cogs',1.05,3,'Jet fuel spike'); return say(s,'ev_jetfuel',['Jet fuel prices jump 20%. Every flight costs more to fly.','A refinery outage sends jet fuel prices soaring.'],{}); }},
+ {id:'air_route', cat:'Opportunity', choice:true, inds:['airline'], cd:12, weight:s=>s.t>3?0.3:0,
+  title:'A city wants your service', text:()=>'A mid-size city with no direct flights offers to guarantee your revenue for a year if you start a nonstop route.',
+  data:()=>({}), options:[
+   {label:'Launch the route', desc:'Planes, crews and marketing for a new city.', cost:s=>E$(s,4000), resolve:s=>{ pMod(s,'attract',1.05,6,'New nonstop route'); return 'The first flight lands to a water-cannon salute.'; }},
+   {label:'Not now', desc:'The fleet is busy enough.', cost:()=>0, resolve:()=>'The city signs with a rival.'},
+  ]},
+ {id:'air_bag', cat:'Scandal & PR', choice:true, inds:['airline'], cd:16, weight:s=>s.t>4?0.12:0,
+  title:'A guitar gets smashed', text:()=>'A musician filmed your baggage handlers throwing their guitar case. The video has two million views.',
+  data:()=>({}), options:[
+   {label:'Buy them a new guitar, publicly', desc:'And a free flight to their next gig.', cost:s=>E$(s,300), resolve:s=>{ repA(s,1); return 'The musician posts a thank-you video.'; }},
+   {label:'Retrain every baggage team', desc:'New rules for fragile items.', cost:s=>E$(s,2500), resolve:s=>{ repA(s,2); satA(s,1); return 'Lost and broken bags fall sharply.'; }},
+   {label:'Say nothing', desc:'It will blow over.', cost:()=>0, resolve:s=>{ repA(s,-4); return 'It does not blow over. The song about it charts.'; }},
+  ]},
+ // ---- real estate brokerages ----
+ {id:'rb_rates', cat:'Economy', choice:false, inds:['brokerage'], cd:12, weight:()=>0.3,
+  apply:s=>{ const up=chance(s,0.55); pMod(s,'demand',up?0.92:1.07,6,up?'Mortgage rates up':'Mortgage rates down'); return up ? say(s,'ev_rateup',['Mortgage rates jump a full point. Buyers step back.','Rates climb again and open houses go quiet.'],{}) : say(s,'ev_ratedn',['Mortgage rates fall. Buyers rush back to open houses.','Cheaper mortgages bring a wave of first-time buyers.'],{}); }},
+ {id:'rb_poach', cat:'People', choice:true, inds:['brokerage'], cd:12, weight:s=>s.t>4?0.3:0,
+  title:'A rival is recruiting your top agents', text:()=>'A competing brokerage offers your best producers a bigger commission split to switch.',
+  data:()=>({}), options:[
+   {label:'Raise their split', desc:'Keep them, earn less on every deal.', cost:()=>0, resolve:s=>{ pMod(s,'cogs',1.02,12,'Higher agent splits'); return 'Your top agents stay.'; }},
+   {label:'Offer leads and support instead', desc:'Better marketing and an assistant for each.', cost:s=>E$(s,2500), resolve:s=>{ for (const l of player(s).locations) l.morale=clamp(l.morale+3,0,100); return 'Most of them stay for the support.'; }},
+   {label:'Let them go', desc:'Agents come and go.', cost:()=>0, resolve:s=>{ pMod(s,'attract',0.92,4,'Top agents left'); return 'Two top agents leave and take their clients with them.'; }},
+  ]},
+ {id:'rb_bidding', cat:'Opportunity', choice:true, inds:['brokerage'], months:[2,3,4], cd:10, weight:()=>0.4,
+  title:'A hot spring market', text:()=>'Homes are getting ten offers in a weekend. Sellers are calling everyone.',
+  data:()=>({}), options:[
+   {label:'Spend on seller marketing', desc:'Mailers and ads: "What is your home worth?"', cost:s=>E$(s,3000), resolve:s=>{ pMod(s,'attract',1.08,3,'Hot spring market'); return 'Your listings double for the season.'; }},
+   {label:'Ride the wave', desc:'It is busy enough.', cost:()=>0, resolve:s=>{ pMod(s,'attract',1.03,3,'Hot spring market'); return 'A good season.'; }},
+  ]},
+ {id:'rb_lawsuit', cat:'Scandal & PR', choice:true, inds:['brokerage'], cd:20, weight:s=>s.t>6?0.1:0,
+  title:'A buyer says you hid a leaky roof', text:()=>'A buyer is threatening to sue: the roof leaked the first time it rained, and the listing said "well maintained".',
+  data:()=>({}), options:[
+   {label:'Settle and pay for the roof', desc:'Quick and quiet.', cost:s=>E$(s,1500), resolve:()=>'The buyer gets a new roof. The story never gets out.'},
+   {label:'Fight it', desc:'The seller filled out the disclosure, not you.', cost:s=>E$(s,800), resolve:s=>{ if (chance(s,0.6)) return 'The judge agrees: the disclosure was the seller\'s.'; repA(s,-3); return 'You lose, and the local paper covers it.'; }},
+  ]},
+ {id:'rb_relocation', cat:'Opportunity', choice:true, inds:['brokerage'], cd:14, weight:s=>s.t>6?0.25:0,
+  title:'A big employer is moving to town', text:()=>'A tech company is relocating 800 employees and wants one brokerage to handle every home search.',
+  data:()=>({}), options:[
+   {label:'Pitch for the contract', desc:'A relocation team and a lower fee.', cost:s=>E$(s,2000), resolve:s=>{ if (chance(s,0.6)){ pMod(s,'attract',1.1,6,'Relocation contract'); return 'You win it. Dozens of families need homes.'; } return 'They pick a national brokerage.'; }},
+   {label:'Pass', desc:'Lower fees are not worth it.', cost:()=>0, resolve:()=>'A rival takes the contract.'},
+  ]},
+ // ---- trucking ----
+ {id:'tr_drivers', cat:'People', choice:true, inds:['trucking'], cd:12, weight:s=>s.t>3?0.35:0,
+  title:'The driver shortage bites', text:()=>'Trucks are sitting in the yard because there is nobody to drive them. Rivals are offering signing bonuses.',
+  data:()=>({}), options:[
+   {label:'Raise pay per mile', desc:'Better pay, fewer empty seats.', cost:s=>E$(s,4500), resolve:s=>{ for (const l of player(s).locations) l.morale=clamp(l.morale+4,0,100); return 'Drivers come to you from other carriers.'; }},
+   {label:'Home every weekend', desc:'Shorter routes, more time with family.', cost:s=>E$(s,2000), resolve:s=>{ pMod(s,'capacity',0.96,3,'Shorter routes'); for (const l of player(s).locations) l.morale=clamp(l.morale+6,0,100); return 'Turnover drops sharply.'; }},
+   {label:'Park the trucks', desc:'Wait it out.', cost:()=>0, resolve:s=>{ pMod(s,'capacity',0.88,3,'Driver shortage'); return 'Loads go to other carriers for a few months.'; }},
+  ]},
+ {id:'tr_diesel', cat:'Economy', choice:false, inds:['trucking'], cd:12, weight:()=>0.25,
+  apply:s=>{ pMod(s,'cogs',1.05,3,'Diesel spike'); return say(s,'ev_diesel',['Diesel jumps 60 cents a gallon. Every load costs more to haul.','A pipeline outage sends diesel prices soaring.'],{}); }},
+ {id:'tr_peak', cat:'Season', choice:true, inds:['trucking'], months:[8,9], cd:10, weight:()=>0.5,
+  title:'Peak season is here', text:()=>'Retailers are stocking up for the holidays and every shipper wants trucks at once.',
+  data:()=>({}), options:[
+   {label:'Lease extra trucks', desc:'More capacity for three months.', cost:s=>E$(s,4000), resolve:s=>{ pMod(s,'capacity',1.12,3,'Leased trucks'); return 'Every extra truck runs full.'; }},
+   {label:'Raise rates', desc:'Charge what the market will bear.', cost:()=>0, resolve:s=>{ pMod(s,'demand',0.95,3,'Peak rates'); gain(s,E$(s,1500)); return 'Shippers grumble and pay.'; }},
+   {label:'Business as usual', desc:'Do what you always do.', cost:()=>0, resolve:()=>'Some loads go to rivals.'},
+  ]},
+ {id:'tr_crash', cat:'Scandal & PR', choice:true, inds:['trucking'], cd:20, weight:s=>s.t>4?0.1:0,
+  title:'One of your trucks crashes', text:()=>'A truck jackknifed on the interstate in the rain. Nobody was badly hurt, but the highway was closed for hours.',
+  data:()=>({}), options:[
+   {label:'Safety stand-down for every driver', desc:'A day off the road for training.', cost:s=>E$(s,3000), resolve:s=>{ repA(s,2); return 'Insurers and shippers take note.'; }},
+   {label:'Blame the weather', desc:'It was an accident.', cost:()=>0, resolve:s=>{ repA(s,-3); return 'The video of the crash keeps circulating.'; }},
+  ]},
+ {id:'tr_shipper', cat:'Opportunity', choice:true, inds:['trucking'], cd:14, weight:s=>s.t>6?0.25:0,
+  title:'A big retailer wants a dedicated fleet', text:()=>'A national retailer wants trucks and drivers that work only for them, on a three-year contract.',
+  data:()=>({}), options:[
+   {label:'Sign the contract', desc:'Steady loads at a thinner margin.', cost:()=>0, resolve:s=>{ pMod(s,'demand',1.08,12,'Dedicated fleet contract'); pMod(s,'cogs',1.01,12,'Contract rates'); return 'The trucks get painted in their colors.'; }},
+   {label:'Stay independent', desc:'Spot rates pay better in a good market.', cost:()=>0, resolve:()=>'They sign with a rival.'},
+  ]},
+ // ---- streaming ----
+ {id:'st_hit', cat:'Opportunity', choice:true, inds:['streaming'], cd:12, weight:s=>s.t>4?0.3:0,
+  title:'A surprise hit', text:()=>'A small show you licensed is suddenly the most-watched thing in the country. Everyone wants a second season.',
+  data:()=>({}), options:[
+   {label:'Order two more seasons', desc:'Lock the cast in before a rival does.', cost:s=>E$(s,6000), resolve:s=>{ pMod(s,'attract',1.1,6,'Hit show'); repA(s,2); return 'Subscribers sign up just to watch it.'; }},
+   {label:'One more season', desc:'Cautious.', cost:s=>E$(s,2500), resolve:s=>{ pMod(s,'attract',1.05,4,'Hit show'); return 'Fans are happy for now.'; }},
+   {label:'Let it go', desc:'Hits are flukes.', cost:()=>0, resolve:s=>{ repA(s,-1); return 'A rival picks it up. Fans follow.'; }},
+  ]},
+ {id:'st_license', cat:'Problem', choice:true, inds:['streaming'], cd:12, weight:s=>s.t>6?0.25:0,
+  title:'Your most-watched show is leaving', text:()=>'The studio that owns your most-watched sitcom wants triple the price to renew the license.',
+  data:()=>({}), options:[
+   {label:'Pay the price', desc:'Keep the show.', cost:s=>E$(s,5000), resolve:()=>'The comfort show stays.'},
+   {label:'Let it go', desc:'Spend the money on something new.', cost:()=>0, resolve:s=>{ pMod(s,'churn',1.08,3,'Lost a big show'); return 'Some subscribers cancel when it leaves.'; }},
+  ]},
+ {id:'st_outage', cat:'Problem', choice:true, inds:['streaming'], cd:14, weight:s=>s.t>3?0.15:0,
+  title:'The stream crashed during the finale', text:()=>'Millions tried to watch the season finale at the same moment, and the servers fell over.',
+  data:()=>({}), options:[
+   {label:'Free month for everyone', desc:'And a public apology.', cost:s=>E$(s,3000), resolve:s=>{ repA(s,1); return 'Subscribers forgive you.'; }},
+   {label:'Fix it quietly', desc:'Buy more servers before the next finale.', cost:s=>E$(s,1500), resolve:s=>{ pMod(s,'churn',1.05,2,'Finale crash'); return 'Some people cancel in a huff.'; }},
+  ]},
+ {id:'st_award', cat:'Opportunity', choice:true, inds:['streaming'], months:[0,1], cd:12, weight:s=>s.t>8?0.3:0,
+  title:'Awards season campaign', text:()=>'One of your originals has a real shot at the big TV awards. A campaign costs money but could make you a prestige name.',
+  data:()=>({}), options:[
+   {label:'Run the campaign', desc:'Screenings, ads and parties.', cost:s=>E$(s,3000), resolve:s=>{ if (chance(s,0.5)){ repA(s,4); pMod(s,'attract',1.06,4,'Award-winning show'); return 'It wins. "Award-winning" goes on every poster.'; } return 'Nominated, but it does not win.'; }},
+   {label:'Skip it', desc:'Awards do not pay the bills.', cost:()=>0, resolve:()=>'Another service takes home the trophy.'},
+  ]},
+ {id:'st_price', cat:'Problem', choice:true, inds:['streaming'], cd:18, weight:s=>s.t>10?0.2:0,
+  title:'Content costs are up', text:()=>'Studios are charging more for everything. Your finance team says the plan price has to go up two dollars.',
+  data:()=>({}), options:[
+   {label:'Raise the price', desc:'Some will cancel; the rest pay more.', cost:()=>0, resolve:s=>{ pMod(s,'churn',1.06,2,'Price increase'); gain(s,E$(s,2000)); return 'A wave of cancellations, then things settle.'; }},
+   {label:'Absorb it', desc:'Eat the cost this year.', cost:s=>E$(s,3000), resolve:()=>'Subscribers never notice.'},
   ]},
  // ---- theme parks ----
  {id:'ride_breakdown', cat:'Problem', choice:true, inds:['themepark'], cd:10, weight:s=>s.t>2?0.25:0,
@@ -6674,7 +7141,7 @@ const EVENTS = [
     resolve:(s,d)=>{ const l=findLoc(s,d.loc); if(l) l.rentLockUntil=s.t+60; return 'Signed. Your rent is frozen through '+dateLabel(s,s.t+60)+'.'; }},
    {label:'Decline', desc:'Keep the cash.', cost:()=>0, resolve:()=>'You keep your options open.'},
   ]},
- {id:'supplier', cat:'Opportunity', choice:true, inds:['coffee','food','gym','sneakers','drinks','bakery','salon','carwash','brewery','petcare','daycare','themepark'],
+ {id:'supplier', cat:'Opportunity', choice:true, inds:['coffee','food','gym','sneakers','drinks','bakery','salon','carwash','brewery','petcare','daycare','themepark','airline','trucking'],
   weight:s=>pLoc(s)?0.3:0,
   title:s=>s.industry==='coffee'?'A cheaper bean supplier':'A cheaper supplier',
   text:s=>s.industry==='coffee' ? 'A new importer offers beans and dairy at 10% below your current supplier for a year. Their quality record is thin.'
@@ -7084,7 +7551,7 @@ const EVENTS = [
    {label:'Do the collab', desc:'Shared costs. Appeal +6% for six months.', cost:s=>E$(s,4000), resolve:s=>{ pMod(s,'attract',1.06,6,'Collaboration'); return 'The collab sells out fast.'; }},
    {label:'Decline', desc:'', cost:()=>0, resolve:()=>'You pass.'},
   ]},
- {id:'bulk_deal', cat:'Opportunity', choice:true, inds:['coffee','food','gym','sneakers','drinks','grocery','hotels','clothing','bakery','salon','carwash','brewery','petcare','daycare','themepark'], weight:s=>s.t>3?0.3:0,
+ {id:'bulk_deal', cat:'Opportunity', choice:true, inds:['coffee','food','gym','sneakers','drinks','grocery','hotels','clothing','bakery','salon','carwash','brewery','petcare','daycare','themepark','airline','trucking'], weight:s=>s.t>3?0.3:0,
   title:'Supplier offers a bulk contract', text:s=>`Your main supplier offers 6% off everything for a year if you pay a deposit now.`,
   data:s=>({}), options:[
    {label:'Pay the deposit', desc:'Cost of goods −6% for 12 months.', cost:s=>E$(s,9000), resolve:s=>{ pMod(s,'cogs',0.94,12,'Bulk contract'); return 'Locked in. Margins improve from next month.'; }},
@@ -7303,7 +7770,7 @@ const EVENTS = [
    {label:'Give a paid sabbatical', desc:'A month off, fully paid.', cost:s=>E$(s,4000), resolve:(s,d)=>{ const e=player(s).execs[d.role]; if (e) e.morale=clamp(e.morale+15,0,100); return 'They come back refreshed.'; }},
    {label:'Ask them to push on', desc:'Morale drops; they might quit.', cost:()=>0, resolve:(s,d)=>{ const e=player(s).execs[d.role]; if (!e) return ''; e.morale=clamp(e.morale-12,0,100); if (chance(s,0.25)){ fireExec(s,player(s),d.role,true); return `${d.name} resigns.`; } return 'They push on, unhappily.'; }},
   ]},
- {id:'staff_idea', cat:'People', choice:true, inds:['coffee','food','gym','sneakers','drinks','cars','grocery','hotels','clothing','bakery','salon','carwash','brewery','petcare','daycare','themepark'], weight:()=>0.3,
+ {id:'staff_idea', cat:'People', choice:true, inds:['coffee','food','gym','sneakers','drinks','cars','grocery','hotels','clothing','bakery','salon','carwash','brewery','petcare','daycare','themepark','airline','brokerage','trucking'], weight:()=>0.3,
   title:'An employee has an idea', text:s=>`A front-line employee pitches a way to cut waste. It might work.`,
   data:s=>({}), options:[
    {label:'Pilot it', desc:'Small cost; maybe −3% cost of goods for two years.', cost:s=>E$(s,1500), resolve:s=>{ morA(s,2); if (chance(s,0.6)){ pMod(s,'cogs',0.97,24,'Employee idea'); return 'It works. You give them a bonus.'; } return 'Nice try. It does not pan out.'; }},
@@ -7366,9 +7833,9 @@ const EVENTS = [
    {label:'Ignore it', desc:'', cost:()=>0, resolve:s=>{ repA(s,-5); return 'Some of it sticks.'; }},
   ]},
  {id:'greenwash', cat:'Scandal & PR', choice:true, weight:s=>s.t>=6?0.15:0,
-  title:'Environmental criticism', text:s=>`Activists say ${player(s).name}${({apps:'\'s data centers burn too much energy',carwash:' wastes water',hotels:'\'s single-use toiletries and daily laundry are wasteful',cars:' pushes gas guzzlers',gym:'\'s machines and air conditioning waste energy',salon:'\'s foils and color chemicals go straight into the trash',petcare:'\'s plastic shampoo bottles and disposable pads pile up in landfills',daycare:'\'s disposable diapers and plastic toys fill the landfill',gamedev:'\'s game servers burn too much energy',themepark:'\'s rides and lights burn huge amounts of power and its cups end up in the trash'})[s.industry]||'\'s packaging is wasteful'}.`,
+  title:'Environmental criticism', text:s=>`Activists say ${player(s).name}${({apps:'\'s data centers burn too much energy',carwash:' wastes water',hotels:'\'s single-use toiletries and daily laundry are wasteful',cars:' pushes gas guzzlers',gym:'\'s machines and air conditioning waste energy',salon:'\'s foils and color chemicals go straight into the trash',petcare:'\'s plastic shampoo bottles and disposable pads pile up in landfills',daycare:'\'s disposable diapers and plastic toys fill the landfill',gamedev:'\'s game servers burn too much energy',themepark:'\'s rides and lights burn huge amounts of power and its cups end up in the trash',airline:'\'s jets burn tons of fuel on short trips a train could make',trucking:'\'s diesel trucks choke the highways',brokerage:' pushes buyers into sprawl',streaming:'\'s servers burn power around the clock'})[s.industry]||'\'s packaging is wasteful'}.`,
   data:s=>({}), options:[
-   {label:s=>({apps:'Buy clean energy',carwash:'Recycle the water',hotels:'Go green on amenities',cars:'Push hybrids and EVs',gym:'Upgrade to efficient gear',salon:'Join a salon recycling program',petcare:'Switch to refill shampoo stations',daycare:'Switch to cloth diapers and wooden toys',gamedev:'Buy clean energy',themepark:'Go solar and ban plastic cups'})[s.industry]||'Switch to eco packaging', desc:'Cost of goods +2% for a year; reputation up.', cost:()=>0, resolve:s=>{ pMod(s,'cogs',1.02,12,'Eco packaging'); repA(s,4); return 'Activists praise the change.'; }},
+   {label:s=>({apps:'Buy clean energy',carwash:'Recycle the water',hotels:'Go green on amenities',cars:'Push hybrids and EVs',gym:'Upgrade to efficient gear',salon:'Join a salon recycling program',petcare:'Switch to refill shampoo stations',daycare:'Switch to cloth diapers and wooden toys',gamedev:'Buy clean energy',themepark:'Go solar and ban plastic cups',airline:'Buy sustainable fuel and offsets',trucking:'Buy electric trucks for short routes',brokerage:'Sponsor green home upgrades',streaming:'Buy clean energy'})[s.industry]||'Switch to eco packaging', desc:'Cost of goods +2% for a year; reputation up.', cost:()=>0, resolve:s=>{ pMod(s,'cogs',1.02,12,'Eco packaging'); repA(s,4); return 'Activists praise the change.'; }},
    {label:'Explain your current efforts', desc:'', cost:()=>0, resolve:s=>{ if (chance(s,0.5)) return 'Fair enough, they say.'; repA(s,-4); return 'Not convincing.'; }},
   ]},
  {id:'gouging', cat:'Scandal & PR', choice:true, weight:s=>{ const p=player(s); return p.alive&&companyPriceIndex(s,p,p.home)>1.2?0.4:0; },
@@ -7542,9 +8009,10 @@ const EV_COMPLAINT = {coffee:'a 25-minute wait and a burnt latte', food:'a 40-mi
   sneakers:'soles peeling off after two weeks', apps:'an update that wiped people\'s data', drinks:'a flat, off-tasting batch',
   clothing:'a shirt that fell apart in the first wash', brewery:'a skunked batch of IPA',
   petcare:'a nicked ear and a dog sent home still wet', daycare:'a missed diaper change and a scraped knee nobody reported', gamedev:'a patch that wiped everyone\'s progress',
-  themepark:'two-hour lines and a broken-down coaster'};
+  themepark:'two-hour lines and a broken-down coaster'
+  ,airline:'a four-hour delay and a lost bag', brokerage:'an agent who never called back', trucking:'a missed delivery window and a damaged pallet', streaming:'a show cancelled on a cliffhanger'};
 const EV_PRAISE = {coffee:'best flat white in {city}', food:'best tacos in {city}', gym:'friendliest gym in {city}', cars:'most honest car dealer in {city}',
-  grocery:'best produce in {city}', hotels:'best little hotel in {city}', bakery:'best croissant in {city}', salon:'best haircut in {city}', carwash:'shiniest car wash in {city}', petcare:'gentlest groomers in {city}', daycare:'warmest teachers in {city}', themepark:'best day out in {city}'};
+  grocery:'best produce in {city}', hotels:'best little hotel in {city}', bakery:'best croissant in {city}', salon:'best haircut in {city}', carwash:'shiniest car wash in {city}', petcare:'gentlest groomers in {city}', daycare:'warmest teachers in {city}', themepark:'best day out in {city}', airline:'friendliest airline out of {city}', brokerage:'best agents in {city}', trucking:'most reliable carrier in {city}', streaming:'best new show of the year'};
 const EV_MAKE_GOOD = {coffee:['Apologize and comp drinks','Public apology plus a free-drink day.','Some people even come in for the free drink.'],
   food:['Apologize and comp meals','Public apology plus a free-meal day.','Some people even come in for the free meal.'],
   bakery:['Apologize and hand out free pastries','Public apology plus a free-pastry morning.','A line forms for the free pastries.'],
@@ -7557,6 +8025,10 @@ const EV_MAKE_GOOD = {coffee:['Apologize and comp drinks','Public apology plus a
   petcare:['Apologize and give a free groom','Public apology plus a free groom for anyone unhappy.','Owners book their free groom and leave happy.'],
   daycare:['Apologize and meet the family','Public apology, a meeting with the director and a week of free tuition.','The family stays, and other parents notice how you handled it.'],
   themepark:['Apologize and send return tickets','Public apology plus free return tickets for anyone who waited.','Families post photos from their free return visit.'],
+  airline:['Apologize and hand out vouchers','Public apology plus travel vouchers for every delayed passenger.','Passengers post their vouchers and book again.'],
+  brokerage:['Apologize and cut the fee','A public apology and a lower commission for unhappy clients.','Clients mention the gesture in their reviews.'],
+  trucking:['Apologize and credit the shipper','A public apology and a freight credit for the shipper.','The shipper sends another load the next week.'],
+  streaming:['Apologize and give a free month','A public apology and a free month for every subscriber.','Subscribers stick around for the free month.'],
   gamedev:['Apologize and restore progress','Public apology, restored saves and a free item for every player.','Players appreciate the gift.'],
   apps:['Apologize and give a free month','Public apology plus a free month of premium for affected users.','Users appreciate the free month.'],
   brand:['Apologize and send refunds','Public apology plus refunds or replacements for anyone affected.','Customers post about the refunds. The tone turns kinder.']};
@@ -7851,7 +8323,7 @@ function makeIndustryCos(s){
     sneakers:['Footwear','Athletics','Shoe Co.','Kicks'],apps:['Labs','Apps','Digital','Software'],drinks:['Beverage','Drinks','Hydration','Refreshment'],
     cars:['Motors','Auto Group','Autos','Car Co.'],grocery:['Market','Foods','Grocers','Supermarkets'],hotels:['Hotels','Inns','Lodging','Resorts'],clothing:['Apparel','Clothing','Supply Co.','Outfitters'],
     bakery:['Bakeries','Bakehouse','Baking Co.','Breads'],salon:['Salons','Studios','Beauty Group','Barbers'],carwash:['Car Wash','Wash Co.','Auto Spa','Express Wash'],brewery:['Brewing','Brewing Co.','Ales','Beer Co.'],
-    petcare:['Pet Care','Pets','Pet Resorts','Paws'],daycare:['Kids','Learning','Academy','Child Care'],gamedev:['Games','Studios','Interactive','Entertainment'],themepark:['Parks','Adventures','Fun Parks','Entertainment']}[ind.id]||['Co.','Group','Holdings','Inc.'];
+    petcare:['Pet Care','Pets','Pet Resorts','Paws'],daycare:['Kids','Learning','Academy','Child Care'],gamedev:['Games','Studios','Interactive','Entertainment'],themepark:['Parks','Adventures','Fun Parks','Entertainment'],airline:['Air','Airways','Airlines','Aviation'],brokerage:['Realty','Homes','Properties','Real Estate'],trucking:['Freight','Logistics','Transport','Carriers'],streaming:['TV','Media','Stream','Studios']}[ind.id]||['Co.','Group','Holdings','Inc.'];
   for (let i=0;i<24;i++){
     let nm; do { nm=pick(s,pre)+' '+pick(s,suf); } while (used.has(nm)); used.add(nm);
     const rev = Math.round(Math.exp(Math.log(3e6)+rnd(s)*Math.log(400/3))*(isBrand(s)?1.5:1)*(ind.goalScale||1));
@@ -8571,7 +9043,7 @@ const CASE_TYPES = {
   injury:  {name:'Customer injury',            who:'A customer',              ok:s=>!isBrand(s),                         claim:[40e3,250e3],  merit:[0.3,0.6],  insured:true,  w:s=>1},
   firing:  {name:'Wrongful termination',       who:'A former employee',       ok:()=>true,                               claim:[50e3,400e3],  merit:[0.25,0.55], w:s=>1+(player(s).mgrQuits||0)*0.1},
   wages:   {name:'Wage-and-hour class action', who:'Current and former staff', ok:()=>true,                               claim:null,          merit:[0.3,0.65], w:s=>{ const ls=openLocs(player(s)); const w=ls.length?sum(ls.map(l=>l.staff.wage))/ls.length:1; return w<1?2:0.4; }},
-  product: {name:'Product liability',          who:'A customer',              ok:s=>isBrand(s)||['food','drinks','grocery','cars','bakery','salon','brewery','petcare','daycare','themepark'].includes(s.industry), claim:[100e3,2e6], merit:[0.25,0.55], insured:true, w:s=>1},
+  product: {name:'Product liability',          who:'A customer',              ok:s=>isBrand(s)||['food','drinks','grocery','cars','bakery','salon','brewery','petcare','daycare','themepark','airline','trucking'].includes(s.industry), claim:[100e3,2e6], merit:[0.25,0.55], insured:true, w:s=>1},
   contract:{name:'Contract dispute',           who:'A supplier',              ok:()=>true,                               claim:[50e3,500e3],  merit:[0.3,0.6],  w:s=>0.8},
   patent:  {name:'Patent claim',               who:'A patent holding company', ok:s=>isBrand(s)||isApp(s),     claim:[200e3,3e6],   merit:[0.12,0.3], w:s=>1.2},
   consumer:{name:'Consumer class action',      who:'Customers nationwide',    ok:s=>stageReached(s)>=3,                  claim:null,          merit:[0.2,0.5],  w:s=>0.8},
@@ -8793,7 +9265,7 @@ const LOYALTY_NAMES = {
   bakery:['Bread punch card','Rewards app','Bread club'], salon:['Referral rewards','Beauty points app','VIP stylist club'],
   carwash:['Wash punch card','Rewards app','Family wash plan'], brewery:['Mug club','Taproom rewards app','Founders club'],
   petcare:['Grooming punch card','Pack rewards app','Pampered pet club'], daycare:['Sibling discount','Parent rewards app','Founding family club'],
-  gamedev:['Login streaks','Player rewards','Founders pack'], themepark:['Season pass perks','Park rewards app','Platinum passholder club'],
+  gamedev:['Login streaks','Player rewards','Founders pack'], themepark:['Season pass perks','Park rewards app','Platinum passholder club'], airline:['Frequent flyer miles','Elite status','Platinum flyer club'], brokerage:['Client referral rewards','Closing gifts','Homeowner club'], trucking:['Volume discounts','Preferred shipper program','Dedicated fleet partners'], streaming:['Watch streaks','Member perks','Founders\' club'],
 };
 const LOYALTY_GEN = {stingy:{name:'Stingy', rate:0.5, fx:0.55, desc:'Small rewards. Cheap, but members barely notice.'},
   standard:{name:'Standard', rate:1, fx:1, desc:'Rewards customers expect.'},
@@ -8850,6 +9322,9 @@ const INSPECT = {
   petcare:{name:'Sanitation inspection', who:'animal-welfare inspector', fail:'closed after a failed kennel inspection'},
   daycare:{name:'Licensing inspection', who:'state licensing inspector', fail:'closed by the state licensing board'},
   themepark:{name:'Ride safety inspection', who:'state ride inspector', fail:'closed after rides failed a safety inspection'},
+  airline:{name:'FAA safety audit', who:'federal aviation inspector', fail:'grounded after a maintenance audit'},
+  brokerage:{name:'Licensing board audit', who:'state real estate board', fail:'suspended after a licensing audit'},
+  trucking:{name:'DOT roadside inspections', who:'federal motor carrier inspector', fail:'put out of service after failed truck inspections'},
 };
 const SAFETY_TIERS = [
   {name:'None',               run:0,    pts:0,  lvl:0, desc:'Managers handle it themselves. Fine while you are small and careful.'},
@@ -9201,6 +9676,10 @@ const GOV_PROGRAMS = {
   daycare: ['Head Start classrooms','Military base child care','State pre-K program','Federal building daycare','Hospital staff child care','University family center'],
   gamedev: ['Military training simulator','Public health awareness game','Library learning games','Traffic safety game','Museum exhibit games','STEM classroom games'],
   themepark:['State fair rides','City summer camp days','School field-trip program','Military family days','Tourism board package','Parks department rides'],
+  airline:['Essential air service route','Military charter flights','Federal employee travel','Disaster relief airlift','State university team travel','Postal mail contract'],
+  brokerage:['Public housing relocation','Federal property sales','Military family relocation','City land disposals','State office leasing','Veterans home program'],
+  trucking:['Postal freight routes','Military supply runs','Disaster relief convoys','School bus parts delivery','State road salt hauling','Federal agency freight'],
+  streaming:['Public library streaming','Military base entertainment','School documentary license','Public TV co-production','State tourism films','Federal training videos'],
   apps:    ['City permits portal','State benefits app','Transit ticketing app','Public health records system','311 service request app','Unemployment claims portal'],
   drinks:  ['School vending (healthy line)','Military field drinks','City stadium concessions','Hospital vending','State park concessions','Disaster relief water supply'],
 };
@@ -9331,6 +9810,7 @@ const POPUP_SPOTS = {
   petcare: [['kiosk','Holiday pet photo booth','strip','Portraits with Santa for dogs and cats at a mall.'],['shop','Summer boarding annex','suburb','A short-lease building for the summer boarding rush.'],['event','Dog park wash days','groomer','A grooming trailer at the dog park on weekends.']],
   daycare: [['kiosk','Summer camp site','church','Rented school rooms for an eight-week summer camp.'],['shop','Holiday break camp','storefront','A short-lease room for kids out of school over the holidays.'],['event','Parents night out','church','Friday-night babysitting events with pizza and a movie.']],
   themepark:[['kiosk','Holiday lights festival','funcenter','A walk-through light show on winter nights.'],['shop','Pop-up water play zone','funcenter','Splash pads and slides in a parking lot for the summer.'],['event','Halloween haunt','funcenter','A haunted maze and hayrides for October.']],
+  brokerage:[['kiosk','Mall open-house kiosk','storefront','A booth in the mall with listings and a home-value quiz.'],['shop','Spring market pop-up office','storefront','A short-lease office for the busy spring season.'],['event','Home-buyer fair','storefront','A weekend of seminars and lenders for first-time buyers.']],
 };
 // what each kind of spot costs and does, relative to a full location at the same site
 const POPUP_KINDS = {
@@ -9591,6 +10071,10 @@ const DEFECTS = {
   daycare: ['Cribs with a faulty side rail','A playground slide with a sharp edge','Toys with a choking hazard'],
   gamedev: ['An update that bricks save files','A loot box that breaks gambling laws','A controller app that drains batteries'],
   themepark:['Lap bars that fail an inspection','A water slide with a cracked joint','Souvenir cups with lead paint'],
+  airline:['Seat belts with faulty buckles','Galley carts with bad brakes','Life vests with leaky valves'],
+  trucking:['Trailers with faulty brakes','Tires from a bad batch','Liftgates that drop loads'],
+  brokerage:['Lockboxes that open with any code','A listing app that leaks client data','Home warranties that do not pay out'],
+  streaming:['A smart-TV app that bricks TVs','Kids profiles that show adult shows','A streaming stick that overheats'],
   apps:    ['A bug that exposes user data','Payments that charge users twice','An update that crashes older phones'],
   drinks:  ['A contaminated bottling run','Labels that understate the caffeine','Cans that burst in the heat'],
 };
@@ -9687,6 +10171,10 @@ const TRADE_SHOWS = {
   daycare: [['Regional Early Learning Fair',1,'stl',0],['National Child Care Conference',10,'dc',1],['World Early Education Forum',6,'bos',2]],
   gamedev: [['Indie Game Showcase',2,'sea',0],['National Game Developers Conference',2,'sf',1],['Global Games Expo',5,'la',2]],
   themepark:[['Regional Amusement Expo',1,'orl',0],['National Attractions Show',10,'orl',1],['World Parks Summit',4,'la',2]],
+  airline:[['Regional Airline Forum',2,'den',0],['Aviation Week Expo',8,'atl',1],['World Routes Summit',5,'mia',2]],
+  brokerage:[['Realtor Roadshow',1,'phx',0],['National Realty Convention',10,'orl',1],['Global Property Summit',3,'nyc',2]],
+  trucking:[['Truck Stop Expo',3,'dfw',0],['National Freight Show',9,'chi',1],['World Logistics Summit',5,'la',2]],
+  streaming:[['Indie Screen Market',2,'aus',0],['TV Upfronts',4,'nyc',1],['Global Content Summit',9,'la',2]],
   apps:    [['Startup Demo Day',3,'aus',0],['National App Developers Conference',5,'sf',1],['Global Tech Summit',0,'la',2]],
   drinks:  [['Regional Beverage Buyers Day',3,'phx',0],['National Beverage Expo',5,'chi',1],['World Drinks Summit',10,'mia',2]],
 };
@@ -9705,7 +10193,7 @@ const SHOW_GOALS = {
   launch:{name:'Launch with the press', desc:'Unveil what is new in front of the trade press. Awareness rises everywhere for a while, more if you have something new to show.'},
   scout: {name:'Scout the competition', desc:'Walk the rivals\' booths and buy their people drinks. You see rivals\' finances and plans for months, and meet people worth hiring.'},
 };
-const SHOW_DEALS = {coffee:'office coffee contract', food:'catering contract', gym:'corporate wellness contract', cars:'fleet sales deal', grocery:'wholesale supply deal', hotels:'corporate booking deal', sneakers:'wholesale order', clothing:'wholesale order', apps:'partnership deal', drinks:'distribution deal', bakery:'café wholesale deal', salon:'product distribution deal', carwash:'fleet washing deal', brewery:'bar distribution deal', petcare:'pet-store supply deal', daycare:'employer child care deal', gamedev:'publishing deal', themepark:'group sales deal'};
+const SHOW_DEALS = {coffee:'office coffee contract', food:'catering contract', gym:'corporate wellness contract', cars:'fleet sales deal', grocery:'wholesale supply deal', hotels:'corporate booking deal', sneakers:'wholesale order', clothing:'wholesale order', apps:'partnership deal', drinks:'distribution deal', bakery:'café wholesale deal', salon:'product distribution deal', carwash:'fleet washing deal', brewery:'bar distribution deal', petcare:'pet-store supply deal', daycare:'employer child care deal', gamedev:'publishing deal', themepark:'group sales deal', airline:'corporate travel contract', brokerage:'relocation contract', trucking:'dedicated freight contract', streaming:'distribution deal'};
 function showState(c){ return c.shows ||= {booked:[], log:[], attended:0, deals:0, awards:0}; }
 function showsFor(s){ return (TRADE_SHOWS[s.industry]||TRADE_SHOWS.coffee).map(([name,month,cityId,tier],i)=>({key:s.industry+i, name, month, cityId, tier})); }
 function upcomingShows(s,n=12){ const out=[];
@@ -9767,6 +10255,7 @@ const LAUNCH_ITEMS = {
   salon:['color studio service','men\'s grooming menu','bridal packages'], carwash:['ceramic coating service','premium detail tier','family wash plan'], brewery:['seasonal IPA','non-alcoholic range','barrel-aged series'],
   petcare:['spa package','puppy training course','cat grooming service'], daycare:['STEM curriculum','after-school club','summer camp'], gamedev:['expansion pack','new game mode','cosmetic season'],
   themepark:['night-time spectacular','new themed land','season pass tier'],
+  airline:['new nonstop route','refreshed cabins','fare sale'], brokerage:['home-value tool','luxury collection','first-time buyer program'], trucking:['overnight service','live tracking portal','green freight program'], streaming:['original series','new season of your hit show','live event'],
 };
 function launchItems(s){ return LAUNCH_ITEMS[s.industry] || ['new product line','new service','premium range']; }
 function plLaunchCost(s,k){ return Math.round(LAUNCH_SIZES[k].cost*priceLevel(s)*(1+stageReached(s)*0.35)/1000)*1000; }
@@ -10105,6 +10594,7 @@ const HOURS_DRAW = {
   petcare:{short:0.90, extended:1.06, late:1.03},
   daycare:{short:0.85, extended:1.08},
   themepark:{short:0.88, extended:1.06, late:1.10},
+  brokerage:{short:0.90, extended:1.05, late:1.03},
 };
 const HOURS_STD = {k:'standard', draw:1, cap:1, wage:1, over:1, morale:0, wear:1};
 function hoursOn(s){ return !!HOURS_DRAW[s.industry]; }
@@ -10331,13 +10821,13 @@ function rvDiagnose(s,l){ const P=l.last&&l.last.satParts; if (!P) return null; 
 // tire of the same face over a contract, fame drifts up and down, and a star's scandal lands on your brand
 // unless the contract has a morals clause. Rivals sign stars too, and may outbid you at renewal.
 const CELEB_KINDS = {
-  actor:      {name:'Actor',        icon:'🎬', fit:{coffee:1.0, food:1.0, gym:0.9, sneakers:0.9, apps:0.8, drinks:1.1, cars:1.2, grocery:0.9, hotels:1.2, clothing:1.2, bakery:1.0, salon:1.2, carwash:0.9, brewery:1.0, petcare:1.0, daycare:1.0, gamedev:1.1, themepark:1.3}},
-  athlete:    {name:'Athlete',      icon:'🏅', fit:{coffee:0.8, food:0.8, gym:1.5, sneakers:1.5, apps:0.8, drinks:1.3, cars:1.0, grocery:0.8, hotels:0.8, clothing:1.1, bakery:0.7, salon:0.9, carwash:1.0, brewery:1.1, petcare:0.9, daycare:0.8, gamedev:1.0, themepark:1.1}},
-  musician:   {name:'Musician',     icon:'🎤', fit:{coffee:1.0, food:0.9, gym:0.9, sneakers:1.2, apps:1.0, drinks:1.3, cars:0.9, grocery:0.7, hotels:1.0, clothing:1.3, bakery:0.9, salon:1.1, carwash:0.9, brewery:1.4, petcare:0.8, daycare:0.8, gamedev:1.2, themepark:1.2}},
-  chef:       {name:'Celebrity chef',icon:'👩‍🍳', fit:{coffee:1.3, food:1.5, gym:0.6, sneakers:0.5, apps:0.6, drinks:1.0, cars:0.5, grocery:1.4, hotels:1.2, clothing:0.5, bakery:1.5, salon:0.6, carwash:0.5, brewery:1.2, petcare:0.6, daycare:0.8, gamedev:0.5, themepark:0.9}},
-  influencer: {name:'Influencer',   icon:'📱', fit:{coffee:1.2, food:1.1, gym:1.2, sneakers:1.2, apps:1.3, drinks:1.2, cars:0.8, grocery:0.9, hotels:1.0, clothing:1.3, bakery:1.2, salon:1.5, carwash:1.0, brewery:1.1, petcare:1.4, daycare:1.1, gamedev:1.4, themepark:1.2}},
-  techie:     {name:'Tech founder', icon:'💡', fit:{coffee:0.8, food:0.6, gym:0.7, sneakers:0.7, apps:1.5, drinks:0.7, cars:1.3, grocery:0.6, hotels:0.8, clothing:0.6, bakery:0.6, salon:0.6, carwash:1.1, brewery:0.8, petcare:0.6, daycare:0.8, gamedev:1.5, themepark:0.8}},
-  host:       {name:'TV host',      icon:'📺', fit:{coffee:1.1, food:1.1, gym:0.9, sneakers:0.7, apps:0.9, drinks:1.0, cars:1.1, grocery:1.3, hotels:1.1, clothing:0.9, bakery:1.2, salon:1.2, carwash:1.1, brewery:1.0, petcare:1.2, daycare:1.3, gamedev:0.9, themepark:1.3}},
+  actor:      {name:'Actor',        icon:'🎬', fit:{coffee:1.0, food:1.0, gym:0.9, sneakers:0.9, apps:0.8, drinks:1.1, cars:1.2, grocery:0.9, hotels:1.2, clothing:1.2, bakery:1.0, salon:1.2, carwash:0.9, brewery:1.0, petcare:1.0, daycare:1.0, gamedev:1.1, themepark:1.3, airline:1.0, brokerage:1.0, trucking:0.8, streaming:1.4}},
+  athlete:    {name:'Athlete',      icon:'🏅', fit:{coffee:0.8, food:0.8, gym:1.5, sneakers:1.5, apps:0.8, drinks:1.3, cars:1.0, grocery:0.8, hotels:0.8, clothing:1.1, bakery:0.7, salon:0.9, carwash:1.0, brewery:1.1, petcare:0.9, daycare:0.8, gamedev:1.0, themepark:1.1, airline:1.0, brokerage:0.8, trucking:1.0, streaming:1.0}},
+  musician:   {name:'Musician',     icon:'🎤', fit:{coffee:1.0, food:0.9, gym:0.9, sneakers:1.2, apps:1.0, drinks:1.3, cars:0.9, grocery:0.7, hotels:1.0, clothing:1.3, bakery:0.9, salon:1.1, carwash:0.9, brewery:1.4, petcare:0.8, daycare:0.8, gamedev:1.2, themepark:1.2, airline:1.0, brokerage:0.8, trucking:0.7, streaming:1.2}},
+  chef:       {name:'Celebrity chef',icon:'👩‍🍳', fit:{coffee:1.3, food:1.5, gym:0.6, sneakers:0.5, apps:0.6, drinks:1.0, cars:0.5, grocery:1.4, hotels:1.2, clothing:0.5, bakery:1.5, salon:0.6, carwash:0.5, brewery:1.2, petcare:0.6, daycare:0.8, gamedev:0.5, themepark:0.9, airline:0.7, brokerage:0.6, trucking:0.5, streaming:0.8}},
+  influencer: {name:'Influencer',   icon:'📱', fit:{coffee:1.2, food:1.1, gym:1.2, sneakers:1.2, apps:1.3, drinks:1.2, cars:0.8, grocery:0.9, hotels:1.0, clothing:1.3, bakery:1.2, salon:1.5, carwash:1.0, brewery:1.1, petcare:1.4, daycare:1.1, gamedev:1.4, themepark:1.2, airline:1.0, brokerage:1.1, trucking:0.6, streaming:1.3}},
+  techie:     {name:'Tech founder', icon:'💡', fit:{coffee:0.8, food:0.6, gym:0.7, sneakers:0.7, apps:1.5, drinks:0.7, cars:1.3, grocery:0.6, hotels:0.8, clothing:0.6, bakery:0.6, salon:0.6, carwash:1.1, brewery:0.8, petcare:0.6, daycare:0.8, gamedev:1.5, themepark:0.8, airline:0.9, brokerage:0.9, trucking:0.9, streaming:1.3}},
+  host:       {name:'TV host',      icon:'📺', fit:{coffee:1.1, food:1.1, gym:0.9, sneakers:0.7, apps:0.9, drinks:1.0, cars:1.1, grocery:1.3, hotels:1.1, clothing:0.9, bakery:1.2, salon:1.2, carwash:1.1, brewery:1.0, petcare:1.2, daycare:1.3, gamedev:0.9, themepark:1.3, airline:1.1, brokerage:1.3, trucking:0.9, streaming:1.3}},
 };
 const CELEB_TIERS = [
   {name:'Rising star', fame:[22,42], fee:0.5, risk:0.012},
@@ -11024,6 +11514,14 @@ const MILESTONES = [
   {id:'centers15', name:'Fifteen centers', desc:'Run 15 child care centers at once.', inds:['daycare'], test:(s,p)=>p.locations.filter(l=>l.status==='open'&&!l.hq).length>=15},
   {id:'players100k', name:'100K players', desc:'100,000 monthly players.', inds:['gamedev'], test:(s,p)=>totalUsers(p)>=100000},
   {id:'players1m', name:'A million players', desc:'1,000,000 monthly players.', inds:['gamedev'], test:(s,p)=>totalUsers(p)>=1e6},
+  {id:'pax1m', name:'A million passengers', desc:'Fly 1,000,000 passengers in a year.', inds:['airline'], test:(s,p,h)=>sum(h.slice(-12).map(x=>x.visits||0))>=1e6},
+  {id:'bases5', name:'Five bases', desc:'Fly from 5 bases at once.', inds:['airline'], test:(s,p)=>openLocs(p).length>=5},
+  {id:'clients1k', name:'A thousand closings', desc:'Serve 1,000 clients in a year.', inds:['brokerage'], test:(s,p,h)=>sum(h.slice(-12).map(x=>x.visits||0))>=1000},
+  {id:'offices10', name:'Ten offices', desc:'Run 10 brokerage offices at once.', inds:['brokerage'], test:(s,p)=>openLocs(p).length>=10},
+  {id:'loads50k', name:'Fifty thousand loads', desc:'Haul 50,000 loads in a year.', inds:['trucking'], test:(s,p,h)=>sum(h.slice(-12).map(x=>x.visits||0))>=50000},
+  {id:'terminals8', name:'Coast to coast', desc:'Run terminals in 8 cities.', inds:['trucking'], test:(s,p)=>new Set(openLocs(p).map(l=>l.cityId)).size>=8},
+  {id:'subs1m', name:'A million subscribers', desc:'Reach 1,000,000 subscribers.', inds:['streaming'], test:(s,p)=>totalUsers(p)>=1e6},
+  {id:'subs10m', name:'Must-watch TV', desc:'Reach 10,000,000 subscribers.', inds:['streaming'], test:(s,p)=>totalUsers(p)>=1e7},
   {id:'guests1m', name:'A million guests', desc:'Welcome 1,000,000 park guests in a year.', inds:['themepark'], test:(s,p,h)=>sum(h.slice(-12).map(x=>x.visits||0))>=1000000},
   {id:'parks5', name:'Five parks', desc:'Run 5 theme parks at once.', inds:['themepark'], test:(s,p)=>p.locations.filter(l=>l.status==='open'&&!l.hq).length>=5},
   {id:'straightA', name:'Straight A\'s', desc:'Earn 15 A grades from inspectors in a row.', test:(s,p)=>!!p.insp&&p.insp.best>=15},
@@ -11530,6 +12028,10 @@ const SEASON_NOTES = {
   daycare:'Families enroll in August and September for the school year, and again in January. Summer is the slow season as kids leave for camps and school.',
   gamedev:'Steady all year, with bumps in summer break and a big holiday season when new consoles and gift cards come out.',
   themepark:'Summer is everything: June to August brings half the year\'s guests, and Halloween nights fill October. Winter is very quiet.',
+  airline:'Summer vacations and the holidays fill the planes; January and February are quiet, so fares drop.',
+  brokerage:'The spring market is everything: April to June brings the most sales. Winter is slow.',
+  trucking:'Freight peaks in the fall as stores stock up for the holidays, then slumps in January.',
+  streaming:'Winter nights bring sign-ups; summer is when people cancel and go outside.',
 };
 function seasonOutlook(s,n=6){ const ind=IND(s), avg=sum(ind.season)/12, out=[];
   for (let k=0;k<n;k++){ const t=s.t+k, m=ind.season[t%12]/avg;
@@ -15845,7 +16347,7 @@ function showMenu(){
       <div class="tag2">Found a company. Grow it month by month from one location into a national empire. Rivals with real personalities will fight you the whole way.</div>
       <div class="grid g3" style="max-width:780px">
         ${auto&&!auto.over?`<div class="card"><h4>Continue</h4><div class="row" style="gap:8px;margin:10px 0">${'<span style="width:12px;height:12px;border-radius:3px;background:'+esc(auto.color)+'"></span>'}<b>${esc(auto.name)}</b></div><div class="muted">${esc(auto.industry)} · ${esc(auto.date)}</div><div class="mono" style="margin:4px 0 12px">${fmtMoney(auto.valuation)}</div><button class="btn primary" data-load="auto">Continue ▸</button></div>`:''}
-        <div class="card"><h4>Career</h4><p class="muted">Pick one of eighteen industries, from a single café, bakery, barbershop or grooming shop to a hotel, theme park, game studio or clothing label, and grow it into a national empire.</p><button class="btn primary" data-setup="new">New career</button></div>
+        <div class="card"><h4>Career</h4><p class="muted">Pick one of twenty-two industries, from a single café, bakery, barbershop or grooming shop to a hotel, theme park, regional airline, trucking company, game studio or streaming service, and grow it into a national empire.</p><button class="btn primary" data-setup="new">New career</button></div>
         <div class="card"><h4>Challenge</h4><p class="muted">Five-year scenarios scored out of 1,000: Bootstrapped, Turnaround, David vs. Goliath, Race to IPO and more.</p><button class="btn primary" data-setup="challenge">New challenge</button></div>
         <div class="card"><h4>Daily Challenge · ${todayStr()}</h4><p class="muted">${(()=>{ const d=BE.dailySetup(todayStr()); return `${esc(BE.INDUSTRIES[d.industry].name)} in ${esc(BE.CITY[d.city].name)} as a ${esc(BE.BACKGROUNDS[d.bg].name)}. Same for everyone today.`; })()}</p><button class="btn primary" data-setup="daily">Play today's</button></div>
         <div class="card"><h4>Sandbox</h4><p class="muted">Set your own rules: starting cash, how many rivals and how fierce, the economy, random events and whether you can go bankrupt.</p><button class="btn primary" data-setup="sandbox">New sandbox</button></div>
@@ -16465,7 +16967,7 @@ function showGlossary(){
 }
 const GUIDE = [
   ['The goal','Found a company and grow it from a single location into a national empire. A Career has no end: retire or sell whenever you like. A Challenge lasts five years and is scored out of 1,000.'],
-  ['Eighteen industries','Each industry plays differently. <b>Stores</b> (coffee, food, gyms, cars, grocery, hotels, bakeries, salons, car washes, pet care, child care, theme parks) grow by opening locations; <b>brands</b> (sneakers, apps, drinks, clothing, craft beer, video games) sell nationwide from one HQ. Gyms, car washes and child care centers live on monthly enrollment and churn; theme parks cost millions and earn most of their money in summer; game studios, like app studios, live on players, servers and funding rounds; salons are limited by stylists and chairs; bakeries start before dawn and can sell wholesale; breweries fight for shelf space, tap handles and warehouse-club pallets. The help line on the HQ says what matters most in yours.'],
+  ['Twenty-two industries','Each industry plays differently. <b>Stores</b> (coffee, food, gyms, cars, grocery, hotels, bakeries, salons, car washes, pet care, child care, theme parks, airlines, real estate, trucking) grow by opening locations; <b>brands</b> (sneakers, apps, drinks, clothing, craft beer, video games, streaming) sell nationwide from one HQ. Airlines and trucking companies live and die by fuel prices; brokerages pay most of every commission to their agents and ride the housing market; streaming services pay for content up front and fight churn every month. Gyms, car washes and child care centers live on monthly enrollment and churn; theme parks cost millions and earn most of their money in summer; game studios, like app studios, live on players, servers and funding rounds; salons are limited by stylists and chairs; bakeries start before dawn and can sell wholesale; breweries fight for shelf space, tap handles and warehouse-club pallets. The help line on the HQ says what matters most in yours.'],
   ['One turn is one month','Set your prices, quality, staff, marketing and plans, then press <b>End Month</b> (or Space). The Month in Review shows revenue, profit, cash and exactly what changed in your profit.'],
   ['Cash is life','Profit and cash are different: building a new location, buying stock or paying off a loan uses cash without being a cost on the income statement. If cash ends a month below $0 you have three months to fix it, or the company goes bankrupt. Keep a few months of runway.'],
   ['Getting profitable','New businesses start slowly because few people know you. Awareness builds with marketing and word of mouth. Watch whether you are turning customers away (add staff or raise prices) or sitting empty (cut prices, market more). Most companies make their first profit within months 3 to 9.'],
@@ -16543,6 +17045,10 @@ const IND_OPS_TIP = {
   daycare:'Enrollment is everything: a full center is very profitable, an empty one bleeds. Teachers set your capacity and costs, and families stay for years if you keep them happy.',
   gamedev:'Players are everything: installs and friends bring them in, churn takes them away. The in-game store and season passes make the money; servers cost money per player.',
   themepark:'Parks cost millions and make most of their money in summer. Tickets get guests in, food and souvenirs make the margin, and a new coaster keeps people coming back.',
+  airline:'Planes are expensive and fuel prices swing. Fill every seat, sell the bags and snacks, and keep the planes on time.',
+  brokerage:'Agents keep most of every commission, so the money is in volume. Watch the housing market: when rates rise, sales slow.',
+  trucking:'Drivers and diesel are your biggest costs. Keep the trucks full both ways and win the big shippers.',
+  streaming:'Content costs come first and subscribers pay later. Grow fast, keep churn low, and raise money until you are big enough to profit.',
 };
 function tourSteps(){
   const p=P(), I=IND(), city=BE.CITY[p.home].name, loc=I.loc, brand=I.kind==='brand';

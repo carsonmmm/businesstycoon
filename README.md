@@ -605,13 +605,28 @@ Three events (`delivery_hike`, `inspector_tip`, `team_pitch`), four achievements
 - Fixed highlight colours (Broadsheet, Terminal and Poster) have a value for each mode. Company colours are darkened for light mode and lightened for dark mode.
 - All 12 theme and mode combinations pass the 4.5:1 text contrast audit on 11 screens.
 
+### Update 1.25: the whole planned list
+
+- **Board promises**: a 28-promise pool (`PROMISES`), each with a minimum stage (`st`). `drawProposals` offers three per meeting, weighted by the members' agendas, and skips promises offered at the last two meetings.
+- **Four industries** (22 in all): `airline`, `brokerage` (franchisable), `trucking` (store/visits) and `streaming` (brand/users). Each has research, products, events (`air_*`, `rb_*`, `tr_*`, `st_*`), achievements and entries in every per-industry table.
+- **Product launches** (`planLaunch`, `teaser`, `launchMonth`): three sizes, up to three teasers, a hit chance, pre-orders and a `launch_slip` decision.
+- **Awards night** (`awardsMonth`): entries open in June, the show is in October. Six categories are scored against rivals and strong independents; campaigns raise the odds.
+- **Price wars** (`startPriceWar`, `warMonth`): a rival undercuts you in one city. Responses are match, ignore or out-quality, plus a truce offer. The rival's pricing AI follows the war.
+- **City hall** (`permitCheck` in `openLocation`, `hallMonth`): the relationship with each city sets the odds of a permit delay. Council meetings, expediters and ballot measures.
+- **Mobile ordering** (`startMobile`): a platform (12% fee) or your own app (five months to build).
+- **Esports** (`esMonth`) for game studios and **park hotels** (`hotelMonth`) for theme parks.
+- **Second business** (`p.sis`, `sisMonth`): one hands-on business in another industry from stage 2. Sales and costs post to `extraRevenue`/`extraCogs`; marketing and managers use `payNow`. Unit costs sit in `divCost` so the balance sheet holds. Executive focus (0, 15 or 30%) applies each exec's skill and costs the main company `attract`. Satisfaction moves the shared `p.rep`. It can be sold (or a buyer may offer: `sis_offer`) or handed over as a division (`sisToDivision`).
+- **Settings**: `followOS` (`prefers-color-scheme` with a change listener; switching by hand turns it off), a `custom` theme built from five colours per mode plus a typeface (derived tokens set inline, with a contrast warning), `cvd` (Okabe-Ito chart and status colours, with hatching on negative bars), and Web Audio sound (`playRegister`, `playBell`, brown-noise ambience) with three volumes.
+- **Custom HQ**: up to four pins saved in the game (`S.dash.pins`). Hidden cards are remembered per browser (`UIP.dashHide`, keyed like the collapse state).
+- **Fix** (also shipped as 1.24.1): `<html data-mode>` matched the wizard's `[data-mode]` buttons in the main click handler, so a click on empty space opened the main menu. The handler now ignores the root element.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance
 ```
 
 ```bash
-node tests/industries.js          # all eighteen industries × every bot: no NaN, no negative stock, price sanity, each signature mechanic, backgrounds, v3 save migration
+node tests/industries.js          # all twenty-two industries × every bot: no NaN, no negative stock, price sanity, each signature mechanic, backgrounds, v3 save migration
 ```
 
 ```bash

@@ -596,6 +596,15 @@ Three events (`delivery_hike`, `inspector_tip`, `team_pitch`), four achievements
 - **Gameplay**: an optional check before ending a month.
 - Every theme was audited for 4.5:1 text contrast on 11 screens.
 
+### Update 1.24: Original theme and light/dark mode for every theme
+
+- The **Original** theme (the pre-1.22 slate look) is back as one of six themes.
+- Theme and mode are now separate settings: `html[data-theme]` picks the look and `html[data-mode=light|dark]` picks the mode. Shared dark-mode rules (tags, row hover, overlays) live under `html[data-mode=dark]`. Each theme adds its own tokens for its other mode.
+- New modes: Original light, Broadsheet dark, Terminal light, Poster dark and Executive desk dark. Ledger Dark became Modern Ledger's dark mode. Settings saved by 1.23 are migrated.
+- The mode is a toggle: a sun or moon button in the top bar and on the main menu, a switch in Settings, and the **M** key.
+- Fixed highlight colours (Broadsheet, Terminal and Poster) have a value for each mode. Company colours are darkened for light mode and lightened for dark mode.
+- All 12 theme and mode combinations pass the 4.5:1 text contrast audit on 11 screens.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

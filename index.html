@@ -486,8 +486,8 @@ html[data-motion=reduce] #ticker .track{animation:none!important;padding-left:12
 .setrow .lbl{flex:1} .setrow .lbl b{display:block;font-weight:600} .setrow .lbl span{font-size:12px;color:var(--muted)}
 .setsec{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:16px 0 2px}
 
-/* ===== Theme: Ledger Dark ===== */
-html[data-theme=ledger-dark]{
+/* ===== Modern Ledger, dark mode ===== */
+html[data-theme=ledger][data-mode=dark]{
   --bg:#101518; --bg2:#151b1f; --panel:#192025; --panel2:#1f272d; --panel3:#283138; --line:#2b353c; --line2:#3d4951;
   --text:#e8ebe6; --muted:#aab4af; --dim:#96a29c;
   --good:#4cc38a; --bad:#f2766b; --warn:#e8b04a; --info:#6aa8f0;
@@ -498,11 +498,11 @@ html[data-theme=ledger-dark]{
   --c-blue:#6aa8f0; --c-green:#4cc38a; --c-amber:#e8b04a; --c-purple:#b08cf0; --c-teal:#4fd1c1; --c-pink:#ef8cc4; --c-lime:#9ad46a; --c-orange:#f29a5e;
   --c-gray:#9aa3a0; --c-busy:#7fd3a0; --c-slow:#e8b04a; --c-red:#f2766b; --c-steel:#8fb3e0; --c-indep:#6f7a76; --c-index:#8f98a8; --c-tax:#a8b0ad;
   color-scheme:dark}
-html[data-theme=ledger-dark] #nav button.on{background:var(--panel2);color:#fff;box-shadow:inset 3px 0 0 var(--accent)}
-html[data-theme=ledger-dark] #nav button.on .ico{color:var(--accent)} html[data-theme=ledger-dark] #nav button.on .k{color:var(--side-dim)}
-html[data-theme=ledger-dark] .tag.rival{background:#3a2430;color:#f4a6b8} html[data-theme=ledger-dark] .stagetag{color:#c9b6ff;background:#2a2245}
-html[data-theme=ledger-dark] .stars{color:#e8b04a} html[data-theme=ledger-dark] tr.you td{background:rgba(232,176,74,.12)}
-html[data-theme=ledger-dark] .tech.capstone{border-color:#6c5aa8;box-shadow:inset 0 0 0 1px #2a2245}
+html[data-theme=ledger][data-mode=dark] #nav button.on{background:var(--panel2);color:#fff;box-shadow:inset 3px 0 0 var(--accent)}
+html[data-theme=ledger][data-mode=dark] #nav button.on .ico{color:var(--accent)} html[data-theme=ledger][data-mode=dark] #nav button.on .k{color:var(--side-dim)}
+html[data-theme=ledger][data-mode=dark] .tag.rival{background:#3a2430;color:#f4a6b8} html[data-theme=ledger][data-mode=dark] .stagetag{color:#c9b6ff;background:#2a2245}
+html[data-theme=ledger][data-mode=dark] .stars{color:#e8b04a} html[data-theme=ledger][data-mode=dark] tr.you td{background:rgba(232,176,74,.12)}
+html[data-theme=ledger][data-mode=dark] .tech.capstone{border-color:#6c5aa8;box-shadow:inset 0 0 0 1px #2a2245}
 
 /* ===== Theme: Broadsheet ===== */
 html[data-theme=broadsheet]{
@@ -546,7 +546,7 @@ html[data-theme=terminal]{
   --text:#f4e2b8; --muted:#e8a800; --dim:#c08f12;
   --good:#3cff7a; --bad:#ff6b5e; --warn:#ffb000; --info:#4ad6ff;
   --good-bg:#0c2a14; --bad-bg:#3a120e; --warn-bg:#2e2205; --info-bg:#082a33;
-  --primary:#000; --primary-2:#15100a; --side-text:#ffb000; --side-dim:#b8860b;
+  --amb:#ffb000; --primary:#000; --primary-2:#15100a; --side-text:#ffb000; --side-dim:#b8860b;
   --ui:"JetBrains Mono","DejaVu Sans Mono",ui-monospace,monospace; --serif:var(--ui); --r:0;
   --field:#000; --tickbg:#100c03; --end-bg:#3cff7a; --end-ink:#000; --end-hover:#7dffa6;
   --grid:#241b06; --grid0:#5e4813;
@@ -561,17 +561,17 @@ html[data-density=compact][data-theme=terminal] .card > h3{margin:-12px -12px 10
 html[data-theme=terminal] .card > h3 .r{color:#1a1200} html[data-theme=terminal] .card > h3 .cbtn{color:#000}
 html[data-theme=terminal] .card{border-color:var(--line)}
 html[data-theme=terminal] #sidebar{background:#000;border-right:1px solid var(--line)}
-html[data-theme=terminal] #brand{color:var(--warn);border-bottom:1px solid var(--line)} html[data-theme=terminal] #brand rect{fill:var(--warn)}
+html[data-theme=terminal] #brand{color:var(--amb);border-bottom:1px solid var(--line)} html[data-theme=terminal] #brand rect{fill:var(--amb)}
 html[data-theme=terminal] #nav button{text-transform:uppercase;font-size:13px;border-radius:0}
 html[data-theme=terminal] #nav button:hover{background:#1a1406;color:#ffcf5a}
-html[data-theme=terminal] #nav button.on{background:var(--warn);color:#000} html[data-theme=terminal] #nav button.on .ico{color:#000}
-html[data-theme=terminal] #nav .k{background:var(--warn);color:#000;padding:0 4px;font-weight:700} html[data-theme=terminal] #nav button.on .k{background:#000;color:var(--warn)}
-html[data-theme=terminal] #sidefoot{border-top:1px solid var(--line)} html[data-theme=terminal] #sidefoot .btn{color:var(--warn);border-color:var(--line2);text-transform:none;letter-spacing:-.03em;font-size:12px;padding:6px 2px}
-html[data-theme=terminal] #topbar{background:var(--warn);border-bottom:0}
+html[data-theme=terminal] #nav button.on{background:var(--amb);color:#000} html[data-theme=terminal] #nav button.on .ico{color:#000}
+html[data-theme=terminal] #nav .k{background:var(--amb);color:#000;padding:0 4px;font-weight:700} html[data-theme=terminal] #nav button.on .k{background:#000;color:var(--amb)}
+html[data-theme=terminal] #sidefoot{border-top:1px solid var(--line)} html[data-theme=terminal] #sidefoot .btn{color:var(--amb);border-color:var(--line2);text-transform:none;letter-spacing:-.03em;font-size:12px;padding:6px 2px}
+html[data-theme=terminal] #topbar{background:var(--amb);border-bottom:0}
 html[data-theme=terminal] #topbar,html[data-theme=terminal] #topbar .stat .l,html[data-theme=terminal] #topbar .stat .v,html[data-theme=terminal] #topbar .muted,html[data-theme=terminal] #topbar .nm{color:#000!important}
-html[data-theme=terminal] #topbar .pill{background:#000;color:var(--good)}
-html[data-theme=terminal] #topbar .btn:not(.primary){background:#000;color:var(--warn);border-color:#000}
-html[data-theme=terminal] #ticker .lab{background:var(--warn);color:#000} html[data-theme=terminal] #ticker{color:var(--text)}
+html[data-theme=terminal] #topbar .pill{background:#000;color:#3cff7a}
+html[data-theme=terminal] #topbar .btn:not(.primary){background:#000;color:var(--amb);border-color:#000}
+html[data-theme=terminal] #ticker .lab{background:var(--amb);color:#000} html[data-theme=terminal] #ticker{color:var(--text)}
 html[data-theme=terminal] .btn{border-radius:0;text-transform:uppercase;letter-spacing:.03em;background:var(--panel2)}
 html[data-theme=terminal] .alert{border-radius:0;background:var(--panel2)}
 html[data-theme=terminal] .seg,html[data-theme=terminal] .tier,html[data-theme=terminal] .opt,html[data-theme=terminal] .choice,html[data-theme=terminal] input,html[data-theme=terminal] select,html[data-theme=terminal] .kpi{border-radius:0}
@@ -643,9 +643,168 @@ html[data-theme=desk] .card{border:0;border-radius:2px;box-shadow:0 3px 8px rgba
 html[data-theme=desk] .kpi{border:0;border-top:3px solid #c0392b;border-radius:2px;box-shadow:0 2px 6px rgba(60,35,15,.25)}
 html[data-theme=desk] .alert{background:#fff3a6;border-left:0;border-radius:2px;box-shadow:0 3px 6px rgba(60,35,15,.25);font-family:var(--serif);font-size:14px}
 html[data-theme=desk] .alert.bad{background:#ffc9d6} html[data-theme=desk] .alert.info{background:#dbeefc} html[data-theme=desk] .alert.good{background:#d9f2c9}
-html[data-theme=desk] #topbar .btn.primary{background:radial-gradient(circle at 35% 25%,#fff3c4,#d9aa45 45%,#a77a1e);border-color:#7a5a14;box-shadow:0 2px 4px rgba(0,0,0,.35)}
+html[data-theme=desk] #topbar .btn.primary{background:radial-gradient(circle at 35% 25%,#fff3c4,#d9aa45 45%,#a77a1e) #d9aa45;border-color:#7a5a14;box-shadow:0 2px 4px rgba(0,0,0,.35)}
 html[data-theme=desk] .btn{background:#fffdf6;border-color:#8a744f}
 html[data-theme=desk] #modal .box{border-radius:2px}
+
+/* ===== Dark mode: rules shared by every theme ===== */
+html[data-mode=dark]{color-scheme:dark}
+html[data-mode=dark] #modal{background:rgba(4,7,10,.72)}
+html[data-mode=dark] #tour .hole{box-shadow:0 0 0 9999px rgba(3,6,10,.62)}
+html[data-mode=dark] #modal .box,html[data-mode=dark] #tour .tcard{box-shadow:0 30px 80px rgba(0,0,0,.6)}
+html[data-mode=dark] #setup{background:radial-gradient(1200px 600px at 70% -10%,var(--panel2) 0%,var(--bg) 60%)}
+html[data-mode=dark] tr.hl td{background:rgba(255,255,255,.025)}
+html[data-mode=dark] tbody tr:hover td,html[data-mode=dark] tr.clk:hover td{background:rgba(255,255,255,.035)}
+html[data-mode=dark] .chart-hit:hover{fill:rgba(255,255,255,.05)}
+html[data-mode=dark] .btn.danger{border-color:#7a3530}
+html[data-mode=dark] .tag.rival{background:#3a2430;color:#f4a6b8}
+html[data-mode=dark] .stagetag{color:#c9b6ff;background:#2a2245}
+html[data-mode=dark] .tech.capstone{border-color:#6c5aa8;box-shadow:inset 0 0 0 1px #2a2245}
+html[data-mode=dark] .tech.capstone.done{border-color:#2f6b45}
+html[data-mode=dark] .tech.active{border-color:#7a6326}
+html[data-mode=dark] .wxhaz.l3{border-color:#8a3b3b} html[data-mode=dark] .wxhaz.l2{border-color:#7a6326}
+html[data-mode=dark] .stars{color:#f0c050}
+html[data-mode=dark] tr.you td{background:rgba(255,200,80,.1)}
+html[data-mode=dark] .swatch.on{border-color:#fff}
+.modebtn{display:inline-flex;align-items:center;gap:6px}
+.modebtn .ico{width:16px;height:16px}
+#menumode{position:fixed;top:16px;right:20px;z-index:41}
+.switch{all:unset;cursor:pointer;width:44px;height:24px;border-radius:12px;background:var(--line2);position:relative;flex-shrink:0;transition:background .15s}
+.switch::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:left .15s}
+.switch[aria-checked=true]{background:var(--accent)} .switch[aria-checked=true]::after{left:23px}
+.switch:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+.setrow.mode{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:2px 0 12px}
+
+/* ===== Theme: Original (the game's first look) ===== */
+html[data-theme=original]{
+  --bg:#0a0e13; --bg2:#0e131a; --panel:#121922; --panel2:#17202b; --panel3:#1d2834; --line:#233040; --line2:#2d3c4f;
+  --text:#e6edf3; --muted:#a9b4c2; --dim:#8593a6;
+  --good:#2fbf71; --bad:#ef5350; --warn:#f0b429; --info:#4aa3ff;
+  --good-bg:#163526; --bad-bg:#3a1b1b; --warn-bg:#3a321b; --info-bg:#16283f;
+  --serif:var(--ui); --field:var(--bg2); --tickbg:#0c1117; --cash-ink:var(--text);
+  --end-bg:var(--accent); --end-ink:var(--accent-ink); --end-hover:var(--accent);
+  --grid:#1c2632; --grid0:#3a4a5e;
+  --c-blue:#4aa3ff; --c-green:#2fbf71; --c-amber:#f0b429; --c-purple:#a371f7; --c-teal:#3dd6c6; --c-pink:#ec6cb9; --c-lime:#8fd14f; --c-orange:#ff7b39;
+  --c-gray:#9aa5b1; --c-busy:#7fd3a0; --c-slow:#f0b429; --c-red:#f85149; --c-steel:#7fa7d9; --c-indep:#5d6b7d; --c-index:#8593a6; --c-tax:#c0c6cf}
+html[data-theme=original][data-mode=light]{
+  --bg:#eef1f5; --bg2:#e5e9ef; --panel:#ffffff; --panel2:#f4f6f9; --panel3:#e8ecf1; --line:#d8dee6; --line2:#bcc6d2;
+  --text:#17202b; --muted:#4a5667; --dim:#5a6678;
+  --good:#16703f; --bad:#c42b28; --warn:#8a5a00; --info:#1f63c2;
+  --good-bg:#e1f2e8; --bad-bg:#fbe3e2; --warn-bg:#fbf0d6; --info-bg:#e2ecfa;
+  --field:#fff; --tickbg:#e5e9ef; --grid:#e3e8ee; --grid0:#a9b4c2;
+  --c-blue:#1f63c2; --c-green:#1a7f4b; --c-amber:#a86f00; --c-purple:#7c4bd0; --c-teal:#13857a; --c-pink:#b93a85; --c-lime:#4f8a1c; --c-orange:#c7531c;
+  --c-gray:#7d8794; --c-busy:#2a7a48; --c-slow:#8a5a00; --c-red:#c42b28; --c-steel:#3d6fb0; --c-indep:#a3adba; --c-index:#6b7685; --c-tax:#a3adba}
+html[data-theme=original] #sidebar{background:var(--bg2);border-right:1px solid var(--line);color:var(--text)}
+html[data-theme=original] #brand{border-bottom:1px solid var(--line);color:var(--text);font-family:var(--ui);font-size:inherit;letter-spacing:.02em}
+html[data-theme=original] #brand .be{color:var(--muted)} html[data-theme=original] #brand rect{fill:var(--accent)}
+html[data-theme=original] #nav{scrollbar-color:var(--line2) transparent}
+html[data-theme=original] #nav .navgrp{color:var(--dim)}
+html[data-theme=original] #nav button{color:var(--muted)}
+html[data-theme=original] #nav button:hover{background:var(--panel);color:var(--text)}
+html[data-theme=original] #nav button.on{background:var(--panel2);color:var(--text);font-weight:inherit;box-shadow:inset 3px 0 0 var(--accent)}
+html[data-theme=original] #nav button.on .ico{color:var(--accent)} html[data-theme=original] #nav .k,html[data-theme=original] #nav button.on .k{color:var(--dim)}
+html[data-theme=original] #nav .badge{background:var(--bad);color:#fff}
+html[data-theme=original] #sidefoot{border-top:1px solid var(--line)}
+html[data-theme=original] #sidefoot .btn{background:var(--panel2);color:var(--text);border-color:var(--line2)}
+html[data-theme=original] #sidefoot .btn.ghost{background:transparent}
+html[data-theme=original] #sidefoot .btn:hover{background:var(--panel3);border-color:var(--muted);color:var(--text)}
+html[data-theme=original] #sidebar :focus-visible{outline-color:var(--accent)}
+html[data-theme=original] #topbar .co .nm{font-family:var(--ui);font-size:inherit}
+html[data-theme=original] #topbar .stat.cash .v{font-size:16px}
+html[data-theme=original] #topbar .btn.primary:hover{background:var(--accent);filter:brightness(1.1)}
+html[data-theme=original] #topbar .btn:not(.primary),html[data-theme=original] .btn{background:var(--panel2)}
+html[data-theme=original] .btn:hover{border-color:var(--muted)}
+html[data-theme=original] #main .btn.primary{background:color-mix(in srgb,var(--accent) 16%,var(--panel2));color:var(--text);border-color:var(--accent)}
+html[data-theme=original] #ticker .lab{background:var(--accent);color:var(--accent-ink)}
+html[data-theme=original] #ticker .track b{font-weight:500}
+html[data-theme=original] .pagehead h2{font-size:20px} html[data-theme=original] .card > h3,html[data-theme=original] #tour h3{font-size:15px;font-weight:600}
+html[data-theme=original] #setup .title{font-weight:800;letter-spacing:-.03em}
+html[data-theme=original] .card,html[data-theme=original] .kpi{box-shadow:none}
+html[data-theme=original] .alert,html[data-theme=original] .alert.bad{background:var(--panel2)}
+html[data-theme=original] .kpi .v{font-size:20px}
+html[data-theme=original][data-mode=light] #main .btn.primary{background:var(--panel);color:var(--accent)}
+html[data-theme=original][data-mode=light] #modal .box{box-shadow:0 24px 60px rgba(23,32,43,.22)}
+
+/* ===== Broadsheet, dark mode (night edition) ===== */
+html[data-theme=broadsheet][data-mode=dark]{
+  --bg:#17150f; --bg2:#1c1a13; --panel:#211e16; --panel2:#29251b; --panel3:#353024; --line:#3b3527; --line2:#6d6350;
+  --text:#efe6d0; --muted:#c4b89c; --dim:#ab9f84;
+  --good:#8cc28a; --bad:#f08070; --warn:#e2b45a; --info:#8fb4e6;
+  --good-bg:#1f2e1e; --bad-bg:#3a1f1a; --warn-bg:#342a14; --info-bg:#1c2738;
+  --primary:#efe6d0; --primary-2:#fff; --side-text:#efe6d0; --side-dim:#ab9f84;
+  --field:#14120d; --tickbg:#1c1a13; --end-bg:#efe6d0; --end-ink:#17150f; --end-hover:#fff;
+  --grid:#2f2a1f; --grid0:#8f8268;
+  --c-blue:#efe6d0; --c-green:#f08070; --c-amber:#e2b45a; --c-purple:#b79be0; --c-teal:#6cc4b8; --c-pink:#e48ab4; --c-lime:#a8c86a; --c-orange:#e89a64;
+  --c-gray:#9c9483; --c-busy:#8cc28a; --c-slow:#e2b45a; --c-red:#f08070; --c-steel:#8fb4e6; --c-indep:#6d6350; --c-index:#a39a86; --c-tax:#8f8268}
+html[data-theme=broadsheet][data-mode=dark] body{background-image:radial-gradient(rgba(239,230,208,.04) 1px,transparent 1px)}
+html[data-theme=broadsheet][data-mode=dark] #sidebar{background:#12100c}
+html[data-theme=broadsheet][data-mode=dark] #nav button:hover,html[data-theme=broadsheet][data-mode=dark] #sidefoot .btn:hover{background:rgba(239,230,208,.08)}
+html[data-theme=broadsheet][data-mode=dark] #nav button.on,html[data-theme=broadsheet][data-mode=dark] #nav button.on .ico{color:#17150f}
+html[data-theme=broadsheet][data-mode=dark] #nav button.on .k{color:#4a443a}
+html[data-theme=broadsheet][data-mode=dark] .alert{background:var(--panel)}
+html[data-theme=broadsheet][data-mode=dark] #ticker .lab{color:#17150f}
+
+/* ===== Terminal, light mode (printout) ===== */
+html[data-theme=terminal][data-mode=light]{
+  --bg:#f4ecd6; --bg2:#ece2c6; --panel:#fbf5e4; --panel2:#f1e7cc; --panel3:#e4d6b0; --line:#d4c290; --line2:#a88f4f;
+  --text:#2a1f05; --muted:#6b4a00; --dim:#6f5310;
+  --good:#136b2c; --bad:#b3261e; --warn:#7a5200; --info:#0b6a86;
+  --good-bg:#dcefdc; --bad-bg:#f6dcd6; --warn-bg:#f7e6b8; --info-bg:#d8eef4;
+  --field:#fffaf0; --tickbg:#ece2c6; --grid:#e4d6b0; --grid0:#a88f4f;
+  --c-blue:#8a5a00; --c-green:#136b2c; --c-amber:#0b6a86; --c-purple:#6d3fb0; --c-teal:#0f766e; --c-pink:#a3246e; --c-lime:#4d7c0f; --c-orange:#b4500f;
+  --c-gray:#6f6658; --c-busy:#136b2c; --c-slow:#7a5200; --c-red:#b3261e; --c-steel:#1d5fa0; --c-indep:#a89a7a; --c-index:#6f6658; --c-tax:#a89a7a;
+  color-scheme:light}
+html[data-theme=terminal][data-mode=light] body::after{background:repeating-linear-gradient(0deg,rgba(80,50,0,.05) 0 1px,transparent 1px 3px)}
+html[data-theme=terminal][data-mode=light] .kpi .v{color:var(--text)}
+html[data-theme=terminal][data-mode=light] #ticker{color:var(--text)}
+html[data-theme=terminal][data-mode=light] .tag.rival{background:#f8e3e8;color:#9c2c4c} html[data-theme=terminal][data-mode=light] .stagetag{color:#5b3fa0;background:#ece6f8}
+html[data-theme=terminal][data-mode=light] tr.you td{background:rgba(230,170,40,.18)} html[data-theme=terminal][data-mode=light] .stars{color:#8a5a00}
+html[data-theme=terminal][data-mode=light] .card{border-color:var(--line2)}
+
+/* ===== Poster, dark mode ===== */
+html[data-theme=poster][data-mode=dark]{
+  --bg:#111; --bg2:#0b0b0b; --panel:#161616; --panel2:#1f1f1f; --panel3:#2a2a2a; --line:#f2efe6; --line2:#f2efe6;
+  --text:#f2efe6; --muted:#c9c5ba; --dim:#b3afa4;
+  --good:#5fd47f; --bad:#ff6a52; --warn:#f5c400; --info:#7aa2ff;
+  --good-bg:#15301d; --bad-bg:#3a1712; --warn-bg:#332a05; --info-bg:#18234a;
+  --field:#000; --tickbg:#000; --end-bg:#f2efe6; --end-ink:#111; --end-hover:#ff6a52;
+  --grid:#2c2c2c; --grid0:#f2efe6;
+  --c-blue:#f2efe6; --c-green:#ff6a52; --c-amber:#7aa2ff; --c-purple:#b794ff; --c-teal:#4fd1c1; --c-pink:#ff7ac6; --c-lime:#a3e05a; --c-orange:#ff9a4a;
+  --c-gray:#8f8b80; --c-busy:#5fd47f; --c-slow:#f5c400; --c-red:#ff6a52; --c-steel:#7aa2ff; --c-indep:#5f5c55; --c-index:#a8a498; --c-tax:#8f8b80}
+html[data-theme=poster][data-mode=dark] .card,html[data-theme=poster][data-mode=dark] .kpi,html[data-theme=poster][data-mode=dark] .btn,html[data-theme=poster][data-mode=dark] #modal .box{border-color:var(--text)}
+html[data-theme=poster][data-mode=dark] .kpi .l,html[data-theme=poster][data-mode=dark] .stat .l,html[data-theme=poster][data-mode=dark] #topbar .stat.cash .v{color:var(--text)}
+html[data-theme=poster][data-mode=dark] .kpis .kpi:first-child,html[data-theme=poster][data-mode=dark] .kpis .kpi:first-child .l,html[data-theme=poster][data-mode=dark] .kpis .kpi:first-child .v{color:#111}
+html[data-theme=poster][data-mode=dark] .kpis .kpi:first-child .d{color:#2a2a2a} html[data-theme=poster][data-mode=dark] .kpis .kpi:first-child .good{color:#14532a} html[data-theme=poster][data-mode=dark] .kpis .kpi:first-child .bad{color:#8a1606}
+html[data-theme=poster][data-mode=dark] .kpis .kpi:nth-child(2){background:#f2efe6;color:#111}
+html[data-theme=poster][data-mode=dark] .kpis .kpi:nth-child(2) .l,html[data-theme=poster][data-mode=dark] .kpis .kpi:nth-child(2) .d{color:#3d3b36}
+html[data-theme=poster][data-mode=dark] .kpis .kpi:nth-child(2) .good{color:#1d6b33} html[data-theme=poster][data-mode=dark] .kpis .kpi:nth-child(2) .bad{color:#c8240f}
+html[data-theme=poster][data-mode=dark] #sidebar{background:#000;border-right:1px solid var(--text)}
+html[data-theme=poster][data-mode=dark] #topbar,html[data-theme=poster][data-mode=dark] #ticker{border-bottom-color:var(--text)}
+html[data-theme=poster][data-mode=dark] .alert,html[data-theme=poster][data-mode=dark] .alert.bad{background:var(--panel);border-color:var(--text)}
+
+/* ===== Executive desk, dark mode (after hours) ===== */
+html[data-theme=desk][data-mode=dark]{
+  --bg:#2a1d12; --bg2:#33251a; --panel:#2e2419; --panel2:#382c1f; --panel3:#45372a; --line:#4a3b2b; --line2:#6e5a43;
+  --text:#f1e6d0; --muted:#cdbd9f; --dim:#b5a587;
+  --good:#8fd19a; --bad:#ff8a7a; --warn:#f0c25a; --info:#8fb8f0;
+  --good-bg:#1e3322; --bad-bg:#3d1f1c; --warn-bg:#3a2e12; --info-bg:#1c2c42;
+  --cash-ink:var(--text); --field:#241b12; --tickbg:#1f140b; --grid:#3e3124; --grid0:#8a7458;
+  --c-blue:#8fb8f0; --c-green:#8fd19a; --c-amber:#f0c25a; --c-purple:#c3a3f0; --c-teal:#6fd6c6; --c-pink:#f09ac8; --c-lime:#b0d97a; --c-orange:#f4a76a;
+  --c-gray:#a89f90; --c-busy:#8fd19a; --c-slow:#f0c25a; --c-red:#ff8a7a; --c-steel:#9fbde6; --c-indep:#6e5a43; --c-index:#a39a86; --c-tax:#a89f90}
+html[data-theme=desk][data-mode=dark] #app{background:#24170d}
+html[data-theme=desk][data-mode=dark] #sidebar,html[data-theme=desk][data-mode=dark] #ticker{background-color:#2a190c;background-image:repeating-linear-gradient(92deg,rgba(0,0,0,.12) 0 2px,transparent 2px 9px),linear-gradient(180deg,#3e2715,#25160a)}
+html[data-theme=desk][data-mode=dark] #nav button{background:#a88a55;color:#1f160c}
+html[data-theme=desk][data-mode=dark] #nav button:nth-of-type(2n){background:#b39460}
+html[data-theme=desk][data-mode=dark] #nav button:hover{background:#c4a571}
+html[data-theme=desk][data-mode=dark] #nav button.on{background:#e3cc98}
+html[data-theme=desk][data-mode=dark] #nav button .ico,html[data-theme=desk][data-mode=dark] #nav .k{color:#2e1d0c}
+html[data-theme=desk][data-mode=dark] #sidefoot .btn{background:#3a2a1a;color:var(--text);border-color:#1a0f06} html[data-theme=desk][data-mode=dark] #sidefoot .btn:hover{background:#4a3624;color:#fff}
+html[data-theme=desk][data-mode=dark] #topbar{background:#3a2a1a;border-bottom-color:#1a0f06}
+html[data-theme=desk][data-mode=dark] #main{background:#2a1d12;box-shadow:inset 0 0 0 8px #1f140a,inset 0 0 40px rgba(0,0,0,.5)}
+html[data-theme=desk][data-mode=dark] .card,html[data-theme=desk][data-mode=dark] .kpi,html[data-theme=desk][data-mode=dark] .alert{box-shadow:0 3px 8px rgba(0,0,0,.5)}
+html[data-theme=desk][data-mode=dark] .alert{background:#4a3f14} html[data-theme=desk][data-mode=dark] .alert.bad{background:#4f2430}
+html[data-theme=desk][data-mode=dark] .alert.info{background:#1f3550} html[data-theme=desk][data-mode=dark] .alert.good{background:#25401f}
+html[data-theme=desk][data-mode=dark] .btn{background:var(--panel2);border-color:#8a744f}
 /* Narrow screens (down to 1024px): fewer columns, tighter spacing. Kept last so it wins. */
 @media (max-width:1100px){ #topbar{gap:10px} #topbar .tbwide,#topbar .co .sub{display:none} .endbtn{padding:9px 12px} }
 @media (max-width:1240px){ .rbar{min-width:74px} .rbar b{min-width:28px} #topbar{gap:14px} #topbar .stat.narrowhide{display:none} .g3{grid-template-columns:repeat(2,minmax(0,1fr))} .g4{grid-template-columns:repeat(2,minmax(0,1fr))} }
@@ -11494,29 +11653,44 @@ const hist = ()=> S.history.months;
 const lastRec = ()=> hist()[hist().length-1] || null;
 // ---- Themes and settings (saved in this browser, shared by every save slot) ----
 const THEMES = [
-  {id:'ledger', name:'Modern Ledger', desc:'Warm paper, ink text and a deep green sidebar. The default.', pv:['#1f4d43','#f4f1ea','#fffdf8','#a96c2d','#dbe7e2']},
-  {id:'ledger-dark', name:'Ledger Dark', desc:'The same look for late nights: charcoal pages and soft green.', dark:true, pv:['#13302a','#101518','#192025','#e8b04a','#d3e2dc']},
-  {id:'broadsheet', name:'Broadsheet', desc:'A financial newspaper: serif type, ruled columns and red ink.', accent:'#a3261b', pv:['#ebe2cc','#f3ecdc','#fbf6e7','#a3261b','#1d1a16']},
-  {id:'terminal', name:'Terminal', desc:'A trading-floor terminal: amber on black, all monospace.', dark:true, accent:'#ffb000', pv:['#000000','#050403','#15100a','#ffb000','#ffb000']},
-  {id:'poster', name:'Poster', desc:'Swiss poster design: heavy type, hard black lines, primary colours.', accent:'#c8240f', pv:['#111111','#f2efe6','#f5c400','#c8240f','#d8d5cc']},
-  {id:'desk', name:'Executive desk', desc:'A wooden desk with manila folders, paper and sticky notes.', pv:['#5b3a22','#e9dab6','#fffdf6','#d9aa45','#e2c48a']},
+  {id:'original', name:'Original', desc:'The game\'s first look: slate panels, a quiet sidebar and your company colour.',
+    pv:{light:['#e5e9ef','#eef1f5','#ffffff','#2f6db5','#4a5667'], dark:['#0e131a','#0a0e13','#121922','#d98b3a','#a9b4c2']}},
+  {id:'ledger', name:'Modern Ledger', desc:'Warm paper, ink text and a deep green sidebar.',
+    pv:{light:['#1f4d43','#f4f1ea','#fffdf8','#a96c2d','#dbe7e2'], dark:['#13302a','#101518','#192025','#e8b04a','#d3e2dc']}},
+  {id:'broadsheet', name:'Broadsheet', desc:'A financial newspaper: serif type, ruled columns and red ink.', accent:{light:'#a3261b', dark:'#f08070'},
+    pv:{light:['#ebe2cc','#f3ecdc','#fbf6e7','#a3261b','#1d1a16'], dark:['#12100c','#17150f','#211e16','#f08070','#efe6d0']}},
+  {id:'terminal', name:'Terminal', desc:'A trading-floor terminal: amber and black, all monospace.', accent:{light:'#8a5a00', dark:'#ffb000'},
+    pv:{light:['#000000','#f4ecd6','#fbf5e4','#ffb000','#ffb000'], dark:['#000000','#050403','#15100a','#ffb000','#ffb000']}},
+  {id:'poster', name:'Poster', desc:'Swiss poster design: heavy type, hard lines, primary colours.', accent:{light:'#c8240f', dark:'#ff6a52'},
+    pv:{light:['#111111','#f2efe6','#f5c400','#c8240f','#d8d5cc'], dark:['#000000','#111111','#f5c400','#ff6a52','#d8d5cc']}},
+  {id:'desk', name:'Executive desk', desc:'A wooden desk with manila folders, paper and sticky notes.',
+    pv:{light:['#5b3a22','#e9dab6','#fffdf6','#d9aa45','#e2c48a'], dark:['#2a190c','#2a1d12','#2e2419','#d9aa45','#a88a55']}},
 ];
-const SET_DEF = {theme:'ledger', textSize:'1', density:'normal', motion:'system', ticker:true, countUp:true, celebrate:true, crisisTint:true, confirmEnd:false, keyHints:true};
-let SET = Object.assign({}, SET_DEF, metaGet('settings',{}));
-if (!THEMES.some(t=>t.id===SET.theme)) SET.theme='ledger';
+const SET_DEF = {theme:'ledger', mode:'light', textSize:'1', density:'normal', motion:'system', ticker:true, countUp:true, celebrate:true, crisisTint:true, confirmEnd:false, keyHints:true};
+let SET = (()=>{ const saved=metaGet('settings',{}), o=Object.assign({}, SET_DEF, saved);
+  if (!saved.mode) o.mode = (saved.theme==='ledger-dark'||saved.theme==='terminal') ? 'dark' : 'light';   // settings saved by v1.23
+  if (o.theme==='ledger-dark') o.theme='ledger';
+  if (!THEMES.some(t=>t.id===o.theme)) o.theme='ledger';
+  if (o.mode!=='dark') o.mode='light';
+  return o; })();
+const isDark = ()=> SET.mode==='dark';
 let accentSrc = null;
 const themeOf = ()=> THEMES.find(t=>t.id===SET.theme) || THEMES[0];
 function applySettings(){
   const h=document.documentElement;
-  h.dataset.theme=SET.theme; h.dataset.density=SET.density; h.dataset.motion=SET.motion;
+  h.dataset.theme=SET.theme; h.dataset.mode=SET.mode; h.dataset.density=SET.density; h.dataset.motion=SET.motion;
   h.dataset.ticker=SET.ticker?'on':'off'; h.dataset.keys=SET.keyHints?'on':'off'; h.dataset.tint=SET.crisisTint?'on':'off';
   h.style.setProperty('--zoom', SET.textSize);
   setAccent(accentSrc || BE.COLORS[0]);
+  $$('.modebtn').forEach(b=>{ b.innerHTML=modeBtnInner(b.dataset.lbl==='1'); b.setAttribute('aria-label', isDark()?'Switch to light mode':'Switch to dark mode'); });
 }
+function modeBtnInner(lbl){ return ico(isDark()?'sun':'moon',16)+(lbl?`<span>${isDark()?'Light mode':'Dark mode'}</span>`:''); }
+function modeBtn(lbl,extra=''){ return `<button class="btn modebtn ${lbl?'':'icon'}" ${extra} data-act="mode" data-lbl="${lbl?1:''}" aria-label="${isDark()?'Switch to light mode':'Switch to dark mode'}" data-tip="Switch between light and dark mode (M). Every theme has both.">${modeBtnInner(lbl)}</button>`; }
+function toggleMode(){ setSetting('mode', isDark()?'light':'dark'); const body=$('#setbody'); if (body) body.innerHTML=settingsBody(); }
 function setSetting(k,v){ SET[k]=v; metaSet('settings',SET); applySettings(); if (typeof queueFit==='function') queueFit(); }
 function setAccent(color){
   accentSrc=color; const th=themeOf();
-  color=th.accent || accentFor(color);
+  color=(th.accent&&th.accent[SET.mode]) || accentFor(color);
   document.documentElement.style.setProperty('--accent', color);
   const c = color.replace('#',''); const r=parseInt(c.substr(0,2),16), g=parseInt(c.substr(2,2),16), b=parseInt(c.substr(4,2),16);
   document.documentElement.style.setProperty('--accent-ink', (r*0.299+g*0.587+b*0.114)>150 ? '#111' : '#fff');
@@ -11683,6 +11857,8 @@ const SCREENS = [
 ];
 // One stroke icon set for the interface chrome (no emoji as icons).
 const ICONS = {
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
   hq:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/>',
   ops:'<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
   locs:'<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
@@ -11730,6 +11906,7 @@ function renderTopbar(){
     <div class="stat" data-tip="The business cycle. Expansions last years; recessions shrink demand for everyone.\nConsumer confidence: ${e.confidence}/100\nInflation: ${(e.inflation*1200).toFixed(1)}%/yr"><span class="l">Economy</span><span class="v"><span class="pill ${phCls}">${ph.name}</span></span></div>
     <div class="spacer"></div>
     ${S.gameOver?'<span class="pill bad">Game over</span>':`
+    ${modeBtn(false)}
     <button class="btn" data-act="sim3" ${blocked?'disabled':''} data-tip="Repeat your current settings for up to 3 months. Stops early for any decision, a big event or a cash warning.">Sim 3<span class="tbwide"> months</span></button>
     <button class="btn primary endbtn" data-act="${blocked?'decide':'end'}">${blocked?`Decide (${S.pendingDecisions.length})`:'End Month ▸'}</button>`}`;
 }
@@ -14489,10 +14666,12 @@ function settingsBody(){
   const seg=(k,opts)=>`<div class="seg">${opts.map(([v,l])=>`<button class="${String(SET[k])===String(v)?'on':''}" data-set="${k}" data-v="${v}" aria-pressed="${String(SET[k])===String(v)}">${l}</button>`).join('')}</div>`;
   const onoff=k=>seg(k,[[true,'On'],[false,'Off']]);
   const row=(t,d,ctl)=>`<div class="setrow"><div class="lbl"><b>${t}</b><span>${d}</span></div>${ctl}</div>`;
-  const prev=t=>{ const [sd,bg,card,acc,txt]=t.pv; return `<div class="thprev" style="background:${bg}"><div class="sd" style="background:${sd}"><i style="background:${txt}"></i><i style="background:${txt};opacity:.5"></i><i style="background:${txt};opacity:.5"></i><i style="background:${txt};opacity:.5"></i></div><div class="mn"><b style="background:${acc}"></b><span><i style="background:${card};border:1px solid rgba(0,0,0,.12)"></i><i style="background:${card};border:1px solid rgba(0,0,0,.12)"></i><i style="background:${card};border:1px solid rgba(0,0,0,.12)"></i></span></div></div>`; };
-  return `<div class="setsec" style="margin-top:0">Theme</div>
+  const prev=t=>{ const [sd,bg,card,acc,txt]=t.pv[SET.mode]; return `<div class="thprev" style="background:${bg}"><div class="sd" style="background:${sd}"><i style="background:${txt}"></i><i style="background:${txt};opacity:.5"></i><i style="background:${txt};opacity:.5"></i><i style="background:${txt};opacity:.5"></i></div><div class="mn"><b style="background:${acc}"></b><span><i style="background:${card};border:1px solid rgba(0,0,0,.12)"></i><i style="background:${card};border:1px solid rgba(0,0,0,.12)"></i><i style="background:${card};border:1px solid rgba(0,0,0,.12)"></i></span></div></div>`; };
+  return `<div class="setrow mode"><div class="lbl"><b>Dark mode</b><span>Every theme has a light and a dark version. Press M at any time to switch.</span></div>
+      <button class="switch" role="switch" aria-checked="${isDark()}" aria-label="Dark mode" data-act="mode"></button></div>
+    <div class="setsec" style="margin-top:0">Theme</div>
     <div class="setgrid">${THEMES.map(t=>`<button class="thcard ${SET.theme===t.id?'on':''}" data-set="theme" data-v="${t.id}" aria-pressed="${SET.theme===t.id}">${prev(t)}<div class="t">${t.name}</div><div class="s">${t.desc}</div></button>`).join('')}</div>
-    <p class="hint" style="margin:4px 0 0">Modern Ledger, Ledger Dark and Executive desk use your company colour for highlights. The other themes use their own.</p>
+    <p class="hint" style="margin:4px 0 0">Original, Modern Ledger and Executive desk use your company colour for highlights. Broadsheet, Terminal and Poster use their own.</p>
     <div class="setsec">Display</div>
     ${row('Text size','Makes the screens, pop-ups and menus bigger. The sidebar and top bar stay the same.',seg('textSize',[['1','Normal'],['1.1','Large'],['1.2','Larger']]))}
     ${row('Layout','Compact fits more on screen with less space between cards and rows.',seg('density',[['normal','Comfortable'],['compact','Compact']]))}
@@ -14849,7 +15028,15 @@ function sandboxStepHTML(){ const SB=BE.SANDBOX, sb=setup.sb;
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.23', title:'Themes, dark mode and Settings', tag:'new', items:[
+  {v:'1.24', title:'The original look returns, and light or dark for every theme', tag:'new', items:[
+    'The Original theme is back: the slate look the game launched with, with your company colour on the buttons and the sidebar.',
+    'Every theme now has a light and a dark mode: Original, Modern Ledger, Broadsheet, Terminal, Poster and Executive desk.',
+    'Switch modes with the new sun and moon button in the top bar, the button on the main menu, the switch at the top of Settings, or the M key at any time.',
+    'New dark modes: a night edition of Broadsheet, a black Poster with white rules, and an after-hours Executive desk. Terminal and Original get light modes.',
+    'Ledger Dark is now Modern Ledger in dark mode. If you picked it or Terminal in 1.23, your choice is kept.',
+    'All twelve combinations were checked for readable text contrast on every screen.',
+  ]},
+  {v:'1.23', title:'Themes, dark mode and Settings', items:[
     'New Settings menu: open it from the sidebar (under Help) or the main menu. Your choices are saved in this browser and apply to every save slot.',
     'Six themes to pick from: Modern Ledger (the default), Ledger Dark, Broadsheet, Terminal, Poster and Executive desk. Each one restyles colours, type, corners, the sidebar, buttons and every chart.',
     'Ledger Dark is the new dark mode: charcoal pages, soft green and bright highlights that stay easy to read at night.',
@@ -15028,6 +15215,7 @@ const PATCH_PLANNED = [
   ['Mobile ordering', 'An order-ahead app for cafés and restaurants: shorter lines, more orders at the rush, and data on your regulars. Build it, or pay a platform.'],
   ['Esports team', 'For game studios: sign players, enter tournaments and build a fan base around your own game. Winning seasons bring players; losing ones cost money.'],
   ['Park hotels', 'For theme parks: build a resort hotel next to a park so guests stay for several days, with packages, themed rooms and a big boost in the off-season.'],
+  ['Follow the computer', 'An option for light and dark mode to follow your computer\'s setting, switching at sunset if your system does.'],
   ['Theme editor', 'Build your own theme: pick the sidebar, page, card and highlight colours and the type, and save it next to the six built-in themes.'],
   ['Colour-blind friendly charts', 'A setting that swaps chart and status colours for a palette that stays clear for every kind of colour vision, with patterns on bars.'],
   ['Sound', 'Optional sound: a cash register at month end, a bell for decisions and a quiet desk ambience, each with its own volume in Settings.'],
@@ -15047,7 +15235,7 @@ function showMenu(){
   if (setup.view==='notes'){ $('#setup').innerHTML=`<div class="wrap" style="max-width:820px"><div class="row" style="margin-bottom:14px"><button class="btn ghost" data-setup="menu">‹ Menu</button><h2 style="margin-left:8px">Patch notes</h2><span class="dim" style="margin-left:auto">Version ${PATCH_NOTES[0].v}</span></div>${patchNotesHTML()}</div>`; return; }
   if (setup.view==='hof'){ $('#setup').innerHTML=`<div class="wrap"><div class="row" style="margin-bottom:14px"><button class="btn ghost" data-setup="menu">‹ Menu</button><h2 style="margin-left:8px">Hall of Fame</h2></div>${hofHTML()}<div class="sp"></div>${achHTML(null)}<div class="sp"></div>${highScoresHTML()}</div>`; return; }
   if (setup.view==='menu'){
-    $('#setup').innerHTML = `<div class="wrap">
+    $('#setup').innerHTML = `${modeBtn(true,'id="menumode"')}<div class="wrap">
       <div class="title">Business <span>Empire</span></div>
       <div class="tag2">Found a company. Grow it month by month from one location into a national empire. Rivals with real personalities will fight you the whole way.</div>
       <div class="grid g3" style="max-width:780px">
@@ -15060,7 +15248,7 @@ function showMenu(){
         <div class="card"><h4>Hall of Fame</h4><p class="muted">${metaGet('hof',[]).length} finished careers · ${Object.keys(metaGet('ach',{})).length} of ${BE.ACHIEVEMENTS.length+1} achievements.</p><button class="btn" data-act="hof-menu">View</button></div>
         <div class="card"><h4>How to play</h4><p class="muted">New here? Read the rules in one page, or look up any term in the glossary. The guided tour starts with your first game.</p><button class="btn" data-act="help">Help</button></div>
         <div class="card"><h4>Patch notes · v${PATCH_NOTES[0].v}</h4><p class="muted">What's new: ${esc(PATCH_NOTES[0].title)}. Every past update, and what might come next.</p><button class="btn" data-setup="notes">Read</button></div>
-        <div class="card"><h4>Settings</h4><p class="muted">Pick one of six themes, including a dark mode, and change text size, layout, effects and more.</p><button class="btn" data-act="settings">Open settings</button></div>
+        <div class="card"><h4>Settings</h4><p class="muted">Pick one of six themes, each with a light and dark mode, and change text size, layout, effects and more.</p><button class="btn" data-act="settings">Open settings</button></div>
       </div>
     </div>`;
     return;
@@ -15117,7 +15305,7 @@ function brandInd(ctx){ return ctx==='rb' ? S.industry : setup.industry; }
 // The interface accent follows the company color, lightened if it is too dark to read on the dark panels.
 function mixHex(a,b,t){ const pa=a.replace('#',''), pb=b.replace('#',''); return '#'+[0,2,4].map(i=>Math.round(parseInt(pa.substr(i,2),16)*(1-t)+parseInt(pb.substr(i,2),16)*t).toString(16).padStart(2,'0')).join(''); }
 function accentFor(col){ if (!/^#[0-9a-f]{6}$/i.test(col||'')) col='#d98b3a'; let t=0, c=col;
-  if (themeOf().dark){ while (lumOf(c)<130 && t<0.9){ t+=0.08; c=mixHex(col,'#ffffff',t); } return c; }
+  if (isDark()){ while (lumOf(c)<130 && t<0.9){ t+=0.08; c=mixHex(col,'#ffffff',t); } return c; }
   while (lumOf(c)>108 && t<0.9){ t+=0.06; c=mixHex(col,'#000000',t); } return c; }
 function brandIdeas(ctx){ const ind=brandInd(ctx); const city=ctx==='rb'?BE.CITY[S.home].name:BE.CITY[setup.city].name;
   return BE.suggestNames(ind,{city, avoid:ctx==='rb'?S.companies.map(c=>c.name):[]},Math.random,6); }
@@ -15432,6 +15620,7 @@ document.addEventListener('click', e=>{
     case 'export': exportSave(); break;
     case 'help': showHelp(); break;
     case 'settings': showSettings(); break;
+    case 'mode': toggleMode(); break;
     case 'settings-done': closeModal(); if (S && !$('#setup').classList.contains('on')) renderAll(); break;
     case 'rebrand': openRebrand(false); break;
     case 'guide': showGuide(); break;
@@ -15511,8 +15700,9 @@ document.addEventListener('change', e=>{
   if (t.dataset.frRoyalty!=null || t.dataset.frFee!=null || t.dataset.lwage!=null){ renderScreen(); }
 });
 document.addEventListener('keydown', e=>{
-  if (!S || $('#setup').classList.contains('on')) return;
   const inField = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type!=='range';
+  if ((e.key==='m'||e.key==='M') && !inField && !e.ctrlKey && !e.metaKey && !e.altKey && !$('#tour')){ toggleMode(); return; }
+  if (!S || $('#setup').classList.contains('on')) return;
   if (e.key==='Escape' && modalOpen() && $('#modal').dataset.closable){ closeModal(); return; }
   if (modalOpen()){
     if ((e.key==='Enter'||e.key===' ') && !inField){ const b=$('#modal .ft .btn.primary'); if (b){ e.preventDefault(); b.click(); } }

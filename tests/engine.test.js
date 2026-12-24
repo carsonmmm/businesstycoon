@@ -366,7 +366,7 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   ok(BE.startFoundation(s,2e6,'education').ok && s.life.fnd.endow===2e6, 'start a foundation');
   BE.setLifestyle(s,2);
   ok(!!p.board && p.board.members.length>=1, 'outside investors sit on a board');
-  let met=0; for (let i=0;i<12;i++){ BE.autoDecide(s,'balanced'); if (s.boardMeeting) met++; const r=BE.endMonth(s); if (r.boardMeeting){ ok(!!s.boardMeeting && s.boardMeeting.proposals.length===2, 'meeting brings two proposals'); BE.resolveBoardMeeting(s,{0:true}); } }
+  let met=0; for (let i=0;i<12;i++){ BE.autoDecide(s,'balanced'); if (s.boardMeeting) met++; const r=BE.endMonth(s); if (r.boardMeeting){ ok(!!s.boardMeeting && s.boardMeeting.proposals.length===3 && new Set(s.boardMeeting.proposals.map(c=>c.kind)).size===3, 'meeting brings three different proposals'); BE.resolveBoardMeeting(s,{0:true}); } }
   ok(p.board.log.length>=3 && p.board.hist.length>=3, 'quarterly meetings happen');
   const c=BE.boardConf(s); ok(c>=0 && c<=100, 'confidence stays in range');
   p.cash+=1e6; p.books.equityIn+=1e6; const n=p.board.members.length, ap=BE.appointDirector(s,0); ok(ap.ok && p.board.members.length===n+1, 'appoint an independent director');

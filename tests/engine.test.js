@@ -28,6 +28,16 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
 { const s = BE.newGame({seed:'save'}); for(let i=0;i<10;i++){ BE.autoDecide(s,'cheap'); BE.endMonth(s); }
   const s2 = BE.deserialize(BE.serialize(s)); BE.autoDecide(s,'cheap'); BE.autoDecide(s2,'cheap'); BE.endMonth(s); BE.endMonth(s2);
   ok(BE.serialize(s)===BE.serialize(s2), 'save/load round trip continues identically'); }
+// 4b. Compressed saves: exact round trip, plain JSON still loads, damage and newer versions are refused
+{ const s = BE.newGame({seed:'pack'}); for(let i=0;i<14;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  const raw=BE.serialize(s), z=BE.packSave(s);
+  ok(z.startsWith(BE.PACK_TAG) && z.length < raw.length*0.35, 'packed save is under 35% of the JSON ('+(z.length/raw.length*100).toFixed(0)+'%)');
+  ok(BE.serialize(BE.deserialize(z))===raw, 'packed save loads back exactly');
+  ok(BE.serialize(BE.deserialize(raw))===raw, 'plain JSON saves still load');
+  ok(![...z].some(ch=>{ const c=ch.charCodeAt(0); return c<32 || (c>=0xD800 && c<=0xDFFF); }), 'packed save is valid text for browser storage');
+  let threw=false; try{ BE.deserialize(z.slice(0, z.length>>1)); }catch(e){ threw=true; } ok(threw, 'a truncated save is refused, not half-loaded');
+  threw=false; try{ BE.deserialize(JSON.stringify(Object.assign({}, s, {version:BE.SAVE_VERSION+1}))); }catch(e){ threw=/newer/.test(e.message); } ok(threw, 'a save from a newer version is refused');
+  for (const t of ['', 'a', 'aaaaaaaaaaaaaaaa', 'héllo ☕ 🚀 {"x":[1,2,3]}', 'ab'.repeat(5000)]) ok(BE.lzUnpack(BE.lzPack(t))===t, 'codec round trip: '+JSON.stringify(t.slice(0,12))); }
 
 // 5. Version-1 saves migrate and keep running cleanly
 { const s = BE.newGame({seed:'v1'}); for(let i=0;i<10;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }

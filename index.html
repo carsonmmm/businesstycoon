@@ -224,6 +224,13 @@ table.compact td{white-space:nowrap}
 /* Modal */
 #modal{position:fixed;inset:0;background:rgba(28,35,33,.45);display:none;align-items:center;justify-content:center;z-index:50;backdrop-filter:blur(2px)}
 #modal.on{display:flex}
+#modalbox:focus,#modalbox:focus-visible{outline:none}
+#topbar .stat.cash{position:relative}
+.cpop{position:absolute;left:-4px;top:100%;margin-top:3px;padding:1px 7px;border-radius:6px;background:var(--panel);border:1px solid var(--line2);box-shadow:0 4px 14px rgba(0,0,0,.12);
+  font:600 12px var(--mono);white-space:nowrap;pointer-events:none;z-index:6;animation:cpop 2.1s cubic-bezier(.34,1.56,.64,1) both}
+.cpop.good{color:var(--good)} .cpop.bad{color:var(--bad)} .cpop.big{font-size:13px;animation-duration:2.6s;border-color:currentColor}
+@keyframes cpop{0%{opacity:0;transform:translateY(8px) scale(.85)}12%{opacity:1;transform:translateY(0) scale(1)}78%{opacity:1;transform:translateY(-3px)}100%{opacity:0;transform:translateY(-9px)}}
+.cpop.still,html[data-motion=reduce] .cpop{animation:none!important;opacity:1}
 #modal .box{background:var(--panel);border:1px solid var(--line2);border-radius:12px;width:720px;max-width:94vw;max-height:90vh;overflow:auto;box-shadow:0 24px 60px rgba(28,35,33,.25)}
 #modal .box.wide{width:1040px}
 #modal .box.wide .bp-col{position:static}
@@ -231,6 +238,8 @@ table.compact td{white-space:nowrap}
 #modal .hd .k{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--accent);font-weight:700}
 #modal .bd{padding:18px 22px}
 #modal .ft{padding:14px 22px;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:flex-end;align-items:center}
+/* a tall dialog scrolls under its buttons: the button row stays at the bottom of the box on short screens */
+#modal .ft{position:sticky;bottom:0;background:var(--panel);z-index:2}
 .big3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
 .big3 .b{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:12px}
 .big3 .b .l{font-size:12px;text-transform:uppercase;color:var(--muted);letter-spacing:.08em}
@@ -258,6 +267,8 @@ svg text{fill:var(--muted);font:12px var(--mono)}
 #setup{position:fixed;inset:0;background:radial-gradient(1200px 600px at 70% -10%,#fffdf8 0%,var(--bg) 60%);z-index:40;overflow:auto;display:none}
 #setup.on{display:block}
 #setup .wrap{max-width:980px;margin:0 auto;padding:48px 24px}
+/* the summary with Back / Next follows the player down long setup steps such as the industry list */
+#su-preview{position:sticky;bottom:12px;z-index:3;box-shadow:0 10px 30px rgba(28,35,33,.16)}
 #setup .title{font-size:44px;font-weight:800;letter-spacing:-.03em}
 #setup .title span{color:var(--accent)}
 #setup .tag2{color:var(--muted);margin:6px 0 28px;font-size:15px}
@@ -298,6 +309,8 @@ button.swatch{padding:0} .swatch.sm{width:22px;height:22px}
 .field > label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-weight:600}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
 .slot.cur{border-color:var(--accent)}
+.stmeter{margin:0 0 12px}.stmeter .bar{display:flex;height:8px;border-radius:4px;background:var(--bg2);overflow:hidden;border:1px solid var(--line2)}
+.stmeter .bar span{background:var(--accent)}.stmeter .bar span.o{background:var(--muted);opacity:.5}
 .slot{border:1px solid var(--line2);border-radius:8px;padding:10px;background:var(--panel);font-size:12px}
 .slot .t{font-weight:600;font-size:13px}
 
@@ -887,10 +900,17 @@ const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov
 function fmtMoney(v){
   if (v==null || !isFinite(v)) return '—';
   const a=Math.abs(v), s=v<0?'-':'';
-  if (a>=1e9) return s+'$'+(a/1e9).toFixed(2)+'B';
-  if (a>=1e6) return s+'$'+(a/1e6).toFixed(a>=1e8?0:(a>=1e7?1:2)).replace(/\.?0+$/,m=>m.includes('.')?'':m)+'M';
-  if (a>=1e3) return s+'$'+(a/1e3).toFixed(a>=1e5?0:1)+'K';
-  return s+'$'+Math.round(a);
+  if (a<999.5) return s+'$'+Math.round(a);
+  // Round first, then pick the unit: 999,950 is $1.00M, never "$1000K".
+  const UNITS=[[1e3,'K',x=>x<100?1:0],[1e6,'M',x=>x<10?2:x<100?1:0],[1e9,'B',x=>x<100?2:x<1000?1:0],[1e12,'T',x=>x<100?2:x<1000?1:0]];
+  for (let i=0;i<UNITS.length;i++){
+    const [d,u,decOf]=UNITS[i], x=a/d;
+    let str=x.toFixed(decOf(x)); str=(+str).toFixed(decOf(+str));
+    if (+str>=1000 && i<UNITS.length-1) continue;
+    if (u==='M') str=str.replace(/\.?0+$/,m=>m.includes('.')?'':m);
+    if (+str>=1000) str=Math.round(+str).toLocaleString('en-US');
+    return s+'$'+str+u;
+  }
 }
 function fmtFull(v){
   if (v==null || !isFinite(v)) return '—';
@@ -12583,6 +12603,72 @@ function balanceReport(games, months, bots){
 }
 
 /* ------------------------------ SAVE -------------------------------- */
+/* Save compression. Saves of long games pass 2 MB of JSON, and every site on one github.io domain shares about 5 MB of
+   browser storage. An LZ dictionary coder packs 15 bits into each stored character (codes 32-32799, never a surrogate),
+   which cuts a save to roughly a fifth. Packed saves start with PACK_TAG; plain JSON (older saves, exports, pastes) still loads. */
+const PACK_TAG='BEZ1';
+function lzPack(src){
+  const single=new Map(), litOf=[], fresh=new Set(), out=[];
+  // open-addressing hash table of (prefix code, character) -> code, in typed arrays
+  let cap=1<<12; while (cap<src.length*2) cap<<=1; cap=Math.min(cap,1<<25);
+  let mask=cap-1, kw=new Int32Array(cap).fill(-1), kc=new Uint16Array(cap), kv=new Int32Array(cap), used=0;
+  const slot=(a,c)=>{ let h=(Math.imul(a,0x9E3779B1)^Math.imul(c,0x85EBCA77))&mask; while (kw[h]!==-1 && (kw[h]!==a || kc[h]!==c)) h=(h+1)&mask; return h; };
+  const rehash=()=>{ const ow=kw, oc=kc, ov=kv; cap<<=1; mask=cap-1; kw=new Int32Array(cap).fill(-1); kc=new Uint16Array(cap); kv=new Int32Array(cap);
+    for (let i=0;i<ow.length;i++) if (ow[i]!==-1){ const h=slot(ow[i],oc[i]); kw[h]=ow[i]; kc[h]=oc[i]; kv[h]=ov[i]; } };
+  let w=-1, enlarge=2, size=3, nbits=2, val=0, pos=0;
+  const bit=b=>{ val=(val<<1)|b; if (pos===14){ out.push(String.fromCharCode(val+32)); val=0; pos=0; } else pos++; };
+  const bitsLE=(v,n)=>{ for (let i=0;i<n;i++){ bit(v&1); v>>=1; } };
+  const grow=()=>{ if (--enlarge===0){ enlarge=1<<nbits; nbits++; } };
+  const emit=code=>{
+    if (fresh.has(code)){
+      const cc=litOf[code];
+      if (cc<256){ bitsLE(0,nbits); bitsLE(cc,8); } else { bitsLE(1,nbits); bitsLE(cc,16); }
+      grow(); fresh.delete(code);
+    } else bitsLE(code,nbits);
+    grow();
+  };
+  for (let i=0;i<src.length;i++){
+    const cc=src.charCodeAt(i);
+    let cCode=single.get(cc);
+    if (cCode===undefined){ cCode=size++; single.set(cc,cCode); litOf[cCode]=cc; fresh.add(cCode); }
+    if (w<0){ w=cCode; continue; }
+    const h=slot(w,cc);
+    if (kw[h]!==-1) w=kv[h];
+    else { emit(w); kw[h]=w; kc[h]=cc; kv[h]=size++; w=cCode; if (++used*2>cap) rehash(); }
+  }
+  if (w>=0) emit(w);
+  bitsLE(2,nbits);
+  for (;;){ val<<=1; if (pos===14){ out.push(String.fromCharCode(val+32)); break; } pos++; }
+  return out.join('');
+}
+function lzUnpack(z){
+  const len=z.length; if (!len) return '';
+  const dict=[0,1,2], out=[];
+  let enlarge=4, size=4, nbits=3, val=z.charCodeAt(0)-32, pos=16384, idx=1;
+  const read=n=>{ let b=0; for (let p=0;p<n;p++){ const r=val&pos; pos>>=1; if (pos===0){ pos=16384; val=z.charCodeAt(idx++)-32; } if (r) b|=1<<p; } return b; };
+  let c;
+  switch (read(2)){ case 0: c=String.fromCharCode(read(8)); break; case 1: c=String.fromCharCode(read(16)); break; default: return ''; }
+  dict[3]=c; let w=c; out.push(c);
+  for (;;){
+    if (idx>len+1) throw new Error('save data is cut short');
+    let code=read(nbits);
+    if (code===0){ dict[size++]=String.fromCharCode(read(8)); code=size-1; enlarge--; }
+    else if (code===1){ dict[size++]=String.fromCharCode(read(16)); code=size-1; enlarge--; }
+    else if (code===2) return out.join('');
+    if (enlarge===0){ enlarge=1<<nbits; nbits++; }
+    let entry;
+    if (code<size && dict[code]!==undefined && code>2) entry=dict[code];
+    else if (code===size) entry=w+w[0];
+    else throw new Error('save data is damaged');
+    out.push(entry);
+    dict[size++]=w+entry[0];
+    enlarge--; w=entry;
+    if (enlarge===0){ enlarge=1<<nbits; nbits++; }
+  }
+}
+const SAVE_VERSION=5;
+function packSave(s){ return PACK_TAG+lzPack(JSON.stringify(s)); }
+function unpackSave(str){ str=String(str||'').trim(); return str.startsWith(PACK_TAG) ? lzUnpack(str.slice(PACK_TAG.length)) : str; }
 function serialize(s){ return JSON.stringify(s); }
 function migrate1to2(s){
   s.pool=[]; s.nextPid=1;
@@ -12616,8 +12702,9 @@ function migrate3to4(s){
   s.version=4;
 }
 function deserialize(str){
-  const s = JSON.parse(str);
+  const s = JSON.parse(unpackSave(str));
   if (!s || !s.version || !Array.isArray(s.companies)) throw new Error('Not a Business Empire save');
+  if (s.version>SAVE_VERSION) throw new Error('this save comes from a newer version of the game. Reload the page to update, then try again');
   if (s.version===1) migrate1to2(s);
   if (s.version===2) migrate2to3(s);
   if (s.version===3) migrate3to4(s);
@@ -12640,6 +12727,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // people & finance
   TRAITS, RATING_KEYS, RATING_NAMES, EXEC_ROLES, EXEC_IDS, BENEFITS, RATINGS, avgR, mgrFx, effRatings, cultureParts, quitRate,
   benefitCost, mgrMarketSalary, execMarketSalary, interview, recruitSearch, hireManager, hireExec, fireManager, fireExec, giveRaise,
+  PACK_TAG, SAVE_VERSION, lzPack, lzUnpack, packSave, unpackSave,
   ANGEL_PREMIUM, isAngel, angelOf, angelPrice, angelBuyWhy, buyOutAngel,
   SIS_PRICE, SIS_FOCUS, sisOf, sisUnitCost, sisUnitRev, sisSetup, sisUnitName, sisMaxUnits, sisWhy, startSister, sisOpenWhy, sisOpenUnit, sisCloseUnit, setSister, sisExec, sisMgrCost, sisValue, sisMonth, sellSister, sisToDivision,
   DIV_ECON, DIV_STRATS, holdingsOn, divSeed, divValue, divisionsValue, divTargets, buyDivision, startDivision, divOf, presCands, hirePresident, setDivStrategy, fundDivision, sellDivision,
@@ -12755,13 +12843,44 @@ function drop(k){ try{ localStorage.removeItem(KEY+k); }catch(e){} }
 const SLOTS=['slot1','slot2','slot3','slot4','slot5'];
 let curSlot=null;
 function saveTo(slot){ if(!S) return false; if (slot==='auto'){ if(!curSlot) curSlot=freeSlot()||'slot1'; slot=curSlot; }
-  const ok = store(slot, BE.serialize(S)); store(slot+'.meta', JSON.stringify(BE.saveMeta(S))); if (slot===curSlot) store('last', slot); return ok; }
+  let data=null; try{ data=BE.packSave(S); }catch(e){ console.warn('save failed',e); }
+  const put=()=> data!=null && store(slot, data) && store(slot+'.meta', JSON.stringify(BE.saveMeta(S)));
+  let ok=put();
+  if (!ok && data!=null && load('backup')){ drop('backup'); drop('backup.meta'); ok=put(); }   // the yearly backup is the first thing to give up
+  if (slot===curSlot){ if (ok){ store('last', slot); yearlyBackup(slot,data); } saveState(ok); }
+  return ok; }
+/* Saves are compressed (BE.packSave), but browsers still cap storage at about 5 MB for the whole site.
+   A failed save is never silent: the top bar shows it and the first failure opens the Saves window. */
+let saveBroken=false, saveWarned=false;
+function saveState(ok){
+  if (ok===!saveBroken) return;
+  saveBroken=!ok;
+  try{ if (S && !$('#setup').classList.contains('on')) renderTopbar(); }catch(e){}
+  if (ok) toast('Saving works again.');
+  else if (!saveWarned){ saveWarned=true; setTimeout(()=>{ if (!modalOpen()) showSaves(false,true); else toast('⚠ Your game could not be saved: browser storage is full. Open Saves to free space.'); },60); }
+}
+// One spare copy of the game being played, refreshed each January: a fallback if the slot itself is ever damaged.
+function yearlyBackup(slot,data){
+  if (S.t%12!==0) return; const bm=metaGet('backup.meta',null); if (bm && bm.slot===slot && bm.t===S.t) return;
+  if (store('backup', data)) metaSet('backup.meta', {slot, t:S.t, date:dateLabel(S), name:P().name, savedAt:Date.now()}); else { drop('backup'); drop('backup.meta'); }
+}
+function bytesOf(k){ const v=load(k); return v ? (k.length+v.length)*2 : 0; }
+function storageUse(){ let mine=0, other=0;
+  try{ for (let i=0;i<localStorage.length;i++){ const k=localStorage.key(i), n=(k.length+(localStorage.getItem(k)||'').length)*2; if (k.startsWith(KEY)) mine+=n; else other+=n; } }catch(e){}
+  return {mine, other}; }
+const fmtMB=b=> b>=1e6 ? (b/1048576).toFixed(1)+' MB' : Math.max(1,Math.round(b/1024))+' KB';
 function metaOf(slot){ if (slot==='auto') slot=curSlot||load('last'); if (!slot) return null; try{ return JSON.parse(load(slot+'.meta')||'null'); }catch(e){ return null; } }
 function freeSlot(){ return SLOTS.find(k=>!load(k))||null; }
 function lastSlot(){ const k=load('last'); return k&&load(k) ? k : SLOTS.filter(k=>metaOf(k)).sort((a,b)=>metaOf(b).savedAt-metaOf(a).savedAt)[0]||null; }
 function loadFrom(slot){ if (slot==='auto') slot=lastSlot(); const raw=slot&&load(slot); if(!raw) return false;
-  try{ S=BE.deserialize(raw); curSlot=slot; store('last',slot); startPlaying(); return true; }catch(e){ toast('Could not load that save: '+e.message); return false; } }
-function dropSlot(slot){ drop(slot); drop(slot+'.meta'); if (load('last')===slot) drop('last'); if (curSlot===slot && !S) curSlot=null; }
+  try{ S=BE.deserialize(raw); curSlot=slot; store('last',slot); startPlaying(); return true; }
+  catch(e){ const bm=metaGet('backup.meta',null);
+    if (bm && bm.slot===slot && load('backup')){ askConfirm('This save could not be loaded',`The game in Slot ${SLOTS.indexOf(slot)+1} is damaged (${esc(e.message)}). A backup of ${esc(bm.name)} from ${esc(bm.date)} is available. Load it? Anything after that date is lost.`,()=>{
+        try{ S=BE.deserialize(load('backup')); curSlot=slot; store('last',slot); startPlaying(); saveTo('auto'); toast('Backup loaded.'); }catch(e2){ toast('The backup could not be loaded either: '+e2.message); } },'Load backup'); }
+    else toast('Could not load that save: '+e.message);
+    return false; } }
+function dropSlot(slot){ drop(slot); drop(slot+'.meta'); if (load('last')===slot) drop('last'); if (curSlot===slot && !S) curSlot=null;
+  const bm=metaGet('backup.meta',null); if (bm && bm.slot===slot){ drop('backup'); drop('backup.meta'); } }
 /* Run cb(slot) with a free slot, or ask which saved game to replace when all five are full. */
 function withSlot(cb, verb){ const k=freeSlot(); if (k){ cb(k); return; }
   openModal(`<div class="hd"><div class="k">Saves</div><h2>All five slots are full</h2></div>
@@ -12769,6 +12888,8 @@ function withSlot(cb, verb){ const k=freeSlot(); if (k){ cb(k); return; }
     <div class="ft"><button class="btn" data-act="close">Cancel</button></div>`, {closable:true});
   slotPickCb=k2=>{ closeModalSilently(); dropSlot(k2); cb(k2); }; }
 let slotPickCb=null;
+/* Saves from before v1.27 are plain JSON: pack them in the background to free storage. The JSON is kept exactly. */
+setTimeout(function packOldSaves(){ for (const k of SLOTS.concat(['backup'])){ const raw=load(k); if (raw && raw[0]==='{'){ try{ JSON.parse(raw); store(k, BE.PACK_TAG+BE.lzPack(raw)); }catch(e){} setTimeout(packOldSaves,50); return; } } },1500);
 /* Older versions kept one autosave plus three manual slots: move the autosave into a free slot. */
 (function migrateSaves(){ const raw=load('auto'); if (!raw) return; const k=freeSlot();
   if (k){ store(k, raw); const m=load('auto.meta'); if (m) store(k+'.meta', m); store('last', k); drop('auto'); drop('auto.meta'); } })();
@@ -13059,6 +13180,7 @@ function renderTopbar(){
     ${S.mode==='challenge'?`<div class="stat" data-tip="${esc((BE.SCEN[S.scenario]||{}).name||'Challenge')}: ${esc((BE.SCEN[S.scenario]||{}).goal||'')}"><span class="l">Challenge</span><span class="v">${Math.max(0,60-S.t)} mo left</span></div>`:''}
     <div class="stat" data-tip="The business cycle. Expansions last years; recessions shrink demand for everyone.\nConsumer confidence: ${e.confidence}/100\nInflation: ${(e.inflation*1200).toFixed(1)}%/yr"><span class="l">Economy</span><span class="v"><span class="pill ${phCls}">${ph.name}</span></span></div>
     <div class="spacer"></div>
+    ${saveBroken?'<button class="btn sm danger" data-act="savefix" data-tip="Your last save failed: browser storage is full. Click to free space.">⚠ Not saved</button>':''}
     ${S.gameOver?'<span class="pill bad">Game over</span>':`
     ${modeBtn(false)}
     <button class="btn" data-act="sim3" ${blocked?'disabled':''} data-tip="Repeat your current settings for up to 3 months. Stops early for any decision, a big event or a cash warning.">Sim 3<span class="tbwide"> months</span></button>
@@ -15922,9 +16044,19 @@ function renderRankings(){
 }
 
 /* ------------------------------ MODALS ------------------------------ */
-function openModal(html, opts={}){ $('#modalbox').classList.remove('wide'); $('#modalbox').innerHTML=W(html); fitTables($('#modalbox')); fitCharts($('#modalbox')); $('#modal').classList.add('on'); $('#modal').dataset.closable = opts.closable?'1':''; }
+/* Dialog focus: focus moves into each dialog when it opens (its main button, or the dialog itself when there is no safe default,
+   so a decision is never pre-selected), Tab stays inside it, and focus returns to where it was when the last dialog closes. */
+let modalReturn=null;
+function modalFocus(){ const box=$('#modalbox'); if (!modalOpen() || box.contains(document.activeElement) && document.activeElement!==box) return;
+  const b=box.querySelector('.ft .btn.primary:not([disabled])'); (b||box).focus({preventScroll:true}); }
+function openModal(html, opts={}){ if (!modalOpen()){ const a=document.activeElement; modalReturn = a && a!==document.body ? a : null; }
+  const box=$('#modalbox'); box.classList.remove('wide'); box.innerHTML=W(html); fitTables(box); fitCharts(box); $('#modal').classList.add('on'); $('#modal').dataset.closable = opts.closable?'1':'';
+  box.setAttribute('role','dialog'); box.setAttribute('aria-modal','true'); box.tabIndex=-1;
+  const h=box.querySelector('.hd h2'); if (h){ h.id='modal-title'; box.setAttribute('aria-labelledby','modal-title'); } else box.removeAttribute('aria-labelledby');
+  requestAnimationFrame(modalFocus); }
+function modalRestore(){ requestAnimationFrame(()=>{ if (modalOpen()) return; const r=modalReturn; modalReturn=null; if (r && r.isConnected && !r.disabled) r.focus({preventScroll:true}); }); }
 let rvShownFor=null;
-function closeModal(){ $('#modal').classList.remove('on'); $('#modalbox').innerHTML=''; $('#modalbox').classList.remove('wide'); const next=modalQueue.shift(); if (next){ next(); return; }
+function closeModal(){ $('#modal').classList.remove('on'); $('#modalbox').innerHTML=''; $('#modalbox').classList.remove('wide'); modalRestore(); const next=modalQueue.shift(); if (next){ next(); return; }
   /* the yearly executive review opens once the month's other pop-ups and decisions are done */
   if (S && S.execReview && rvShownFor!==S.execReview.t && !S.pendingDecisions.length && !S.gameOver && !modalOpen()){ rvShownFor=S.execReview.t; showExecReview(); return; }
   /* so does a quarterly board meeting */
@@ -16030,26 +16162,37 @@ document.addEventListener('click', e=>{ const b=e.target.closest('[data-cfont],[
 });
 /* ------------------------------ SOUND ------------------------------ */
 // Everything is synthesized with Web Audio: no files to load. Browsers only allow sound after a click, so the context starts on the first one.
-const SND = {ctx:null, amb:null, lastDec:null};
-function sndCtx(){ if (!SND.ctx){ const AC=window.AudioContext||window.webkitAudioContext; if (!AC) return null; try{ SND.ctx=new AC(); }catch(e){ return null; } }
-  if (SND.ctx.state==='suspended') SND.ctx.resume().catch(()=>{}); return SND.ctx; }
+const SND = {ctx:null, amb:null, lastDec:null, out:null};
+/* Bus layout: every sound -> master gain -> limiter -> speakers, so overlapping effects never clip.
+   Sliders are squared before use (equal steps sound like equal changes); the factors keep the default volumes as before. */
+const sndGain=(slider,k)=> Math.pow(Math.max(0,Math.min(100,slider))/100,2)*k;
+function sndCtx(){ if (!SND.ctx){ const AC=window.AudioContext||window.webkitAudioContext; if (!AC) return null;
+    try{ SND.ctx=new AC(); const c=SND.ctx, lim=c.createDynamicsCompressor(), m=c.createGain();
+      lim.threshold.value=-6; lim.knee.value=6; lim.ratio.value=12; lim.attack.value=0.003; lim.release.value=0.25; m.gain.value=0.9;
+      m.connect(lim).connect(c.destination); SND.out=m; }catch(e){ return null; } }
+  if (SND.ctx.state==='suspended' && !document.hidden) SND.ctx.resume().catch(()=>{}); return SND.ctx; }
+const sndOut=c=> SND.out||c.destination;
+const jit=(x,p)=> x*(1+(Math.random()*2-1)*p);   // small random variation so a repeated sound never plays identically
+// A hidden tab goes quiet (and wakes up when it comes back), so the room hum never plays from a background tab.
+document.addEventListener('visibilitychange', ()=>{ const c=SND.ctx; if (!c) return; if (document.hidden) c.suspend().catch(()=>{}); else if (SET.sound) c.resume().catch(()=>{}); });
 function tone(c,freq,t,dur,vol,type='sine'){ const o=c.createOscillator(), g=c.createGain(); o.type=type; o.frequency.setValueAtTime(freq,t);
-  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002,vol),t+0.008); g.gain.exponentialRampToValueAtTime(0.0001,t+dur); o.connect(g).connect(c.destination); o.start(t); o.stop(t+dur+0.05); }
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002,vol),t+0.008); g.gain.exponentialRampToValueAtTime(0.0001,t+dur); o.connect(g).connect(sndOut(c)); o.start(t); o.stop(t+dur+0.05); }
 function noiseBurst(c,t,dur,vol,freq){ const n=Math.floor(c.sampleRate*dur), buf=c.createBuffer(1,n,c.sampleRate), d=buf.getChannelData(0); for (let i=0;i<n;i++) d[i]=(Math.random()*2-1)*(1-i/n);
-  const src=c.createBufferSource(), f=c.createBiquadFilter(), g=c.createGain(); src.buffer=buf; f.type='bandpass'; f.frequency.value=freq; f.Q.value=0.8; g.gain.value=vol; src.connect(f).connect(g).connect(c.destination); src.start(t); }
-function playRegister(test){ if ((!SET.sound && !test) || !SET.vReg) return; const c=sndCtx(); if (!c) return; const v=SET.vReg/100*0.3, t=c.currentTime+0.02;
-  noiseBurst(c,t,0.07,v*1.6,900); tone(c,1400,t+0.03,0.06,v*0.5,'square');            // keys and the drawer
-  tone(c,2093,t+0.09,0.9,v); tone(c,2637,t+0.09,0.8,v*0.7); tone(c,4186,t+0.09,0.5,v*0.25); }   // the bell: ka-ching
-function playBell(test){ if ((!SET.sound && !test) || !SET.vBell) return; const c=sndCtx(); if (!c) return; const v=SET.vBell/100*0.25, t=c.currentTime+0.02;
+  const src=c.createBufferSource(), f=c.createBiquadFilter(), g=c.createGain(); src.buffer=buf; f.type='bandpass'; f.frequency.value=freq; f.Q.value=0.8; g.gain.value=vol; src.connect(f).connect(g).connect(sndOut(c)); src.start(t); }
+function playRegister(test, mood){ if ((!SET.sound && !test) || !SET.vReg) return; const c=sndCtx(); if (!c) return; const v=jit(sndGain(SET.vReg,0.5),0.08), t=c.currentTime+0.02, pt=jit(1,0.03);
+  if (mood==='loss'){ noiseBurst(c,t,jit(0.09,0.15),v*1.4,jit(420,0.15)); tone(c,196*pt,t+0.04,0.32,v*0.9,'triangle'); tone(c,147*pt,t+0.12,0.4,v*0.6,'triangle'); return; }   // a losing month: the drawer thuds shut, no bell
+  noiseBurst(c,t,jit(0.07,0.15),v*1.6,jit(900,0.15)); tone(c,1400*pt,t+0.03,0.06,v*0.5,'square');            // keys and the drawer
+  tone(c,2093*pt,t+0.09,0.9,v); tone(c,2637*pt,t+0.09,0.8,v*0.7); tone(c,4186*pt,t+0.09,0.5,v*0.25); }   // the bell: ka-ching
+function playBell(test){ if ((!SET.sound && !test) || !SET.vBell) return; const c=sndCtx(); if (!c) return; const v=sndGain(SET.vBell,0.5), t=c.currentTime+0.02;
   tone(c,880,t,1.4,v); tone(c,1760,t,0.9,v*0.35); tone(c,2640,t,0.5,v*0.12); }
 function ambUpdate(){ const want=SET.sound && SET.vAmb>0 && typeof S!=='undefined' && S && !document.querySelector('#setup.on');
   if (!want){ if (SND.amb){ try{ SND.amb.src.stop(); }catch(e){} clearInterval(SND.amb.tick); SND.amb=null; } return; }
-  const c=sndCtx(); if (!c) return; const vol=SET.vAmb/100*0.05;
+  const c=sndCtx(); if (!c) return; const vol=sndGain(SET.vAmb,0.25);
   if (SND.amb){ SND.amb.g.gain.setTargetAtTime(vol,c.currentTime,0.3); SND.amb.vol=vol; return; }
   const n=c.sampleRate*4, buf=c.createBuffer(1,n,c.sampleRate), d=buf.getChannelData(0); let last=0;
   for (let i=0;i<n;i++){ last=(last+0.02*(Math.random()*2-1))/1.02; d[i]=last*3.5; }      // brown noise: a soft room hum
   const src=c.createBufferSource(), f=c.createBiquadFilter(), g=c.createGain(); src.buffer=buf; src.loop=true; f.type='lowpass'; f.frequency.value=420; g.gain.value=vol;
-  src.connect(f).connect(g).connect(c.destination); src.start();
+  src.connect(f).connect(g).connect(sndOut(c)); src.start();
   SND.amb={src,g,vol, tick:setInterval(()=>{ if (!SND.amb || document.hidden) return; const t=c.currentTime; tone(c,3200,t,0.025,SND.amb.vol*0.35,'triangle'); },1000)}; }
 document.addEventListener('pointerdown', ()=>{ if (SET.sound){ sndCtx(); ambUpdate(); } });
 
@@ -16203,7 +16346,7 @@ document.addEventListener('click', e=>{ const b=e.target.closest('[data-set],[da
 function countUp(){
   $$('[data-count]').forEach(el=>{
     const to=+el.dataset.count, txt=el.textContent;
-    if (!SET.countUp){ el.textContent=fmtMoney(to); return; } const from = parseMoney(txt);
+    if (!SET.countUp || lowMotion()){ el.textContent=fmtMoney(to); return; } const from = parseMoney(txt);
     const t0=performance.now(), dur=700;
     const step=now=>{ const k=Math.min(1,(now-t0)/dur), e=1-Math.pow(1-k,3); el.textContent=fmtMoney(from+(to-from)*e); if(k<1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
@@ -16413,9 +16556,7 @@ function doEndMonth(force){
   const rv = BE.endMonth(S);
   const ms = performance.now()-t0;
   if (DEBUG) S._lastMs = ms;
-  saveTo('auto');
-  renderAll(); animateTop(before);
-  playRegister();
+  renderAll(); animateTop(before); saveSoon(); monthFeel(before);
   if (rv.gameOver) { showReview(rv); modalQueue.push(showGameOver); return; }
   showReview(rv);
   if (S.crisis && S.crisis.start===S.t-1) modalQueue.push(showCrisis);
@@ -16434,14 +16575,34 @@ function doSim3(){
     if (S.execReview){ why='executive reviews'; break; }
     if (S.boardMeeting){ why='board meeting'; break; }
   }
-  saveTo('auto'); renderAll(); animateTop(before); playRegister();
+  renderAll(); animateTop(before); saveSoon(); monthFeel(before);
   showReview(rv, `simulated ${n} month${n>1?'s':''}${why?' · stopped: '+why:''}`);
   if (rv.gameOver) modalQueue.push(showGameOver);
+}
+/* Month-end feedback in tiers (game feel): small every month, a number pop by Cash and a sound that matches the result;
+   medium for a record month; large (confetti) for milestones. Reduced motion keeps the information and drops the movement. */
+let recordAt={seed:null,t:-99};
+const lowMotion=()=> SET.motion==='reduce' || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+function monthFeel(before){
+  const p=P(), h=hist(), last=h[h.length-1]; if (!last) return;
+  const prevBest=h.length>1 ? Math.max(...h.slice(0,-1).map(x=>x.rev||0)) : 0;
+  // a record is news only for an established, profitable company, and at most twice a year
+  const record = h.length>=12 && last.ni>0 && last.rev>prevBest && !(recordAt.seed===S.seed && S.t-recordAt.t<6);
+  if (record) recordAt={seed:S.seed, t:S.t};
+  cashPop(p.cash-before.cash, record);
+  playRegister(false, last.ni<0 ? 'loss' : 'gain');
+}
+function cashPop(delta, record){
+  const host=$('#topbar .stat.cash'); if (!host || !isFinite(delta) || Math.abs(delta)<1) return;
+  host.querySelectorAll('.cpop').forEach(x=>x.remove());
+  const el=document.createElement('span'); el.className='cpop '+(delta>=0?'good':'bad')+(record?' big':'')+(lowMotion()?' still':'');
+  el.textContent=(delta>=0?'+':'−')+fmtMoney(Math.abs(delta))+(record?' · record month':''); el.setAttribute('aria-hidden','true');
+  host.appendChild(el); setTimeout(()=>el.remove(), record?2600:2100);
 }
 function animateTop(before){
   const p=P();
   [['#tb-cash',before.cash,p.cash],['#tb-val',before.val,p.valuation]].forEach(([q,a,b])=>{
-    const el=$(q); if(!el) return; const t0=performance.now();
+    const el=$(q); if(!el) return; if (!SET.countUp || lowMotion()){ el.textContent=fmtMoney(b); return; } const t0=performance.now();
     const step=now=>{ const k=Math.min(1,(now-t0)/700), e=1-Math.pow(1-k,3); el.textContent=fmtMoney(a+(b-a)*e); if(k<1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   });
@@ -16449,7 +16610,7 @@ function animateTop(before){
 
 /* ------------------------------ CONFETTI ---------------------------- */
 function confetti(){
-  if (!SET.celebrate) return;
+  if (!SET.celebrate || lowMotion()) return;
   const cv=$('#confetti'), ctx=cv.getContext('2d'); cv.width=innerWidth; cv.height=innerHeight;
   const cols=[P().color,'#2fbf71','#f0b429','#4aa3ff','#ec6cb9','#fff'];
   const parts=Array.from({length:160},()=>({x:innerWidth/2,y:innerHeight/3,vx:(Math.random()-0.5)*14,vy:-Math.random()*12-4,r:Math.random()*6+3,c:cols[Math.floor(Math.random()*cols.length)],a:Math.random()*6,va:(Math.random()-0.5)*0.4}));
@@ -16462,17 +16623,20 @@ function confetti(){
 
 /* ------------------------------ SAVE / LOAD UI ---------------------- */
 function slotCard(k,i,btns){ const m=metaOf(k), playing=S&&k===curSlot&&!$('#setup').classList.contains('on');
-  return `<div class="slot${playing?' cur':''}"><div class="t">Slot ${i+1}${playing?' <span class="pill">Playing</span>':''}${m&&m.over?' <span class="pill dim">Finished</span>':''}</div>${m?`<div class="row" style="gap:6px;margin:6px 0"><span style="width:10px;height:10px;border-radius:2px;background:${esc(m.color)}"></span><b>${esc(m.name)}</b></div><div class="dim">${esc(m.industry)} · ${esc(m.date)}</div><div class="mono">${fmtMoney(m.valuation)}</div><div class="dim" style="font-size:12px">Saved ${esc(new Date(m.savedAt).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</div>`:'<div class="dim" style="margin:6px 0">Empty</div>'}
+  return `<div class="slot${playing?' cur':''}"><div class="t">Slot ${i+1}${playing?' <span class="pill">Playing</span>':''}${m&&m.over?' <span class="pill dim">Finished</span>':''}</div>${m?`<div class="row" style="gap:6px;margin:6px 0"><span style="width:10px;height:10px;border-radius:2px;background:${esc(m.color)}"></span><b>${esc(m.name)}</b></div><div class="dim">${esc(m.industry)} · ${esc(m.date)}</div><div class="mono">${fmtMoney(m.valuation)}</div><div class="dim" style="font-size:12px">Saved ${esc(new Date(m.savedAt).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))} · ${fmtMB(bytesOf(k))}</div>`:'<div class="dim" style="margin:6px 0">Empty</div>'}
     <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${btns}</div></div>`; }
-function showSaves(fromMenu){
+function storageMeter(){ const u=storageUse(), cap=5*1048576, pm=Math.min(100,u.mine/cap*100), po=Math.min(100-pm,u.other/cap*100);
+  return `<div class="stmeter" title="Browsers keep about 5 MB for each site."><div class="bar"><span style="width:${pm.toFixed(1)}%"></span><span class="o" style="width:${po.toFixed(1)}%"></span></div>
+    <div class="dim" style="font-size:12px;margin-top:4px">Storage: ${fmtMB(u.mine)} of about 5 MB used by your saves${u.other>20480?`, ${fmtMB(u.other)} by other pages on this site`:''}.</div></div>`; }
+function showSaves(fromMenu, failed){
   const inGame=S&&!fromMenu;
   const btns=k=>{ const m=metaOf(k), mine=inGame&&k===curSlot; let b='';
     if (inGame && !mine) b+=`<button class="btn sm" data-save="${k}">${m?'Copy over':'Copy here'}</button>`;
     if (m && !mine) b+=`<button class="btn sm" data-load="${k}">Load</button>`;
     if (m && !mine) b+=`<button class="btn sm ghost" data-slotdel="${k}">Delete</button>`;
     return b; };
-  openModal(`<div class="hd"><div class="k">Saves</div><h2>Save slots</h2></div>
-    <div class="bd"><div class="slots">${SLOTS.map((k,i)=>slotCard(k,i,btns(k))).join('')}</div>
+  openModal(`<div class="hd"><div class="k">Saves</div><h2>${failed?'Your game could not be saved':'Save slots'}</h2></div>
+    <div class="bd">${failed||saveBroken?`<div class="alert bad" style="margin:0 0 12px">⚠ The last save failed because this browser's storage for the site is full. Delete a game you no longer need, or export this one to a file. The game tries again every month.</div>`:''}${storageMeter()}<div class="slots">${SLOTS.map((k,i)=>slotCard(k,i,btns(k))).join('')}</div>
     <div class="row" style="margin-top:16px;gap:8px;flex-wrap:wrap">${inGame?'<button class="btn" data-act="export">Export save (.json)</button><button class="btn" data-act="copysave">Copy save</button>':''}<button class="btn" data-act="pastesave">Paste save</button><label class="btn" style="cursor:pointer">Import file<input type="file" accept=".json,application/json" id="importfile" style="display:none"></label></div>
     <p class="hint">You can keep up to five games. Each one autosaves to its own slot every month. ${inGame?'<b>Copy here</b> saves a snapshot of this game in another slot, so you can come back to this point later. You keep playing in your own slot.':''} Export a file (or copy the save text) to move a save between browsers or keep a backup.</p></div>
     <div class="ft"><button class="btn" data-act="close">Close</button></div>`, {closable:true});
@@ -16534,7 +16698,21 @@ function sandboxStepHTML(){ const SB=BE.SANDBOX, sb=setup.sb;
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.26', title:'Buy out your angel investors', tag:'new', items:[
+  {v:'1.27', title:'Safer saves and a smoother feel', tag:'new', items:[
+    'Saves are now compressed to about a fifth of their size. A long game could reach 2.5 MB, and browsers keep only about 5 MB for a whole site, so a few long careers could quietly stop saving. Older saves are compressed automatically the first time you open this version.',
+    'If a save ever fails, you are told: the top bar shows Not saved and the Saves window opens, so you can free space or export the game.',
+    'The Saves window shows how much storage your games use, and each slot shows its size.',
+    'Each January the game keeps a spare copy of the game you are playing. If that slot is ever damaged, you are offered the backup.',
+    'A save from a newer version of the game is refused with a clear message instead of half loading.',
+    'Money always rounds to the right unit: no more $1000K or $1000M, and very large amounts show in trillions ($1.25T).',
+    'Each month a small pop by Cash shows how much it changed. Record months for an established, profitable company are called out.',
+    'The month-end sound matches the result: a cash register for a profit, a drawer thudding shut for a loss. It varies slightly every time.',
+    'Sound goes through a limiter so effects never crackle, the volume sliders change loudness evenly, and the game goes quiet in a background tab.',
+    'Reduce animation (or your computer\'s setting) now also stops the counting numbers and the confetti.',
+    'Keyboard: dialogs take focus when they open and keep Tab inside, focus returns where it was, and a held key acts only once. A button you reached with Tab now answers Enter instead of ending the month.',
+    'Setup keeps Back and Next on screen on long steps such as the industry list, and dialogs keep their buttons visible on short laptop screens.',
+  ]},
+  {v:'1.26', title:'Buy out your angel investors', items:[
     'Angel investors can now be bought out. In Finance, under Ownership, every angel has a Buy out button while your company is private.',
     'Buy half their stake or all of it. Angels want what the stake is worth plus 25%, and never less than a little more than they put in.',
     'Pay with company cash and the shares are retired, so every other owner\'s slice grows. Or pay with your own money and the shares become yours.',
@@ -16748,6 +16926,9 @@ const PATCH_PLANNED = [
   ['Shareable themes', 'Copy your custom theme as a short code and paste one from a friend.'],
   ['Dashboard layouts', 'Drag the cards on HQ into your own order, and save more than one layout.'],
   ['Spoken alerts', 'Optional: the game reads out decisions and big news, for playing with your eyes on a chart.'],
+  ['Music that follows the business', 'Optional background music in layers: calm in good times, tense in a cash crunch or a recession, with a sting for big wins.'],
+  ['Year in review', 'Each January, a short recap of the year: best and worst months, biggest decisions, and how you rank against your rivals.'],
+  ['Rewind a month', 'Undo the last month once in a while, from the automatic backup. Off in challenges.'],
 ]
 function patchNotesHTML(){
   return `<div class="card" style="margin-bottom:14px"><h3>Coming next <span class="pill warn">planned</span></h3>
@@ -17051,7 +17232,7 @@ document.addEventListener('click', e=>{
   if (d.slotdel){ const k=d.slotdel, m=metaOf(k), fromMenu=$('#setup').classList.contains('on');
     askConfirm('Delete this save?',`Slot ${SLOTS.indexOf(k)+1}: ${esc(m?m.name:'')}. This cannot be undone.`,()=>{ dropSlot(k); if (fromMenu) showMenu(); showSaves(fromMenu); },'Delete'); return; }
   if (d.load){ if (S && curSlot && !$('#setup').classList.contains('on')) saveTo('auto'); closeModalSilently(); loadFrom(d.load); return; }
-  if (d.save){ const k=d.save, go=()=>{ const ok=store(k, BE.serialize(S)) && store(k+'.meta', JSON.stringify(BE.saveMeta(S))); if (ok){ toast('Copy saved to Slot '+(SLOTS.indexOf(k)+1)+'.'); showSaves(); } else toast('Could not save (storage full or blocked).'); };
+  if (d.save){ const k=d.save, go=()=>{ const ok=store(k, BE.packSave(S)) && store(k+'.meta', JSON.stringify(BE.saveMeta(S))); if (ok){ toast('Copy saved to Slot '+(SLOTS.indexOf(k)+1)+'.'); showSaves(); } else { drop(k); drop(k+'.meta'); toast('Could not save the copy: browser storage is full.'); showSaves(); } };
     if (metaOf(k)) askConfirm('Replace this save?',`Slot ${SLOTS.indexOf(k)+1} holds ${esc(metaOf(k).name)}. Copying over it deletes that game.`,go,'Replace'); else go(); return; }
   if (d.opt!=null){ chooseOption(+d.opt); return; }
   if (d.fin){ finPeriod=d.fin; renderScreen(); return; }
@@ -17156,6 +17337,7 @@ document.addEventListener('click', e=>{
     case 'saves': showSaves(false); break;
     case 'saves-menu': showSaves(true); break;
     case 'export': exportSave(); break;
+    case 'savefix': showSaves(false,true); break;
     case 'help': showHelp(); break;
     case 'settings': showSettings(); break;
     case 'mode': toggleMode(); break;
@@ -17184,7 +17366,7 @@ document.addEventListener('click', e=>{
     case 'crisis-ops': closeModalSilently(); go('ops'); break;
   }
 });
-function closeModalSilently(){ modalQueue=[]; $('#modal').classList.remove('on'); }
+function closeModalSilently(){ modalQueue=[]; $('#modal').classList.remove('on'); modalRestore(); }
 document.addEventListener('input', e=>{
   const t=e.target;
   if (t.dataset && t.dataset.ff){ setup.founder.name=t.value.slice(0,30); return; }
@@ -17245,11 +17427,20 @@ document.addEventListener('keydown', e=>{
   if (!S || $('#setup').classList.contains('on')) return;
   if (e.key==='Escape' && modalOpen() && $('#modal').dataset.closable){ closeModal(); return; }
   if (modalOpen()){
-    if ((e.key==='Enter'||e.key===' ') && !inField){ const b=$('#modal .ft .btn.primary'); if (b){ e.preventDefault(); b.click(); } }
+    if (e.key==='Tab'){ const f=[...$('#modalbox').querySelectorAll('button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea,a[href],[tabindex]:not([tabindex="-1"])')].filter(x=>x.offsetParent!==null);
+      if (f.length){ const i=f.indexOf(document.activeElement); if (e.shiftKey ? i<=0 : i===f.length-1 || i<0){ e.preventDefault(); f[e.shiftKey?f.length-1:0].focus(); } } else e.preventDefault();
+      return; }
+    if ((e.key==='Enter'||e.key===' ') && !inField){ if (e.repeat){ e.preventDefault(); return; }   // a held key acts once
+      const fo=document.activeElement, own=fo && fo!==$('#modalbox') && $('#modalbox').contains(fo) && /BUTTON|A|LABEL/.test(fo.tagName);
+      if (own) return;   // a control the player tabbed to answers its own key
+      const b=$('#modal .ft .btn.primary'); e.preventDefault(); if (b) b.click(); }
     return;
   }
   if (inField) return;
-  if (e.key===' '||e.key==='Enter'){ e.preventDefault(); doEndMonth(); return; }
+  if (e.key===' '||e.key==='Enter'){
+    const fo=document.activeElement;   // a control reached with Tab answers its own key; one only clicked with the mouse does not
+    if (fo && fo!==document.body && /BUTTON|A|SUMMARY|LABEL/.test(fo.tagName) && fo.matches(':focus-visible')) return;
+    e.preventDefault(); if (!e.repeat) doEndMonth(); return; }
   const ki=SCREEN_KEYS.indexOf(e.key); if (ki>=0 && ki<SCREENS.length){ go(SCREENS[ki].id); }
 });
 
@@ -17275,6 +17466,8 @@ function renderDebug(){
 /* ------------------------------ BOOT -------------------------------- */
 // Autosave: every month end, plus shortly after any change to decisions, and when the page closes.
 let saveTimer=null;
+// Autosave right after the new month is on screen, so a big save never delays the result.
+function saveSoon(){ clearTimeout(saveTimer); requestAnimationFrame(()=>{ saveTimer=setTimeout(()=>saveTo('auto'),30); }); }
 function softSave(){ if(!S||$('#setup').classList.contains('on')) return; clearTimeout(saveTimer); saveTimer=setTimeout(()=>saveTo('auto'),400); }
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-adv],[data-advhide]'); if (!b) return;
   if (b.dataset.advhide){ BE.adviceHide(S,b.dataset.advhide); softSave(); renderScreen(); return; }

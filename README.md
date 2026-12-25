@@ -626,6 +626,17 @@ Three events (`delivery_hike`, `inspector_tip`, `team_pitch`), four achievements
 - `who:'co'`: the company pays. Cash and `books.equityIn` go down by the price, the shares are retired, and every other holder scales by 1/(1−stake). `who:'me'`: the founder pays from `s.founder.cash` and the stake moves to `cap.founder`.
 - `angelBuyWhy` blocks public companies, angels who invested less than 12 months ago, and missing cash. The buy-out dialog is opened from Finance → Ownership. New achievement: `angel_out`.
 
+### Update 1.27: saves, feel and keyboard (from the game-dev skills in `.agents/skills`)
+
+Each change came from one of the skills, checked against the running game.
+- **Saves** (`save-systems`): `packSave`/`unpackSave` in the engine compress a save with an LZ dictionary coder that packs 15 bits into each stored character (codes 32–32799, no surrogates). It is about 17–21% of the JSON size: a 30-year, 892-franchise game goes from 2.6 MB to 450K characters. Saves start with `BEZ1`; `deserialize` still reads plain JSON (old saves, exports, pastes) and refuses `version` above `SAVE_VERSION`. Old slots are packed in the background at startup. `saveTo` reports failures (`saveState`): a **Not saved** button in the top bar and the Saves window with a storage meter. A spare copy of the current game (`backup`) is written each January and offered when its slot fails to load. It is the first thing dropped when storage runs out. Autosave runs just after the new month is drawn (`saveSoon`).
+- **Money** (`roblox-simulator-economy`'s rollover rule): `fmtMoney` rounds before choosing K/M/B/T, so 999,950 shows as $1M rather than $1000K. It now has trillions.
+- **Sound** (`audio-design`): every sound goes through a master gain and a limiter. Sliders are squared (`sndGain`), with factors that keep the old default volumes. The context is suspended in a hidden tab, and the register varies in pitch and level. A losing month plays a dull drawer instead of the bell.
+- **Feel** (`game-feel`): `monthFeel` gives tiered feedback. Every month there's a cash-change pop (`cashPop`) and a matching sound. A record month (12+ months old, profitable, at most every 6 months) gets a bigger pop, and milestones keep the confetti. `lowMotion()` turns off the count-ups and confetti and keeps the pop still.
+- **Keyboard** (`game-ui-ux`, `web-game-playtest`): `openModal` focuses the main button, or the dialog itself when there is no safe default. Tab is trapped in the dialog, and focus is restored on close. Held keys (`e.repeat`) act once. Enter or Space on a button reached with Tab (`:focus-visible`) activates it instead of ending the month.
+- **Layout** (`web-game-playtest` at 1280×720 and 1024×600): the setup summary with Back and Next is sticky, and so is each dialog's button row.
+- **Performance** (`performance-optimization`): with the 30-year game, each screen draws in 7–78 ms and End Month plus redraw takes 44–108 ms, so nothing needed changing.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

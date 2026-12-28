@@ -9801,9 +9801,9 @@ function buildRide(s,locId,kind){ const why=rideWhy(s,locId,kind); if (why) retu
   c.cash-=cost; c.books.capex+=cost; loc.equipCost+=cost; loc.rideBuild={kind, name, start:s.t, done:s.t+K.months, cost};
   (c.rideLog ||= []).unshift({t:s.t, text:`Started ${name} (${K.name.toLowerCase()}) at ${CITY[loc.cityId].name}, opening in ${K.months} months (${fmtMoney(cost)}).`}); c.rideLog=c.rideLog.slice(0,10);
   return {ok:true, msg:`Construction starts on ${name}. It opens in ${K.months} months.`}; }
-function rideMult(s,loc){ if (!loc.rides || !loc.rides.length) return 1; let m=0;
+function rideMult(s,loc){ const sl=(loc.slots||0)*0.03; if (!loc.rides || !loc.rides.length) return 1+sl; let m=0;
   for (const r of loc.rides){ const K=RIDE_KINDS[r.kind], age=s.t-r.t; m+=K.perm*(age>72?0.5:1)*(K.summer?(seasonMult(s)>1.1?1.4:0.6):1); }
-  return 1+Math.min(0.45,m); }
+  return 1+Math.min(0.45,m)+sl; }
 function inSeason(s){ return [4,5,6,7,8,9].includes(s.t%12); }
 function ridesMonth(s,ctx){ const c=player(s); if (!c.alive || s.industry!=='themepark') return;
   for (const loc of openLocs(c)){ const B=loc.rideBuild; if (!B) continue;
@@ -9816,6 +9816,149 @@ function ridesMonth(s,ctx){ const c=player(s); if (!c.alive || s.industry!=='the
       addNews(s,text,'player',true); if (ctx) ctx.headlines.push({text,kind:'player',w:4});
       c.rideLog.unshift({t:s.t, text:`${B.name} opened at ${CITY[loc.cityId].name}.`}); c.rideLog=c.rideLog.slice(0,10); }
   }
+}
+
+/* ------------------------------ INDUSTRY MECHANICS ------------------ */
+// ---- Airlines: fleet financing, gate slots and the route mix ----
+// Airlines rarely own all their planes. A sale-leaseback sells a base's planes to a leasing company for cash now and
+// leases them back: the planes keep flying, and you owe a monthly lease (booked as debt you can pay off early to buy
+// them back). Gate slots at busy airports are scarce and auctioned: each one lets a base fly more and sell better
+// schedules. The route mix decides how much the seasons swing.
+const ROUTE_MIX = {
+  mixed:   {name:'Mixed',    peak:1,    off:1,    desc:'A bit of everything. The normal seasons.'},
+  leisure: {name:'Leisure',  peak:1.12, off:0.92, desc:'Beaches, parks and family visits: packed in summer and the holidays, quiet the rest of the year.'},
+  business:{name:'Business', peak:0.96, off:1.07, desc:'Weekday flights between business cities: steadier all year and softer at the peaks.'},
+};
+const SLOT_MAX = 4, LEASE_MONTHS = 96;
+function airState(c){ return c.air ||= {mix:'mixed', mixT:-99, log:[]}; }
+function slotPrice(s,loc){ const city=CITY[loc.cityId]; return Math.round(IND(s).site.buildout*0.02*Math.pow(city?city.pop:1,0.6)*(1+0.35*(loc.slots||0))*priceLevel(s)/10000)*10000; }
+function slotWhy(s,locId){ const c=player(s), loc=c.locations.find(l=>l.id===locId); if (s.industry!=='airline') return 'Only for airlines';
+  if (!loc || loc.status!=='open') return 'Pick an open base'; if (loc.site==='commuter') return 'A small field has no slot shortage: upgrade the base first';
+  if ((CITY[loc.cityId]||{pop:0}).pop<2) return 'Slots are only scarce at busy airports (cities over 2 million)';
+  if ((loc.slots||0)>=SLOT_MAX) return 'No more slots for sale here'; if (c.cash<slotPrice(s,loc)) return 'Not enough cash'; return null; }
+function buySlot(s,locId){ const why=slotWhy(s,locId); if (why) return {ok:false, why}; const c=player(s), loc=c.locations.find(l=>l.id===locId), cost=slotPrice(s,loc);
+  c.cash-=cost; c.books.capex+=cost; loc.equipCost+=cost; loc.slots=(loc.slots||0)+1; loc.capMult=round2((loc.capMult||1)+0.06);
+  const A=airState(c); A.log.unshift({t:s.t, text:`Bought gate slot ${loc.slots} at ${CITY[loc.cityId].name} for ${fmtMoney(cost)}.`}); A.log=A.log.slice(0,8);
+  return {ok:true, msg:`Slot won at auction: more departures from ${CITY[loc.cityId].name} (+6% capacity) and better times on the board.`}; }
+function leaseOf(c,locId){ return c.loans.find(l=>l.kind==='lease' && l.re===locId); }
+function leasebackAmt(s,loc){ return Math.round((loc.equipCost||0)*0.55/10000)*10000; }
+function leasebackWhy(s,locId){ const c=player(s), loc=c.locations.find(l=>l.id===locId); if (s.industry!=='airline') return 'Only for airlines';
+  if (!loc || loc.status!=='open') return 'Pick an open base'; if (leaseOf(c,locId)) return 'These planes are already leased';
+  if (leasebackAmt(s,loc)<100000) return 'Not enough planes to interest a lessor'; if (c.bankrupt) return 'Not while bankrupt'; return null; }
+function saleLeaseback(s,locId){ const why=leasebackWhy(s,locId); if (why) return {ok:false, why}; const c=player(s), loc=c.locations.find(l=>l.id===locId), amt=leasebackAmt(s,loc);
+  const rate=round2(s.economy.rate+3.5), label=`Aircraft lease · ${CITY[loc.cityId].name}`;
+  c.loans.push({id:'L'+(s.nextPid++), kind:'lease', re:loc.id, label, principal:amt, balance:amt, rate, months:LEASE_MONTHS, left:LEASE_MONTHS, payment:Math.round(annuity(amt,rate,LEASE_MONTHS)*100)/100, t:s.t});
+  c.cash+=amt; c.books.debtIn+=amt; c.books.loanDraws+=amt;
+  const A=airState(c); A.log.unshift({t:s.t, text:`Sold and leased back the ${CITY[loc.cityId].name} fleet for ${fmtMoney(amt)}.`}); A.log=A.log.slice(0,8);
+  return {ok:true, msg:`${fmtMoney(amt)} in cash now. The planes keep flying; the lease is listed with your loans at ${rate.toFixed(2)}%. Pay it off to own them again.`}; }
+function setRouteMix(s,k){ const c=player(s), A=airState(c); if (!ROUTE_MIX[k]) return {ok:false, why:'Unknown route mix'}; if (A.mix===k) return {ok:false, why:'Already flying that mix'};
+  if (s.t-A.mixT<6) return {ok:false, why:`Schedules are set: you can change again in ${dateLabel(s,A.mixT+6)}`};
+  const cost=Math.round(25000*Math.max(1,openLocs(c).length)*priceLevel(s)/1000)*1000; if (c.cash<cost) return {ok:false, why:`Re-planning the network costs ${fmtMoney(cost)}`};
+  payNow(c,cost,'other','New route network'); A.mix=k; A.mixT=s.t; A.log.unshift({t:s.t, text:`Switched to a ${ROUTE_MIX[k].name.toLowerCase()} route mix.`}); A.log=A.log.slice(0,8);
+  return {ok:true, msg:`New schedules from next month: a ${ROUTE_MIX[k].name.toLowerCase()} route mix.`}; }
+function routeMult(s,c){ const R=ROUTE_MIX[airState(c).mix]||ROUTE_MIX.mixed, sm=seasonMult(s,(s.t+1)%12); return sm>=1.1?R.peak:sm<0.98?R.off:1; }
+
+// ---- Streaming: original shows and the recommendation engine ----
+// Greenlight original series: the budget is spent while it films, then it lands as a hit, a solid show or a flop.
+// Hits pull in subscribers for a year and keep people from cancelling; bigger budgets swing harder. A better
+// recommendation engine helps everyone find something to watch, so fewer people cancel.
+const SHOW_KINDS = {
+  doc:   {name:'Docuseries',    rev:0.6,  min:300000,  months:4,  boost:0.05, hit:0.18, desc:'True crime and nature. Cheap, steady, rarely a sensation.'},
+  comedy:{name:'Comedy series', rev:1.4,  min:900000,  months:6,  boost:0.09, hit:0.22, desc:'A sitcom or a sketch show. Comedies keep people subscribed.'},
+  drama: {name:'Prestige drama',rev:3.0,  min:2500000, months:9,  boost:0.15, hit:0.25, desc:'A big-name cast and a story people talk about. Expensive, and the talk can go either way.'},
+  event: {name:'Event series',  rev:7.0,  min:8000000, months:12, boost:0.26, hit:0.28, desc:'Dragons, spaceships or a superhero. Huge budget, huge stakes.'},
+};
+const SHOW_TITLES = ['The Long Night','Harbor Lights','Second Shift','Glass Houses','The Quiet Valley','Cold Open','Wildcard','Northern Line','The Inheritance','Paper Crowns',
+  'Small Town Big Secret','After Hours','The Expedition','Red Desert','Low Tide','The Club','Signal Lost','Kingmakers','The Last Summer','Fault Lines','Open Water','Iron Coast'];
+const REC_LEVELS = [{name:'Basic rows',cost:0,churn:1},{name:'Personal picks',cost:150000,churn:0.96},{name:'Machine-learning engine',cost:600000,churn:0.92},{name:'Real-time engine',cost:2000000,churn:0.88}];
+function studioState(c){ return c.studio ||= {rec:0, slate:[], shows:[], log:[], nid:1, spent:0}; }
+function seriesCost(s,c,k){ const K=SHOW_KINDS[k], rev=lastRev(s)||0;
+  return Math.round(Math.max(K.min*priceLevel(s), rev*K.rev)/10000)*10000; }
+function seriesWhy(s,k){ const c=player(s), K=SHOW_KINDS[k]; if (s.industry!=='streaming') return 'Only for streaming services'; if (!K) return 'Unknown kind of show';
+  const St=studioState(c); if (St.slate.length>=3) return 'Three shows already filming'; if (k==='event' && stageReached(s)<2) return 'Event series need a bigger company';
+  if (c.cash<seriesCost(s,c,k)*0.3) return 'Not enough cash to start filming'; return null; }
+function greenlight(s,k){ const why=seriesWhy(s,k); if (why) return {ok:false, why}; const c=player(s), K=SHOW_KINDS[k], St=studioState(c), cost=seriesCost(s,c,k);
+  const used=new Set([...St.slate,...St.shows].map(x=>x.name)), name=SHOW_TITLES.find(n=>!used.has(n)) || SHOW_TITLES[St.nid%SHOW_TITLES.length]+' '+(St.nid+1);
+  St.slate.push({id:St.nid++, kind:k, name, cost, paid:0, start:s.t, done:s.t+K.months});
+  return {ok:true, msg:`Greenlit ${name} (${K.name.toLowerCase()}). ${fmtMoney(cost)}, paid while it films over ${K.months} months.`}; }
+function cancelSeries(s,id){ const c=player(s), St=studioState(c), x=St.slate.find(z=>z.id===+id); if (!x) return {ok:false, why:'No such show'};
+  St.slate=St.slate.filter(z=>z!==x); St.log.unshift({t:s.t, text:`Cancelled ${x.name} mid-production after spending ${fmtMoney(x.paid)}.`}); St.log=St.log.slice(0,10);
+  return {ok:true, msg:`${x.name} is cancelled. ${fmtMoney(x.paid)} already spent is gone.`}; }
+function recUpgrade(s){ const c=player(s), St=studioState(c), L=REC_LEVELS[St.rec+1]; if (s.industry!=='streaming') return {ok:false, why:'Only for streaming services'}; if (!L) return {ok:false, why:'Already the best engine'};
+  const cost=Math.round(L.cost*priceLevel(s)/1000)*1000; if (c.cash<cost) return {ok:false, why:'Not enough cash'};
+  c.cash-=cost; c.books.capex+=cost; const hq=hqOf(c); if (hq) hq.equipCost=(hq.equipCost||0)+cost; St.rec++;
+  return {ok:true, msg:`${L.name} is live: about ${Math.round((1-L.churn)*100)}% fewer subscribers cancel.`}; }
+function seriesOdds(s,c,k){ const K=SHOW_KINDS[k], q=IND(s).tiers[c.quality].q, hit=clamp(K.hit*(0.7+0.6*(q-0.8)/0.5)*(0.85+c.rep/300)+studioState(c).rec*0.015,0.05,0.6);
+  const flop=clamp(0.32-(q-0.8)*0.3-c.rep/1000,0.1,0.45); return {hit, flop, solid:Math.max(0,1-hit-flop)}; }
+
+// ---- Trucking: freight contracts ----
+// Big shippers offer lanes out of your terminals for a year or two: guaranteed loads at a steady rate. Miss delivery
+// windows (trucks too busy, too few drivers) and they charge a late fee; three late months and they walk.
+const SHIPPERS = ['Great Lakes Foods','Summit Home Goods','Prairie Grain Co.','Atlas Building Supply','Riverbend Paper','Coastal Beverage','Keystone Auto Parts','Pioneer Retail',
+  'Bluewater Appliances','Evergreen Furniture','Frontier Steel','Harvest Grocers','Metro Electronics','Sunbelt Garden Supply'];
+function freightState(c){ return c.fr8 ||= {offers:[], active:[], log:[], nid:1, nextT:2, done:0, dropped:0, record:60}; }
+function freightUtil(c,cityId){ const ls=openLocs(c).filter(l=>l.cityId===cityId && l.last && !l.last.building); if (!ls.length) return 0;
+  return sum(ls.map(l=>(l.last.served||0)+(l.last.lost||0)))/Math.max(1,sum(ls.map(l=>l.last.capacity||1))); }
+function freightOnTime(s,c,k){ const u=freightUtil(c,k.cityId); return clamp(1.0-Math.max(0,u-0.95)*0.4, 0.5, 0.97); }   // u is loads wanted ÷ what the trucks can haul
+function freightOffer(s,c){ const F=freightState(c), cities=[...new Set(openLocs(c).map(l=>l.cityId))]; if (!cities.length) return null;
+  const cityId=pick(s,cities), size=pick(s,[0.05,0.08,0.12,0.16]), months=pick(s,[12,12,18,24]), rec=F.record/100;
+  const name=pick(s,SHIPPERS.filter(n=>!F.active.some(a=>a.name===n) && !F.offers.some(a=>a.name===n)))||SHIPPERS[0];
+  const pen=Math.round(IND(s).site.buildout*size*0.12*priceLevel(s)/1000)*1000;
+  return {id:F.nid++, name, cityId, size:round2(size*(0.8+0.4*rec)), months, pen, exp:s.t+3}; }
+function acceptFreight(s,id){ const c=player(s), F=freightState(c), o=F.offers.find(x=>x.id===+id); if (!o) return {ok:false, why:'That offer is gone'};
+  if (F.active.length>=4) return {ok:false, why:'Four contracts is all your dispatchers can handle'};
+  if (!openLocs(c).some(l=>l.cityId===o.cityId)) return {ok:false, why:'You no longer have a terminal there'};
+  F.offers=F.offers.filter(x=>x!==o); F.active.push(Object.assign({}, o, {start:s.t, left:o.months, late:0, paidPen:0}));
+  F.log.unshift({t:s.t, text:`Signed a ${o.months}-month contract with ${o.name} out of ${CITY[o.cityId].name}.`}); F.log=F.log.slice(0,10);
+  return {ok:true, msg:`Contract signed: ${o.name} sends about ${Math.round(o.size*100)}% more loads through ${CITY[o.cityId].name}. Keep enough trucks free to deliver on time.`}; }
+function declineFreight(s,id){ const F=freightState(player(s)); F.offers=F.offers.filter(x=>x.id!==+id); return {ok:true, msg:'Offer declined.'}; }
+
+// ---- Brokerages: the housing market and open houses ----
+// The housing market runs hot and cold with mortgage rates and luck. A hot market sells everything; in a cold one,
+// sellers pick the agent who works hardest, and weekend open houses win those listings.
+const OPEN_HOUSE = [{name:'No open houses',cost:0,lift:0,desc:'Agents show homes by appointment.'},
+  {name:'Some weekends',cost:1500,lift:0.04,desc:'Open houses on the best listings, with signs and coffee.'},
+  {name:'Every weekend',cost:4000,lift:0.08,desc:'Every listing open every weekend, with ads and a staffer at the door.'}];
+function homesState(s){ return s.homes ||= {heat:0, hist:[]}; }
+function homesLabel(h){ return h>0.45?'Hot':h>0.15?'Warm':h<-0.45?'Cold':h<-0.15?'Cool':'Balanced'; }
+function ohState(c){ return c.oh ||= {level:0}; }
+function setOpenHouse(s,lvl){ const c=player(s); if (s.industry!=='brokerage') return {ok:false, why:'Only for brokerages'}; lvl=clamp(+lvl|0,0,2); ohState(c).level=lvl;
+  return {ok:true, msg:`${OPEN_HOUSE[lvl].name}${lvl?`: about ${fmtMoney(OPEN_HOUSE[lvl].cost*priceLevel(s))} a month per office`:''}.`}; }
+function ohLift(s,c){ const L=OPEN_HOUSE[ohState(c).level], h=homesState(s).heat; return L.lift*(1+Math.max(0,-h)*0.8); }
+
+function industryMonth(s,ctx){ const c=player(s); if (!c.alive) return;
+  if (s.industry==='airline'){ const A=airState(c), m=routeMult(s,c); if (m!==1) addMod(s,{kind:'attract', companyId:c.id, mult:m, months:1, label:`${ROUTE_MIX[A.mix].name} route mix`}); }
+  if (s.industry==='streaming'){ const St=studioState(c), L=REC_LEVELS[St.rec];
+    if (St.rec) addMod(s,{kind:'churn', companyId:c.id, mult:L.churn, months:1, label:L.name});
+    for (const x of [...St.slate]){ const K=SHOW_KINDS[x.kind], part=Math.min(x.cost-x.paid, Math.round(x.cost/K.months));
+      if (part>0){ payNow(c,part,'other',`Filming ${x.name}`); x.paid+=part; St.spent+=part; }
+      if (s.t+1>=x.done){ St.slate=St.slate.filter(z=>z!==x); const o=seriesOdds(s,c,x.kind), r=rnd(s);
+        const res=r<o.hit?'hit':r<o.hit+o.solid?'solid':'flop';
+        if (res==='hit'){ addMod(s,{kind:'attract', companyId:c.id, mult:1+K.boost, months:12, label:`${x.name} is a hit`}); addMod(s,{kind:'churn', companyId:c.id, mult:0.9, months:12, label:`Waiting for ${x.name} season 2`}); c.rep=clamp(c.rep+2,0,100); }
+        else if (res==='solid') addMod(s,{kind:'attract', companyId:c.id, mult:1+K.boost*0.4, months:8, label:`${x.name} premieres`});
+        else c.rep=clamp(c.rep-1,0,100);
+        St.shows.unshift({name:x.name, kind:x.kind, cost:x.cost, t:s.t+1, res}); St.shows=St.shows.slice(0,12);
+        const text = res==='hit' ? `${x.name} is a smash: everyone is talking about ${c.name}'s new ${K.name.toLowerCase()}.` : res==='solid' ? `${c.name} premieres ${x.name} to good reviews.` : `Critics pan ${x.name}, ${c.name}'s ${fmtMoney(x.cost)} ${K.name.toLowerCase()}.`;
+        addNews(s,text,'player',res!=='solid'); if (ctx && res==='hit') ctx.headlines.push({text,kind:'player',w:4});
+        St.log.unshift({t:s.t, text:`${x.name}: ${res==='hit'?'a hit':res==='solid'?'solid reviews':'a flop'}.`}); St.log=St.log.slice(0,10); } } }
+  if (s.industry==='trucking'){ const F=freightState(c);
+    F.offers=F.offers.filter(o=>o.exp>s.t);
+    if (s.t>=F.nextT && F.offers.length<3){ const o=freightOffer(s,c); if (o){ F.offers.push(o); addNews(s,`${o.name} is looking for a trucking partner out of ${CITY[o.cityId].name}.`,'player',false); } F.nextT=s.t+3+Math.floor(rnd(s)*3); }
+    for (const k of [...F.active]){
+      if (!openLocs(c).some(l=>l.cityId===k.cityId)){ F.active=F.active.filter(z=>z!==k); continue; }
+      addMod(s,{kind:'attract', companyId:c.id, cityId:k.cityId, mult:1+k.size, months:1, label:`${k.name} contract`});
+      if (chance(s,freightOnTime(s,c,k))) k.late=Math.max(0,k.late-0.25);   // a run of on-time months earns some patience back
+      else { k.late=Math.floor(k.late)+1; payNow(c,k.pen,'other',`Late-delivery fee: ${k.name}`); k.paidPen+=k.pen; F.record=clamp(F.record-4,0,100);
+        if (k.late>=3){ F.active=F.active.filter(z=>z!==k); F.dropped++; c.rep=clamp(c.rep-1,0,100);
+          addNews(s,`${k.name} drops ${c.name} after repeated late deliveries.`,'player',true); F.log.unshift({t:s.t, text:`${k.name} cancelled the contract after too many late months.`}); continue; } }
+      if (--k.left<=0){ F.active=F.active.filter(z=>z!==k); F.done++; F.record=clamp(F.record+8,0,100); F.log.unshift({t:s.t, text:`Finished the ${k.name} contract${k.late?` with ${k.late} late month${k.late>1?'s':''}`:' with every load on time'}.`}); }
+    } F.log=F.log.slice(0,10); }
+  if (s.industry==='brokerage'){ const H=homesState(s);
+    H.rAvg=H.rAvg==null?s.economy.rate:H.rAvg*0.96+s.economy.rate*0.04;   // buyers react to rates moving, not their level
+    H.heat=clamp(H.heat*0.93-(s.economy.rate-H.rAvg)*0.06+gauss(s)*0.11,-1,1); H.hist.push(round2(H.heat)); if (H.hist.length>36) H.hist.shift();
+    addMod(s,{kind:'demand', mult:1+H.heat*0.14, months:1, label:`${homesLabel(H.heat)} housing market`});
+    const O=ohState(c); if (O.level){ const n=openLocs(c).length, cost=Math.round(OPEN_HOUSE[O.level].cost*n*priceLevel(s)); if (c.cash>cost){ payNow(c,cost,'marketing','Open houses');
+      addMod(s,{kind:'attract', companyId:c.id, mult:1+ohLift(s,c), months:1, label:'Weekend open houses'}); } } }
 }
 
 /* ------------------------------ WAITLISTS AND TOURS ----------------- */
@@ -12039,7 +12182,7 @@ function endMonth(s){
   reviewsMonth(s,ctx);   // this month's customers leave their reviews
   celebMonth(s,ctx);   // fame drifts, scandals break, deals come up for renewal
   loyaltyMonth(s,ctx);   // programs fill up with members; rivals copy yours
-  if (p.alive){ inspectionsMonth(s,ctx); deliveryMonth(s); sponsorMonth(s,ctx); academyMonth(s); gameMonth(s,ctx); ridesMonth(s,ctx); cateringMonth(s,ctx); }   // inspectors, delivery apps, sponsorships, the academy
+  if (p.alive){ inspectionsMonth(s,ctx); deliveryMonth(s); sponsorMonth(s,ctx); academyMonth(s); gameMonth(s,ctx); ridesMonth(s,ctx); cateringMonth(s,ctx); industryMonth(s,ctx); }   // inspectors, delivery apps, sponsorships, the academy
   if (p.alive) subBrandMonth(s);   // merged brands fade into yours
   if (p.alive) esopMonth(s,ctx);   // option grants vest; leavers return unvested options; the rich may cash out
   if (p.alive && s.t%12===11) startExecReview(s,ctx);   // December closes the year: time for executive reviews
@@ -12871,6 +13014,9 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   PACK_TAG, SAVE_VERSION, lzPack, lzUnpack, packSave, unpackSave, fillNewProducts, weightedPick,
   ANGEL_PREMIUM, isAngel, isVenture, isBuyable, buyPremium, angelOf, angelPrice, angelBuyWhy, buyOutAngel, secondaryTerms, secondaryWhy, secondarySale,
   frRoom, frSaturation, frCrowded, allyCands, askAlly, pactOf, pactCheck,
+  ROUTE_MIX, SLOT_MAX, airState, slotPrice, slotWhy, buySlot, leaseOf, leasebackAmt, leasebackWhy, saleLeaseback, setRouteMix, routeMult,
+  SHOW_KINDS, REC_LEVELS, studioState, seriesCost, seriesWhy, greenlight, cancelSeries, recUpgrade, seriesOdds,
+  freightState, freightUtil, freightOnTime, acceptFreight, declineFreight, OPEN_HOUSE, homesState, homesLabel, ohState, setOpenHouse, ohLift,
   SIS_PRICE, SIS_FOCUS, sisOf, sisUnitCost, sisUnitRev, sisSetup, sisUnitName, sisMaxUnits, sisWhy, startSister, sisOpenWhy, sisOpenUnit, sisCloseUnit, setSister, sisExec, sisMgrCost, sisValue, sisMonth, sellSister, sisToDivision,
   DIV_ECON, DIV_STRATS, holdingsOn, divSeed, divValue, divisionsValue, divTargets, buyDivision, startDivision, divOf, presCands, hirePresident, setDivStrategy, fundDivision, sellDivision,
   CEO_TRAITS, ceoOf, ceoFx, successionReady, successionOptions, handOver,
@@ -13815,7 +13961,7 @@ function renderOps(){
   </div>
   <div class="sp"></div>${delegNote('cfo','suppliers','supplier contracts')}${supplyCard()}
   <div class="sp"></div>${govCard()}
-  <div class="sp"></div>${recallCard()}${wxCard()}${(()=>{ const x=moCard()+esCard()+gameCard()+ridesCard()+hotelCard()+dcCard()+catCard()+inspCard()+delivCard(); return x?x.replace(/<div class="card">/g,'<div class="sp"></div><div class="card">'):''; })()}`;
+  <div class="sp"></div>${recallCard()}${wxCard()}${(()=>{ const x=airCard()+studioCard()+freightCard()+homesCard()+moCard()+esCard()+gameCard()+ridesCard()+hotelCard()+dcCard()+catCard()+inspCard()+delivCard(); return x?x.replace(/<div class="card">/g,'<div class="sp"></div><div class="card">'):''; })()}`;
 }
 /* ---- industry signature panels ---- */
 function renderSignature(){
@@ -15163,6 +15309,66 @@ function ridesCard(){
 }
 function rideAction(d){ const r=(res)=>afterAction(res&&res.ok===false?res.why:(res&&res.msg)||''); if (d.ride==='build'){ const K=BE.RIDE_KINDS[d.k], loc=P().locations.find(l=>l.id===rideLoc);
   askConfirm(`Build a ${K.name.toLowerCase()}?`,`${fmtMoney(BE.rideCost(S,P(),loc,d.k))} at ${locName(loc)}. Opens in ${K.months} months.${BE.inSeason(S)?' It is park season: construction will take some room from the park.':''}`,()=>r(BE.buildRide(S,rideLoc,d.k)),'Build'); } }
+/* ------------------------------ INDUSTRY MECHANICS (UI) ------------- */
+let airLoc=null;
+function airCard(){
+  if (S.industry!=='airline') return ''; const p=P(), bases=BE.openLocs(p).filter(l=>l.status==='open'); if (!bases.length) return '';
+  if (!bases.some(l=>l.id===airLoc)) airLoc=bases[0].id; const A=BE.airState(p);
+  const rows=bases.map(l=>{ const sw=BE.slotWhy(S,l.id), lw=BE.leasebackWhy(S,l.id), ls=BE.leaseOf(p,l.id);
+    return `<tr><td>${esc(locName(l))}</td><td class="n">${l.slots||0}/${BE.SLOT_MAX}</td><td>${ls?`<span class="pill">leased</span> <span class="dim">${fmtMoney(ls.balance)} left</span>`:'owned'}</td>
+      <td class="n" style="white-space:nowrap"><button class="btn sm" data-air="slot" data-id="${l.id}" ${sw?'disabled':''} data-tip="${esc(sw?sw+'.':'Win another gate slot at auction: +6% capacity and better departure times. Paid now.')}">Slot · ${fmtMoney(BE.slotPrice(S,l))}</button>
+      <button class="btn sm" data-air="lease" data-id="${l.id}" ${lw?'disabled':''} data-tip="${esc(lw?lw+'.':'Sell this base\'s planes to a leasing company and lease them back. Cash now, a monthly lease after.')}">Lease back · ${fmtMoney(BE.leasebackAmt(S,l))}</button></td></tr>`; }).join('');
+  return `<div class="card"><h3>Fleet, slots and routes</h3>
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><span>${T('Route mix','Which trips your network is built around. Leisure routes fill up at the peaks; business routes stay steady all year. Changing costs a re-planning fee and is possible every 6 months.')}</span>
+      <span class="seg">${Object.entries(BE.ROUTE_MIX).map(([k,R])=>`<button class="${A.mix===k?'on':''}" data-air="mix" data-v="${k}" data-tip="${esc(R.desc)}">${esc(R.name)}</button>`).join('')}</span>
+      <span class="hint" style="margin:0">${esc(BE.ROUTE_MIX[A.mix].desc)}</span></div>
+    <div class="tbl-scroll"><table><thead><tr><th>Base</th><th class="n">${T('Gate slots','Extra takeoff and landing slots won at auction. Only scarce at busy airports, and only for bases bigger than a commuter field.')}</th><th>Planes</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="hint" style="margin-bottom:0">A sale-leaseback is listed with your loans: the monthly lease payment is the loan payment, and paying it off early buys the planes back.</p>
+    ${A.log.length?`<ul class="dlglog" style="margin-top:8px">${A.log.slice(0,3).map(x=>`<li><span class="hint">${esc(dateLabel(S,x.t))}</span> · ${esc(x.text)}</li>`).join('')}</ul>`:''}</div>`;
+}
+function studioCard(){
+  if (S.industry!=='streaming') return ''; const p=P(), St=BE.studioState(p), L=BE.REC_LEVELS[St.rec], N=BE.REC_LEVELS[St.rec+1];
+  const opts=Object.entries(BE.SHOW_KINDS).map(([k,K])=>{ const w=BE.seriesWhy(S,k), o=BE.seriesOdds(S,p,k);
+    return `<div class="sponsopt"><div><b>${esc(K.name)}</b> <span class="hint">${K.months} months to film</span><div class="hint">${esc(K.desc)} Odds: ${Math.round(o.hit*100)}% hit, ${Math.round(o.flop*100)}% flop.</div></div>
+      <button class="btn sm" data-stu="go" data-k="${k}" ${w?'disabled':''} data-tip="${esc(w?w+'.':'Paid month by month while it films.')}">${fmtMoney(BE.seriesCost(S,p,k))}</button></div>`; }).join('');
+  return `<div class="card"><h3>Original shows<span class="r">${St.slate.length} filming</span></h3>
+    <p class="hint" style="margin-top:0">A hit pulls in new subscribers for a year and keeps people from cancelling. A flop costs you the budget and a little reputation. A higher quality tier and a good reputation raise the odds.</p>
+    ${St.slate.length?`<table><thead><tr><th>Filming</th><th class="n">Budget</th><th class="n">Spent</th><th>Premieres</th><th></th></tr></thead><tbody>${St.slate.map(x=>`<tr><td><b>${esc(x.name)}</b> <span class="dim">${esc(BE.SHOW_KINDS[x.kind].name.toLowerCase())}</span></td><td class="n">${fmtMoney(x.cost)}</td><td class="n">${fmtMoney(x.paid)}</td><td>${esc(dateLabel(S,x.done))}</td><td class="n"><button class="btn sm ghost" data-stu="cancel" data-id="${x.id}">Cancel</button></td></tr>`).join('')}</tbody></table>`:''}
+    <h4 style="margin:12px 0 6px">Greenlight a show</h4><div class="sponsopts">${opts}</div>
+    <div class="row between" style="align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap"><span>${T('Recommendations','How well your service suggests the next thing to watch. Better suggestions mean fewer cancellations.')}: <b>${esc(L.name)}</b>${St.rec?` <span class="dim">(${Math.round((1-L.churn)*100)}% fewer cancel)</span>`:''}</span>
+      ${N?`<button class="btn sm" data-stu="rec" data-tip="${esc(N.name)}: about ${Math.round((1-N.churn)*100)}% fewer cancellations in total.">Upgrade · ${fmtMoney(N.cost*BE.priceLevel(S))}</button>`:''}</div>
+    ${St.shows.length?`<h4 style="margin:12px 0 6px">Released</h4><ul class="dlglog">${St.shows.slice(0,5).map(x=>`<li><span class="hint">${esc(dateLabel(S,x.t))}</span> · <b>${esc(x.name)}</b>: <span class="${x.res==='hit'?'good':x.res==='flop'?'bad':''}">${x.res==='hit'?'a hit':x.res==='flop'?'a flop':'solid reviews'}</span> <span class="dim">(${fmtMoney(x.cost)})</span></li>`).join('')}</ul>`:''}</div>`;
+}
+function freightCard(){
+  if (S.industry!=='trucking') return ''; const p=P(), F=BE.freightState(p);
+  const act=F.active.map(k=>{ const ot=BE.freightOnTime(S,p,k); return `<tr><td><b>${esc(k.name)}</b></td><td>${esc(BE.CITY[k.cityId].name)}</td><td class="n">+${Math.round(k.size*100)}%</td><td class="n">${k.left}</td>
+    <td class="n ${ot<0.85?'bad':ot<0.93?'':'good'}">${Math.round(ot*100)}%</td><td class="n">${Math.floor(k.late)}</td><td class="n dim">${fmtMoney(k.pen)}</td></tr>`; }).join('');
+  const off=F.offers.map(o=>`<div class="sponsopt"><div><b>${esc(o.name)}</b> <span class="hint">out of ${esc(BE.CITY[o.cityId].name)}, ${o.months} months</span><div class="hint">About ${Math.round(o.size*100)}% more loads through that terminal. Late fee ${fmtMoney(o.pen)} a month when deliveries slip. Offer ends ${esc(dateLabel(S,o.exp))}.</div></div>
+    <span style="white-space:nowrap"><button class="btn sm ghost" data-fr8="no" data-id="${o.id}">Decline</button> <button class="btn sm" data-fr8="yes" data-id="${o.id}">Sign</button></span></div>`).join('');
+  return `<div class="card"><h3>Freight contracts<span class="r">${T('Reliability '+F.record,'Your on-time record with shippers. Better records bring bigger contracts.')}</span></h3>
+    <p class="hint" style="margin-top:0">Shippers pay for reliable lanes. On-time odds fall when a terminal has more loads than its trucks and drivers can haul: add trucks or drivers before signing more. Too many late months and the shipper walks.</p>
+    ${act?`<div class="tbl-scroll"><table><thead><tr><th>Shipper</th><th>Terminal</th><th class="n">Loads</th><th class="n">Months left</th><th class="n">On time</th><th class="n">Late</th><th class="n">Late fee</th></tr></thead><tbody>${act}</tbody></table></div>`:'<p class="muted">No contracts yet.</p>'}
+    ${off?`<h4 style="margin:12px 0 6px">Offers</h4><div class="sponsopts">${off}</div>`:'<p class="hint">New offers arrive every few months.</p>'}
+    <p class="hint" style="margin-bottom:0">${F.done} finished · ${F.dropped} lost to late deliveries</p></div>`;
+}
+function homesCard(){
+  if (S.industry!=='brokerage') return ''; const p=P(), H=BE.homesState(S), O=BE.ohState(p), n=BE.openLocs(p).length;
+  return `<div class="card"><h3>Housing market and open houses<span class="r"><span class="pill ${H.heat>0.15?'good':H.heat<-0.15?'bad':''}">${BE.homesLabel(H.heat)} market</span></span></h3>
+    <div class="row" style="gap:16px;align-items:center;flex-wrap:wrap">${H.hist.length>2?spark(H.hist,180,36):''}<span class="hint" style="margin:0">Mortgage rates and luck move the market: about ${H.heat>=0?'+':''}${Math.round(H.heat*14)}% home sales right now for every brokerage in the country. Rising rates cool it down.</span></div>
+    <h4 style="margin:12px 0 6px">${T('Open houses','Weekend open houses win listings, and listings bring buyers. They matter most in a cold market, when sellers pick the agent who works hardest.')}</h4>
+    <div class="sponsopts">${BE.OPEN_HOUSE.map((L,i)=>`<div class="sponsopt"><div><b>${esc(L.name)}</b>${i?` <span class="hint">${fmtMoney(L.cost*BE.priceLevel(S)*n)} a month for ${n} office${n>1?'s':''}</span>`:''}<div class="hint">${esc(L.desc)}${i?` About ${Math.round(L.lift*100)}% more clients${H.heat<0?`, ${Math.round(BE.ohLift(S,{oh:{level:i}})*100)}% in this market`:''}.`:''}</div></div>
+      <button class="btn sm ${O.level===i?'primary':''}" data-oh="${i}" ${O.level===i?'disabled aria-pressed="true"':''}>${O.level===i?'Current':'Choose'}</button></div>`).join('')}</div></div>`;
+}
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-air],[data-stu],[data-fr8],[data-oh]'); if (!b || b.disabled) return; const d=b.dataset;
+  if (d.air==='slot') return actR(BE.buySlot(S,d.id));
+  if (d.air==='lease'){ const l=P().locations.find(x=>x.id===d.id); return askConfirm('Sell and lease back these planes?',`${fmtMoney(BE.leasebackAmt(S,l))} now. You then pay a monthly lease for 8 years, listed with your loans.`,()=>actR(BE.saleLeaseback(S,d.id)),'Lease back'); }
+  if (d.air==='mix') return actR(BE.setRouteMix(S,d.v));
+  if (d.stu==='go') return actR(BE.greenlight(S,d.k));
+  if (d.stu==='cancel') return askConfirm('Cancel this show?','The money already spent is gone.',()=>actR(BE.cancelSeries(S,d.id)),'Cancel the show');
+  if (d.stu==='rec') return actR(BE.recUpgrade(S));
+  if (d.fr8==='yes') return actR(BE.acceptFreight(S,d.id));
+  if (d.fr8==='no') return actR(BE.declineFreight(S,d.id));
+  if (d.oh!=null) return actR(BE.setOpenHouse(S,d.oh)); });
 /* ------------------------------ WAITLISTS (UI) ---------------------- */
 function dcCard(){
   if (!BE.dcFit(S)) return '';
@@ -15557,7 +15763,7 @@ function finCapital(){
   const term = ct.terms.find(x=>x.months===finUI.term)||ct.terms[1];
   const pay = term.rate==null? null : BE.annuity(finUI.amt,term.rate,term.months);
   const ratingCls = cr.idx<=2?'good':cr.idx<=5?'':'bad';
-  const loans = p.loans.map(l=>`<tr><td>${l.kind==='emergency'?'<span class="pill bad">emergency</span>':l.kind==='mortgage'?'Mortgage'+(l.label?' · '+esc(l.label):''):'Term loan'} <span class="dim">${dateLabel(S,l.t)}</span></td>
+  const loans = p.loans.map(l=>`<tr><td>${l.kind==='emergency'?'<span class="pill bad">emergency</span>':l.kind==='lease'?esc(l.label||'Aircraft lease'):l.kind==='mortgage'?'Mortgage'+(l.label?' · '+esc(l.label):''):'Term loan'} <span class="dim">${dateLabel(S,l.t)}</span></td>
       <td class="n">${fmtFull(l.balance)}</td><td class="n">${l.rate.toFixed(2)}%</td><td class="n">${fmtFull(l.payment)}</td><td class="n">${l.left}</td>
       <td class="n" style="white-space:nowrap"><button class="btn sm" data-fa="prepay" data-id="${l.id}" data-amt="10000" ${p.cash<1?'disabled':''}>Prepay $10K</button> <button class="btn sm" data-fa="prepay" data-id="${l.id}" data-amt="${Math.ceil(l.balance)}" ${p.cash<l.balance?'disabled':''}>Pay off</button></td></tr>`).join('');
   const avail = Math.max(0,p.credit.limit-p.credit.drawn);

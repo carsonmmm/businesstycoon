@@ -57,6 +57,25 @@ const FAIL_IMPACT = new Set(['serious', 'critical']);
   // 4. A month-end decision (event with options)
   for (let i = 0; i < 6 && !(await pg.$('#modal.on [data-opt]')); i++) { const e = await pg.$('[data-act="end"], .endbtn'); if (!e) break; await e.click().catch(() => {}); await pg.waitForTimeout(250); }
   if (await pg.$('#modal.on')) await scan('window: decision');
+  // 5. Industry-only cards and the windows added in 1.29: airline, streaming, trucking and brokerage operations, a second
+  //    and third business on Holdings, the secondary-sale window and an industry guide
+  const resolve = async () => { for (let i = 0; i < 8 && await pg.$('#modal.on'); i++) { await pg.evaluate(() => { const o = [...document.querySelectorAll('#modalbox .opt')].find(x => !x.disabled); if (o) { o.click(); return; } const b = [...document.querySelectorAll('#modalbox .ft .btn')].reverse().find(x => !x.disabled && !x.dataset.rewind); if (b) b.click(); }); await pg.waitForTimeout(120); } };
+  const openAll = () => pg.evaluate(() => document.querySelectorAll('#main .card.collapsed h3').forEach(h => h.click()));
+  for (const ind of ['airline', 'streaming', 'trucking', 'brokerage']) {
+    await pg.goto(FILE); await pg.waitForTimeout(300);
+    await pg.evaluate(i => { const r = BE.runBotGame('balanced', 'a11y-' + i, 30, { industry: i }); r.s.gameOver = null; BE.autoDecide(r.s, 'balanced'); BE_UI.useState(r.s); BE_UI.go('ops'); }, ind);
+    await pg.waitForTimeout(200); await resolve(); await openAll(); await pg.waitForTimeout(100); await scan(ind + ' ops');
+  }
+  await pg.evaluate(() => { const r = BE.runBotGame('balanced', 'a11y-hold', 144, { industry: 'coffee' }); r.s.gameOver = null; BE.autoDecide(r.s, 'balanced'); const s = r.s, p = s.companies.find(c => c.isPlayer);
+    p.cash += 5e7; if (!p.sis) BE.startSister(s, 'gym'); for (let i = 0; i < 3; i++) p.sis.units.push({ t: s.t - 12, cost: 1e6 }); p.sis.hist = [...Array(6)].map((_, i) => ({ t: s.t - 6 + i, rev: 5e5, profit: 5e4, q: 64 }));
+    BE.startSister(s, "bakery"); BE_UI.useState(s); BE_UI.go("holdings"); });
+  await pg.waitForTimeout(200); await resolve(); await scan('holdings: two businesses');
+  await pg.evaluate(() => { const r = BE.runBotGame('balanced', 'a11y-apps', 60, { industry: 'apps' }); r.s.gameOver = null; BE.autoDecide(r.s, 'balanced'); BE_UI.useState(r.s); BE_UI.go('fin'); });
+  await pg.waitForTimeout(200); await resolve();
+  if (await pg.$('[data-sec="open"]:not([disabled])')) { await pg.click('[data-sec="open"]'); await pg.waitForTimeout(200); await scan('window: secondary sale'); await closeModal(); }
+  await pg.goto(FILE); await pg.waitForTimeout(300); await pg.click('[data-setup="new"]'); await pg.waitForTimeout(200);
+  for (let i = 0; i < 4 && !(await pg.$('[data-guide]')); i++) { const next = await pg.$('#setup .btn.primary[data-step]'); if (!next) break; await next.click(); await pg.waitForTimeout(150); }
+  if (await pg.$('[data-guide]')) { await pg.click('[data-guide="airline"]'); await pg.waitForTimeout(300); await scan('window: industry guide'); }
   await b.close();
 
   if (process.env.A11Y_JSON) fs.writeFileSync(process.env.A11Y_JSON, JSON.stringify([...found].map(([id, f]) => ({ id, impact: f.impact, where: [...f.where], examples: [...f.examples] })), null, 1));

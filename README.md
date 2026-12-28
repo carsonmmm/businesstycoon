@@ -104,7 +104,7 @@ A business tycoon game in a single `index.html`. You found a company and grow it
 - **134 events** across Problems, People, Opportunities, Scandals and the Economy. 81 of them are choices, and some come back months later as follow-ups. Odds react to your state (a run-down location breaks down more, unhappy staff ask for raises).
 - 2–4 events a month, always including one decision.
 - **The Empire Street Journal:** a monthly newspaper with a front page, rival news, the market and an opinion column that praises or roasts you. The archive keeps six years.
-- **Rankings and awards:** each December, the Top 25 companies in your industry (you, rivals and 24 other firms) and CEO of the Year.
+- **Rankings and rich lists:** each December, the Top 25 companies in your industry (you, rivals and 24 other firms). Capital magazine publishes the Capital 400 richest people every September and your hometown's 50 richest every March (see Update 1.29).
 
 ### Stage 7 contents
 - **The exchange:** 18 listed companies, an index, market mood, daily movers and a ticker tape. Rivals can list too.
@@ -610,7 +610,7 @@ Three events (`delivery_hike`, `inspector_tip`, `team_pitch`), four achievements
 - **Board promises**: a 28-promise pool (`PROMISES`), each with a minimum stage (`st`). `drawProposals` offers three per meeting, weighted by the members' agendas, and skips promises offered at the last two meetings.
 - **Four industries** (22 in all): `airline`, `brokerage` (franchisable), `trucking` (store/visits) and `streaming` (brand/users). Each has research, products, events (`air_*`, `rb_*`, `tr_*`, `st_*`), achievements and entries in every per-industry table.
 - **Product launches** (`planLaunch`, `teaser`, `launchMonth`): three sizes, up to three teasers, a hit chance, pre-orders and a `launch_slip` decision.
-- **Awards night** (`awardsMonth`): entries open in June, the show is in October. Six categories are scored against rivals and strong independents; campaigns raise the odds.
+- **Awards night**: removed in 1.29 (see below).
 - **Price wars** (`startPriceWar`, `warMonth`): a rival undercuts you in one city. Responses are match, ignore or out-quality, plus a truce offer. The rival's pricing AI follows the war.
 - **City hall** (`permitCheck` in `openLocation`, `hallMonth`): the relationship with each city sets the odds of a permit delay. Council meetings, expediters and ballot measures.
 - **Mobile ordering** (`startMobile`): a platform (12% fee) or your own app (five months to build).
@@ -721,6 +721,33 @@ The first runs found:
 - When folding a long section near the bottom leaves the page too short to scroll that far, a blank tail (`#main::after`, height `--tail`) holds the place. It is removed once it scrolls out of view, and whenever you switch screens.
 
 `tests/scroll.js` scrolls nine screens halfway down, clicks up to 14 buttons inside sections on each (with a fresh copy of the company each time), and fails if the clicked section moves more than 8px on screen. It needs Playwright and prints SKIPPED without it.
+
+### Update 1.29: rich lists, tidier screens and the planned list
+
+**Removed.** The awards night (`awardsMonth` and its constants), CEO of the Year and the trophy achievements. `yearlyAwards` is now `yearlyRankings`. Trade-show prizes and chamber-of-commerce events stay: they are things that happen to real businesses.
+
+**Rich lists** (`richMonth`, `richList`, `rivalFounderWorth`). `s.rich` holds about 440 national and 60 hometown people with a fortune, age, source and market beta, on its own random stream so other outcomes are unchanged. Once a year fortunes move with the stock market plus noise and mean reversion; people age, estates pass to "The X family", and new money arrives near the cut-off. The Capital 400 snapshot is taken in September (`RICH_NATIONAL_MONTH`) and the "City 50" in March. Rival founders hold 30 to 70% of their companies. Snapshots keep the top 25, the people around you and up to six rival founders; lists older than three years are trimmed to their top 10. News, Rankings & rich lists has sub-tabs, year arrows and a rank chart. Five achievements replace the trophies.
+
+**Layout.** `OPT_CARDS` lists, per screen, the cards you need now and then. `gatherOptional()` moves them into a folded "More on this screen" grid at the bottom; a card whose title carries a warning pill stays open. An active price war stays at the top of Competition.
+
+**Quality of life.** Scroll memory per screen (`scrollMem`), rewind (`pushHist`/`restoreHist`, four monthly snapshots in `<slot>.hist`, off in challenges), year in review (`yearReviewData`), HQ order and saved layouts (`UIP.dashOrder`, `UIP.dashLayouts`), five text sizes, theme codes (`BE1-` + base64), spoken alerts (`speak`), generative music (`MUS`, three moods) and "Report a problem" (`showReport`, with the last errors).
+
+**Economy.**
+- Franchise saturation: `frSaturation(s,c,cityId)` multiplies a franchise unit's traffic by `(room/n)^0.45` when a city has more than `frRoom` units (about one per 1.2 million people, at least two). Owned stores are not affected.
+- Venture buyouts: `isBuyable` covers angels and venture rounds (not IPO, rescue or merger shares). `buyPremium` by round (Seed 1.4, A 1.5, B 1.6, later 1.7), a floor of 1.5 times the money in, 18 months after investing. `syncBoard` removes the director.
+- Secondary sales: `secondarySale(s,frac)` sells 5 to 25% of the founder's stake at 80 to 90% of the valuation to a new "Secondary" investor, once a year, while private. Board members' confidence drops a little.
+- Price war allies: `allyCands`, `askAlly`. An ally adds 0.12 to the attacker's monthly chance to give up and gets an attraction boost; when the war ends, `p.pacts` keeps that rival out of the city for 24 months (`pactBlocks` in the rival AI). Opening there yourself breaks the pact (`pactCheck`).
+- Industry guides: `GUIDES` per industry and `showIndGuide(id)` on the setup screen, with a one-year `runBotGame` sample.
+
+**Industry mechanics** (`industryMonth`).
+- Airlines: `buySlot` (busy airports only, up to four, +6% capacity and +3% attraction each), `saleLeaseback` (55% of the base's equipment as a `kind:'lease'` loan over 96 months), `setRouteMix` (leisure, business or mixed; changes the peak and off-season pull).
+- Streaming: `greenlight` four kinds of series, paid while filming; `seriesOdds` from the quality tier, reputation and the recommendation level; hits add attraction for a year and cut churn. `recUpgrade` (three levels, up to 12% less churn).
+- Trucking: freight offers every few months (`freightState`); a contract adds attraction in one city. `freightOnTime` falls when loads wanted exceed what the trucks can haul; late months cost a fee, and too many end the contract.
+- Brokerages: `s.homes.heat` moves with changes in interest rates plus noise and sets national demand (up to ±14%); open houses (`setOpenHouse`) add attraction, more in a cold market.
+
+**Second business, part two.** `p.sis` and a new `p.sis3` share one shape; functions take `k` (`'sis'` or `'sis3'`). Each has three rivals (`sisComp` turns awareness and satisfaction against their strength into a sales factor from 0.8 to 1.2), five research projects (`SIS_RND`) and local events (`sisEvents`). A third business needs a Big company and a second with three units and six profitable months. Selling the second moves the third into its place.
+
+**Lint.** `no-redeclare` is now on: two functions in one script with the same name silently replaced each other (the new industry guide was hiding behind the existing rules page).
 
 ## Tests
 ```bash

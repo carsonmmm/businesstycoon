@@ -17433,7 +17433,27 @@ function sandboxStepHTML(){ const SB=BE.SANDBOX, sb=setup.sb;
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.28.2', title:'Fix: the page jumping when you click', tag:'new', items:[
+  {v:'1.29', title:'Rich lists, tidier screens and a lot more business', tag:'new', items:[
+    'Industry awards nights, CEO of the Year and the award trophies are gone. In their place, Capital magazine publishes two rich lists: the Capital 400 every September and a list of your hometown\'s 50 richest people every March. Rival founders are on them too. Find them under News, Rankings & rich lists, with past years, your rank over time and the gap to the cut-off.',
+    'Every screen puts what you use most at the top. Cards you need now and then (government contracts, inspections, sponsorships, the org chart and more) move into a folded "More on this screen" section at the bottom, and open themselves when they need your attention. The Operations, Marketing and Locations screens are about half as long.',
+    'Each screen remembers how far down you were. Clicking the screen you are already on goes back to the top.',
+    'Rewind: the last four months are kept as automatic backups. Step back from the Saves window or with "Undo this month" in the month review. Off in challenges.',
+    'Year in review: after each December, a recap of the year with the best and worst months, the big moments and where you rank.',
+    'HQ layouts: put the HQ cards in your own order and save up to four layouts.',
+    'Settings: five text sizes, shareable theme codes, optional spoken alerts, optional music that follows how the business is doing, and a "Report a problem" button that fills in a bug report for you.',
+    'Industry guides: a "How to play it" button on every industry on the setup screen, with first-year steps, the usual traps and a sample company one year in.',
+    'Franchise saturation: past about one franchise per 1.2 million people, franchisees in the same city take customers from each other. Crowded cities show on the Franchising card.',
+    'Buy out venture investors: Seed, Series and growth investors will sell their shares too, at a bigger premium than angels and at least 1.5 times what they put in. Their board seat leaves with them.',
+    'Secondary sales: before an IPO, sell 5 to 25% of your own stake to a new investor once a year, at a discount to the valuation. Cash for you, no dilution for anyone.',
+    'Price war allies: ask a friendly rival to fight with you. If they agree, the attacker gives up sooner, and afterwards you split the city for two years.',
+    'Airlines: gate slots at busy airports, sale-leasebacks for your planes, and a route mix (leisure, business or mixed) that changes how the seasons swing.',
+    'Streaming: greenlight original series, from docuseries to big event series. Each lands as a hit, a solid show or a flop. A better recommendation engine means fewer people cancel.',
+    'Trucking: freight contracts with big shippers. You get more loads, but if a terminal has more work than its trucks can haul, deliveries are late, late fees follow, and enough late months lose the contract.',
+    'Brokerages: the housing market now runs hot and cold with mortgage rates, and weekend open houses win listings, especially in a cold market.',
+    'Second business, part two: your second business has its own rivals, a short research list and local events. Once you are a Big company and it is established and profitable, you can start a third.',
+    'Fixed: one trucking inspection card was titled "DOT roadside inspectionss".',
+  ]},
+  {v:'1.28.2', title:'Fix: the page jumping when you click', items:[
     'Fixed: on the Operations screen, clicking almost anything in the lower half (insurance, quality checks, the bid team, folding a section) threw the page about 300px further down. The live estimates near the top were filled in after the page had put you back where you were, so they pushed everything down.',
     'The section you click in now stays where it is on every screen, even when something above it changes. For example, starting an R&D project used to nudge the tree, and buying or donating on the Founder screen used to shift the page.',
     'Folding a long section near the bottom of a screen keeps its title where you clicked instead of the page snapping upward. The blank space this leaves at the bottom goes away once you scroll up.',
@@ -17684,26 +17704,18 @@ const PATCH_NOTES = [
   {v:'0.1', title:'The core loop', items:['Open one location, set prices and staff, and play month by month.']},
 ];
 const PATCH_PLANNED = [
-  ['Remember scroll position', 'Each screen remembers how far down you were, so switching to Finance and back to Operations returns you to the same spot.'],
-  ['Report a problem', 'A button in Settings that opens a ready-made bug report with your game version and a summary of your company, so problems are easy to send.'],
-  ['Text size', 'A setting to make all text larger or smaller, separate from the compact and comfortable layouts.'],
-  ['Industry guides', 'A short how-to for each industry on the setup screen: what to do in the first year, the usual traps, and a sample company a year in.'],
-  ['Franchise saturation', 'Franchisees in the same city start competing with each other, so a chain of hundreds of franchises earns less per unit and owned stores matter more.'],
-  ['Autosave history', 'Step back to any of the last few months from the Saves window, as well as January backups.'],
-  ['Buy out venture investors', 'Offer to buy back shares from your Seed and Series investors too. They drive a harder bargain than angels, and their board seats go with them.'],
-  ['Secondary sales', 'Sell some of your own shares to a new investor before an IPO, to put cash in your pocket without diluting the company.'],
-  ['Airport slots and fleets', 'For airlines: buy and lease aircraft, bid for gates at busy airports, and choose which routes to fly.'],
-  ['Recommendation engine', 'For streaming: a studio that turns what people watch into what you make next, with hits, flops and a content budget.'],
-  ['Freight contracts', 'For trucking: bid on long contracts with big shippers. Steady loads, tight margins, and penalties for late deliveries.'],
-  ['Open houses', 'For brokerages: agents run weekend open houses, and good ones win listings. Hot markets, cold markets and bidding wars.'],
-  ['Second industry, part two', 'Your second business gets its own rivals, research and events, and can grow into a third.'],
-  ['Price war alliances', 'Team up with a friendly rival against the one starting a price war, and split a city between you.'],
-  ['Shareable themes', 'Copy your custom theme as a short code and paste one from a friend.'],
-  ['Dashboard layouts', 'Drag the cards on HQ into your own order, and save more than one layout.'],
-  ['Spoken alerts', 'Optional: the game reads out decisions and big news, for playing with your eyes on a chart.'],
-  ['Music that follows the business', 'Optional background music in layers: calm in good times, tense in a cash crunch or a recession, with a sting for big wins.'],
-  ['Year in review', 'Each January, a short recap of the year: best and worst months, biggest decisions, and how you rank against your rivals.'],
-  ['Rewind a month', 'Undo the last month once in a while, from the automatic backup. Off in challenges.'],
+  ['Lease renewals', 'Leases end. The landlord asks for more rent, and you can negotiate, sign for longer at a discount or move to a new site.'],
+  ['Corporate taxes in detail', 'Quarterly estimated taxes, R&D tax credits, losses carried forward, and different tax rates by state and country.'],
+  ['Minimum wage by state', 'Each state sets its own minimum wage and raises it over time, so labor costs differ between cities and change with new laws.'],
+  ['Staff benefits', 'Choose health insurance, retirement matching and paid leave. Better benefits cost money, but make hiring easier and keep people longer.'],
+  ['Permits and zoning', 'New locations need permits. Some cities are quick; others take months, and a neighbor can appeal.'],
+  ['Earnings guidance', 'Once you are public, set a forecast for the next quarter. Beat it and the stock rises; miss it and analysts downgrade you.'],
+  ['Activist investors', 'A hedge fund buys a stake in your public company and demands changes: cut costs, sell a division or replace the CEO.'],
+  ['Corporate bonds', 'Big companies can borrow by selling bonds instead of taking bank loans: cheaper money, rated by the bond agencies, due on a set date.'],
+  ['Annual audit', 'An outside auditor checks your books each year. Good controls pass quietly; sloppy ones mean restated numbers and an angry board.'],
+  ['Family office', 'Invest your personal fortune: stocks, bonds, property and private deals, with the ups and downs showing on the rich lists.'],
+  ['Magazine profiles', 'Capital magazine asks for an interview when you climb the rich lists. What you say moves your reputation, for better or worse.'],
+  ['Interest-rate meetings', 'The central bank meets eight times a year. Its decisions are on the calendar ahead of time and move loan rates, home sales and stock prices.'],
 ]
 function patchNotesHTML(){
   return `<div class="card" style="margin-bottom:14px"><h3>Coming next <span class="pill warn">planned</span></h3>
@@ -17758,7 +17770,7 @@ function showMenu(){
   const st1 = key==='industry';
   if (st1) body=`<div class="grid g3" style="gap:12px">${BE.INDUSTRY_IDS.filter(id=>{ const sc=setup.mode==='challenge'&&BE.SCEN[setup.scenario]; return !sc||!sc.kinds||sc.kinds.includes(BE.INDUSTRIES[id].kind); }).map(id=>{ const I=BE.INDUSTRIES[id];
       const lv=BE.INDUSTRY_LEVEL[id]||[2,''];
-      return `<div class="choice ${setup.industry===id?'on':''}" data-ind="${id}" style="padding:14px"><div class="t row between" style="font-size:16px;gap:8px;align-items:flex-start;flex-wrap:nowrap"><span>${I.icon} ${esc(I.name)}</span><span class="pill ${['','good','','bad'][lv[0]]}" style="flex:none" data-tip="${esc(lv[1])}">${BE.LEVEL_NAMES[lv[0]]}</span></div><div class="s" style="margin:6px 0">${esc(I.blurb)}</div><div class="s"><b>Start:</b> ${esc(I.startDesc)}${I.kind==='brand'?' · sells nationwide':''}</div>${lv[1]?`<div class="s" style="margin-top:4px"><b>${BE.LEVEL_NAMES[lv[0]]}:</b> ${esc(lv[1])}</div>`:''}<button class="btn sm ghost" style="margin-top:8px" data-guide="${id}" aria-label="How to play ${esc(I.name)}">How to play it</button></div>`; }).join('')}</div>`;
+      return `<div class="choice ${setup.industry===id?'on':''}" data-ind="${id}" style="padding:14px"><div class="t row between" style="font-size:16px;gap:8px;align-items:flex-start;flex-wrap:nowrap"><span>${I.icon} ${esc(I.name)}</span><span class="pill ${['','good','','bad'][lv[0]]}" style="flex:none" data-tip="${esc(lv[1])}">${BE.LEVEL_NAMES[lv[0]]}</span></div><div class="s" style="margin:6px 0">${esc(I.blurb)}</div><div class="s"><b>Start:</b> ${esc(I.startDesc)}${I.kind==='brand'?' · sells nationwide':''}</div>${lv[1]?`<div class="s" style="margin-top:4px"><b>${BE.LEVEL_NAMES[lv[0]]}:</b> ${esc(lv[1])}</div>`:''}<button class="btn sm ghost" style="margin-top:8px" data-guide="${id}" aria-label="How to play it: ${esc(I.name)}">How to play it</button></div>`; }).join('')}</div>`;
   if (key==='city'){
     const cityCards = BE.CITIES.slice().sort((a,b)=>b.pop-a.pop).map(c=>
       `<div class="choice ${setup.city===c.id?'on':''}" data-city="${c.id}" data-tip="${esc(c.name)}, ${c.st} · ${c.region}\nMetro population ${c.pop}M (growing ${c.growth}%/yr)\nIncome ${lvl(c.income)} · rent ${lvl(c.rent)} · wages ${lvl(c.wage)}\n${ind.kind==='brand'?'Your home market: where you start best known'+(setup.industry==='drinks'?' and already on some shelves, along with the rest of the region.':'.'):'Bigger cities have room for more '+ind.locs+'; richer ones tolerate higher prices but cost more to operate.'}"><div class="t">${esc(c.name)}</div><div class="s">${c.pop}M · ${esc(c.region)} · rent ${lvl(c.rent)}</div></div>`).join('');

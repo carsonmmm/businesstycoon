@@ -5228,16 +5228,47 @@ const SIS_PRICE = {
   premium: {name:'Premium',  p:1.2,  v:0.8,  m:0.03,  q:6,  desc:'Higher prices and fewer, happier customers. Needs a reputation of 55 or more to work.'},
 };
 const SIS_FOCUS = [0, 0.15, 0.3];
-function sisOf(s){ const p=player(s); return p.sis||null; }
+// A third business opens once you are a Big company and the second is established. Both live in the same shape:
+// p.sis (the second) and p.sis3 (the third); most functions take k = 'sis' or 'sis3'.
+const SK=k=>k==='sis3'?'sis3':'sis';
+function sisOf(s,k){ return player(s)[SK(k)]||null; }
+function sisKeys(s){ const p=player(s); return ['sis','sis3'].filter(k=>p[k]); }
+function sisSlot(s){ const p=player(s); return !p.sis?'sis':!p.sis3?'sis3':null; }
+// Each business has a few rivals of its own (strength 0 to 1), a short research list and its own run of local events.
+const SIS_RND = [
+  {id:'playbook',  name:'Operations playbook',     mult:1.2, months:3, fx:{m:0.02},          desc:'Written procedures and a training program: margins +2 points.'},
+  {id:'app',       name:'Customer app and loyalty',mult:1.6, months:4, fx:{rev:0.05},        desc:'Rewards and easy reordering: sales +5%.'},
+  {id:'backoffice',name:'Shared back office',      mult:1.4, months:3, fx:{m:0.015, mgr:0.7}, desc:'Share payroll, purchasing and IT with the main business: margins +1.5 points, hired managers −30%.'},
+  {id:'signature', name:'Signature product',       mult:2.2, months:5, fx:{q:4, rev:0.03}, req:'playbook', desc:'Something only you sell: +4 satisfaction, sales +3%.'},
+  {id:'brand',     name:'Brand refresh',           mult:1.8, months:4, fx:{aw:0.08}, req:'app',      desc:'New look, new campaign: awareness +8 points over time.'},
+];
+function sisFx(S){ const f={m:0, rev:0, q:0, aw:0, mgr:1}; for (const id of ((S.rnd||{}).done||[])){ const R=SIS_RND.find(x=>x.id===id); if (!R) continue;
+  for (const k in R.fx) if (k==='mgr') f.mgr*=R.fx[k]; else f[k]+=R.fx[k]; } return f; }
+function sisRndCost(s,id,k){ const S=sisOf(s,k), R=SIS_RND.find(x=>x.id===id); return S&&R ? Math.round(R.mult*sisUnitRev(s,S.ind)/1000)*1000 : 0; }
+function sisRndWhy(s,id,k){ const p=player(s), S=sisOf(s,k), R=SIS_RND.find(x=>x.id===id); if (!S) return 'No such business'; if (!R) return 'Unknown project';
+  const D=S.rnd ||= {done:[], cur:null}; if (D.done.includes(id)) return 'Done'; if (D.cur) return 'One project at a time';
+  if (R.req && !D.done.includes(R.req)) return `Needs ${SIS_RND.find(x=>x.id===R.req).name} first`; if (p.cash<sisRndCost(s,id,k)) return 'Not enough cash'; return null; }
+function sisResearch(s,id,k){ const why=sisRndWhy(s,id,k); if (why) return {ok:false, why}; const p=player(s), S=sisOf(s,k), R=SIS_RND.find(x=>x.id===id), cost=sisRndCost(s,id,k);
+  payNow(p,cost,'rnd',`${S.name}: ${R.name}`); S.rnd.cur={id, done:s.t+R.months}; S.log.unshift(`${dateLabel(s)}: started ${R.name.toLowerCase()} (${fmtMoney(cost)}).`);
+  return {ok:true, msg:`${S.name} starts ${R.name.toLowerCase()}. Ready in ${R.months} months.`}; }
+function sisRivalsInit(s,S){ if (S.rivals) return S.rivals; const names=(INDUSTRIES[S.ind].rivalNames||['Main Street Co.','Metro Group','Valley Partners']).slice();
+  S.rivals=[0,1,2].map(i=>{ const j=Math.floor(rnd(s)*names.length), n=names.splice(j,1)[0]||('Rival '+(i+1)); return {name:n, str:round2(0.3+rnd(s)*0.35), tmp:0}; }); return S.rivals; }
+function sisComp(S){ const qf=S.q/64, P=SIS_PRICE[S.price]||SIS_PRICE.standard, mine=Math.max(0.02,S.aw*qf*P.v), them=sum((S.rivals||[]).map(r=>r.str+(r.tmp||0)))*0.35;
+  const share=mine/(mine+them); return {share, mult:clamp(0.55+share*0.9,0.7,1.25)}; }
 function sisUnitCost(s,ind){ const I=INDUSTRIES[ind]; return Math.round(Math.max(I.site.buildout, I.kind==='brand'?400000:0)*priceLevel(s)/10000)*10000; }
 function sisUnitRev(s,ind){ return sisUnitCost(s,ind)*0.12; }
 function sisSetup(s){ return Math.round(60000*priceLevel(s)/1000)*1000; }
 function sisUnitName(ind,n){ const I=INDUSTRIES[ind]; const w=I.kind==='brand'?'markets':I.locs; return n===1 ? w.replace(/ies$/,'y').replace(/(ches|shes)$/,m=>m.slice(0,-2)).replace(/s$/,'') : w; }
 function sisMaxUnits(s){ return [0,0,4,8,14][stageReached(s)] || 0; }
-function sisWhy(s,ind){ const p=player(s);
-  if (p.sis) return 'You already run a second business';
-  if (stageReached(s)<2) return 'Grow into a Growing company (stage 3 of 5) first';
+function sisWhy(s,ind){ const p=player(s), k=sisSlot(s);
+  if (!k) return 'You already run three businesses';
+  if (k==='sis' && stageReached(s)<2) return 'Grow into a Growing company (stage 3 of 5) first';
+  if (k==='sis3'){ const S=p.sis, h=S.hist.slice(-6);
+    if (stageReached(s)<3) return 'A third business needs a Big company (stage 4 of 5)';
+    if (S.units.length<3) return `Grow ${S.name} to 3 ${sisUnitName(S.ind,2)} first`;
+    if (h.length<6 || sum(h.map(x=>x.profit))<0) return `${S.name} needs six months of profit first`; }
   if (ind!=null){ if (!INDUSTRIES[ind] || ind===s.industry) return 'Pick a different industry';
+    if (['sis','sis3'].some(x=>p[x] && p[x].ind===ind)) return 'You already run a business in that industry';
     if ((p.divisions||[]).some(d=>d.ind===ind)) return 'You already own a division in that industry';
     if (p.cash < sisUnitCost(s,ind)+sisSetup(s)) return `Needs ${fmtMoney(sisUnitCost(s,ind)+sisSetup(s))}`; }
   return null; }
@@ -5245,53 +5276,60 @@ function startSister(s,ind,name){ const p=player(s), why=sisWhy(s,ind); if (why)
   const cost=sisUnitCost(s,ind)+sisSetup(s), I=INDUSTRIES[ind];
   p.cash-=cost; p.books.acquisitions+=cost; p.divCost=(p.divCost||0)+cost;
   const nm=(name&&String(name).trim().slice(0,40)) || (p.name.split(' ')[0]+' '+(I.short||I.name.split(' ')[0]));
-  p.sis={ind, name:nm, since:s.t, units:[{t:s.t, cost:sisUnitCost(s,ind)}], aw:0.12, price:'standard', mkt:Math.round(sisUnitRev(s,ind)*0.05/500)*500, focus:0.15, q:62,
-    rev:0, profit:0, cost, hist:[], log:[`${dateLabel(s)}: ${nm} opens its first ${sisUnitName(ind,1)}.`]};
+  const K=sisSlot(s);
+  p[K]={ind, name:nm, since:s.t, units:[{t:s.t, cost:sisUnitCost(s,ind)}], aw:0.12, price:'standard', mkt:Math.round(sisUnitRev(s,ind)*0.05/500)*500, focus:0.15, q:62,
+    rev:0, profit:0, cost, hist:[], log:[`${dateLabel(s)}: ${nm} opens its first ${sisUnitName(ind,1)}.`], rnd:{done:[], cur:null}};
+  sisRivalsInit(s,p[K]);
   addNews(s,`${p.name}'s founder starts ${nm}, a ${I.name.toLowerCase()} business, under the same roof.`,'player',true);
   return {ok:true, msg:`${nm} is open: ${fmtMoney(cost)} for the first ${sisUnitName(ind,1)} and set-up.`}; }
-function sisOpenWhy(s){ const p=player(s), S=p.sis; if (!S) return 'No second business';
+function sisOpenWhy(s,k){ const p=player(s), S=p[SK(k)]; if (!S) return 'No such business';
   if (S.units.length>=sisMaxUnits(s)) return `${sisMaxUnits(s)} is the most for a company your size`;
   if (S.units.some(u=>s.t-u.t<2)) return 'Wait until the newest one has settled in (2 months)';
   if (p.cash<sisUnitCost(s,S.ind)) return `Needs ${fmtMoney(sisUnitCost(s,S.ind))}`; return null; }
-function sisOpenUnit(s){ const p=player(s), S=p.sis, why=sisOpenWhy(s); if (why) return {ok:false, why};
+function sisOpenUnit(s,k){ const p=player(s), S=p[SK(k)], why=sisOpenWhy(s,k); if (why) return {ok:false, why};
   const c=sisUnitCost(s,S.ind); p.cash-=c; p.books.acquisitions+=c; p.divCost=(p.divCost||0)+c; S.cost+=c; S.units.push({t:s.t, cost:c});
   S.log.unshift(`${dateLabel(s)}: ${sisUnitName(S.ind,1)} number ${S.units.length} opens.`);
+  const rv=sisRivalsInit(s,S); if (rv.length){ const r=pick(s,rv); r.tmp=(r.tmp||0)+0.04; }   // someone always notices
   return {ok:true, msg:`${S.name} opens ${sisUnitName(S.ind,1)} number ${S.units.length} for ${fmtMoney(c)}.`}; }
-function sisCloseUnit(s){ const p=player(s), S=p.sis; if (!S || S.units.length<2) return {ok:false, why:'Keep at least one, or sell the business'};
+function sisCloseUnit(s,k){ const p=player(s), S=p[SK(k)]; if (!S || S.units.length<2) return {ok:false, why:'Keep at least one, or sell the business'};
   const u=S.units.pop(), back=Math.round(u.cost*0.3); p.cash+=back; p.books.acquisitions-=back; p.divCost=Math.max(0,(p.divCost||0)-u.cost); S.cost-=u.cost;
   p.books.writeoff+=u.cost-back; p.books.paidNow+=u.cost-back;
   S.log.unshift(`${dateLabel(s)}: closed a ${sisUnitName(S.ind,1)}.`);
   return {ok:true, msg:`Closed one ${sisUnitName(S.ind,1)}. ${fmtMoney(back)} back from the fit-out; ${fmtMoney(u.cost-back)} written off.`}; }
-function setSister(s,k,v){ const S=sisOf(s); if (!S) return {ok:false, why:'No second business'};
+function setSister(s,k,v,key){ const S=sisOf(s,key); if (!S) return {ok:false, why:'No such business'};
   if (k==='price'){ if (!SIS_PRICE[v]) return {ok:false, why:'Unknown'}; S.price=v; return {ok:true, msg:`${S.name} is now ${SIS_PRICE[v].name.toLowerCase()}.`}; }
   if (k==='focus'){ v=+v; if (!SIS_FOCUS.includes(v)) return {ok:false, why:'Unknown'}; S.focus=v; return {ok:true, msg:v?`Your executives now give ${fmtPct(v,0)} of their time to ${S.name}.`:`${S.name} runs on hired managers now.`}; }
   if (k==='mkt'){ v=Math.max(0,Math.round(+v/500)*500); if (!isFinite(v)) return {ok:false, why:'Unknown'}; S.mkt=v; return {ok:true, msg:`Marketing for ${S.name}: ${fmtMoney(v)} a month.`}; }
   return {ok:false, why:'Unknown'}; }
 // The executive effect: each role's skill, scaled by how much of their time the business gets. An empty role adds nothing.
-function sisExec(s,role){ const p=player(s), S=p.sis, e=p.execs&&p.execs[role], f=S?S.focus:0; if (!e) return 0;
+function sisExec(s,role,k){ const p=player(s), S=p[SK(k)], e=p.execs&&p.execs[role], f=S?S.focus:0; if (!e) return 0;
   return (e.skill-50)/50 * (f>0 ? 0.4+f*2 : 0.25); }
-function sisMgrCost(s){ const S=sisOf(s); return S && !S.focus ? Math.round(S.units.length*7000*priceLevel(s)) : 0; }
-function sisValue(s){ const S=sisOf(s); if (!S) return 0; const I=INDUSTRIES[S.ind], h=S.hist, n=h.length;
+function sisMgrCost(s,k){ const S=sisOf(s,k); return S && !S.focus ? Math.round(S.units.length*7000*priceLevel(s)*sisFx(S).mgr) : 0; }
+function sisValue(s,k){ const S=sisOf(s,k); if (!S) return 0; const I=INDUSTRIES[S.ind], h=S.hist, n=h.length;
   const g = n>=13 ? h[n-1].rev/Math.max(1,h[n-13].rev)-1 : DIV_ECON[S.ind].g;
   return Math.round(Math.max(S.cost*0.5, S.rev*12*I.valuation.revMult*clamp(1+g*1.5,0.6,2))); }
-function sisMonth(s){ const p=player(s), S=p.sis; if (!S || !p.alive) return;
+function sisMonth(s){ for (const k of ['sis','sis3']) sisMonth1(s,k); }
+function sisMonth1(s,k){ const p=player(s), S=p[SK(k)]; if (!S || !p.alive) return;
+  const X=sisFx(S); sisRivalsInit(s,S); S.rnd ||= {done:[], cur:null};
+  if (S.rnd.cur && s.t+1>=S.rnd.cur.done){ const R=SIS_RND.find(x=>x.id===S.rnd.cur.id); S.rnd.done.push(S.rnd.cur.id); S.rnd.cur=null; if (R) S.log.unshift(`${dateLabel(s)}: ${R.name} is done. ${R.desc.split(': ').pop()}`); }
+  sisRivalMoves(s,S); sisEvents(s,S);
   const I=INDUSTRIES[S.ind], E=DIV_ECON[S.ind], P=SIS_PRICE[S.price]||SIS_PRICE.standard, R0=sisUnitRev(s,S.ind);
-  const cmo=sisExec(s,'cmo'), coo=sisExec(s,'coo'), cfo=sisExec(s,'cfo'), cto=sisExec(s,'cto'), hr=sisExec(s,'hr');
+  const cmo=sisExec(s,'cmo',k), coo=sisExec(s,'coo',k), cfo=sisExec(s,'cfo',k), cto=sisExec(s,'cto',k), hr=sisExec(s,'hr',k), comp=sisComp(S).mult;
   const mats=S.units.map(u=>clamp((s.t-u.t+1)/8,0.15,1)), mat=sum(mats), avgMat=mat/Math.max(1,mats.length);
-  const target = clamp(0.18 + 0.6*Math.sqrt(S.mkt/Math.max(1,S.units.length*R0*0.06)) + cmo*0.08, 0.08, 0.95);
+  const target = clamp(0.18 + 0.6*Math.sqrt(S.mkt/Math.max(1,S.units.length*R0*0.06)) + cmo*0.08 + X.aw, 0.08, 0.95);
   S.aw = clamp(S.aw + (target-S.aw)*0.25, 0.05, 0.95);
   const repF = 0.7+0.6*p.rep/100, prem = S.price==='premium' && p.rep<55 ? 0.7 : 1;
   const cyc = 1+(s.economy.demandIndex-1)*(I.cyclicality||1)*0.5;
-  const rev = Math.round(Math.max(0, mat*R0*P.p*P.v*prem*(0.6+0.6*S.aw)*repF*cyc*(1+cto*0.05)*(1+(S.q-62)/400)*(1+gauss(s)*0.04)));
-  const margin = E.m + 0.08 + P.m + coo*0.03 + cfo*0.015 - 0.15*(1-avgMat);
-  const opCost = Math.round(rev*(1-margin)), mgr=sisMgrCost(s);
+  const rev = Math.round(Math.max(0, mat*R0*P.p*P.v*prem*(0.6+0.6*S.aw)*repF*cyc*(1+cto*0.05)*(1+(S.q-62)/400)*(1+X.rev)*comp*(1+gauss(s)*0.04)));
+  const margin = E.m + 0.08 + P.m + coo*0.03 + cfo*0.015 - 0.15*(1-avgMat) + X.m - (S.costUp&&S.costUp.until>s.t?S.costUp.m:0);
+  const opCost = Math.round(rev*(1-margin)), mgr=sisMgrCost(s,k);
   p.books.extraRevenue+=rev; p.books.extraCogs+=opCost;
   if (S.mkt>0) payNow(p,S.mkt,'marketing');
   if (mgr>0) payNow(p,mgr,'salaries');
   const profit = rev-opCost-S.mkt-mgr;
   // satisfaction drifts toward what price, operations and people make possible; growing fast strains it
   const strain = S.units.filter(u=>s.t-u.t<3).length*3;
-  S.q = clamp(S.q + ((64 + P.q + coo*8 + hr*4 - strain) - S.q)*0.2, 20, 98);
+  S.q = clamp(S.q + ((64 + P.q + coo*8 + hr*4 + X.q - strain) - S.q)*0.2, 20, 98);
   // one reputation: the sister's customers talk about both businesses
   p.rep = clamp(p.rep + (S.q-64)/320, 0, 100);
   // the main business gives up some executive attention
@@ -5300,20 +5338,40 @@ function sisMonth(s){ const p=player(s), S=p.sis; if (!S || !p.alive) return;
   if (rev>=1e6 && !S.mil){ S.mil=s.t; addNews(s,`${S.name} passes ${fmtMoney(1e6)} in monthly sales.`,'player',true); }
   if (S.q<45 && s.t%3===0) addNews(s,`Complaints pile up at ${S.name}, and ${p.name}'s name is on the door too.`,'player',false);
   if (s.t-S.since>=10 && !s.pendingDecisions.some(d=>d.id==='sis_offer') && chance(s,0.012)){
-    const offer=Math.round(sisValue(s)*(1.15+rnd(s)*0.25)/10000)*10000;
-    if (offer>S.cost) s.pendingDecisions.push({id:'sis_offer', t:s.t, data:{offer}}); } }
-function sellSister(s,price){ const p=player(s), S=p.sis; if (!S) return {ok:false, why:'No second business'};
-  const proceeds=Math.round(price ?? sisValue(s)*(0.9+rnd(s)*0.12)), gain=proceeds-S.cost;
+    const offer=Math.round(sisValue(s,k)*(1.15+rnd(s)*0.25)/10000)*10000;
+    if (offer>S.cost) s.pendingDecisions.push({id:'sis_offer', t:s.t, data:{offer, k}}); } }
+function sisRivalMoves(s,S){ const rv=S.rivals;
+  for (const r of rv){ r.str=clamp(r.str+0.002+gauss(s)*0.01,0.05,1); r.tmp=Math.max(0,(r.tmp||0)*0.85-0.002); }
+  if (chance(s,0.07) && rv.length){ const r=pick(s,rv), u=sisUnitName(S.ind,2), x=rnd(s);
+    if (x<0.4){ r.str=clamp(r.str+0.06,0,1); S.log.unshift(`${dateLabel(s)}: ${r.name} opens more ${u} in your markets.`); }
+    else if (x<0.7){ r.tmp=(r.tmp||0)+0.06; S.log.unshift(`${dateLabel(s)}: ${r.name} cuts prices to win customers.`); }
+    else { r.str=clamp(r.str-0.08,0,1); S.log.unshift(`${dateLabel(s)}: ${r.name} closes some ${u}.`); } }
+  for (const r of [...rv]) if (r.str<0.12){ S.rivals=S.rivals.filter(z=>z!==r); S.log.unshift(`${dateLabel(s)}: ${r.name} goes out of business.`); addNews(s,`${r.name}, a rival of ${S.name}, closes for good.`,'rival',false); }
+  if (S.rivals.length<3 && chance(s,0.03)){ const used=new Set(S.rivals.map(r=>r.name)), nm=(INDUSTRIES[S.ind].rivalNames||[]).find(n=>!used.has(n)); if (nm){ S.rivals.push({name:nm, str:0.22, tmp:0.04}); S.log.unshift(`${dateLabel(s)}: a new rival, ${nm}, opens in your markets.`); } }
+  S.log=S.log.slice(0,12); }
+// Local events for a second or third business: small, frequent and mostly out of your hands.
+function sisEvents(s,S){ if (!chance(s,0.07)) return; const x=rnd(s), unit=sisUnitName(S.ind,1);
+  if (x<0.2){ if (S.q>=60){ S.q=clamp(S.q+3,0,100); S.log.unshift(`${dateLabel(s)}: a spotless inspection at one ${unit}.`); }
+    else { S.q=clamp(S.q-6,0,100); S.aw=clamp(S.aw-0.02,0.05,0.95); S.log.unshift(`${dateLabel(s)}: one ${unit} fails an inspection.`); addNews(s,`Inspectors cite a ${S.name} ${unit}.`,'player',false); } }
+  else if (x<0.38){ S.aw=clamp(S.aw+0.05,0.05,0.95); S.log.unshift(`${dateLabel(s)}: a glowing review of ${S.name} goes viral.`); }
+  else if (x<0.56){ S.q=clamp(S.q-5,0,100); S.log.unshift(`${dateLabel(s)}: a well-liked manager quits ${S.name}${S.focus?'':' for a rival'}.`); }
+  else if (x<0.74){ S.costUp={until:s.t+6, m:0.02}; S.log.unshift(`${dateLabel(s)}: a supplier raises prices for ${S.name}: margins −2 points for six months.`); }
+  else if (x<0.9){ S.aw=clamp(S.aw+0.03,0.05,0.95); S.log.unshift(`${dateLabel(s)}: the local paper profiles ${S.name}.`); }
+  else { const r=S.rivals&&S.rivals.length?pick(s,S.rivals):null; if (r){ r.str=clamp(r.str+0.05,0,1); S.log.unshift(`${dateLabel(s)}: ${r.name} poaches two of ${S.name}'s best people.`); } }
+  S.log=S.log.slice(0,12); }
+function sisPromote(p){ if (!p.sis && p.sis3){ p.sis=p.sis3; p.sis3=null; } }
+function sellSister(s,price,k){ const p=player(s), S=p[SK(k)]; if (!S) return {ok:false, why:'No such business'};
+  const proceeds=Math.round(price ?? sisValue(s,k)*(0.9+rnd(s)*0.12)), gain=proceeds-S.cost;
   p.cash+=proceeds; p.books.acquisitions-=S.cost; p.divCost=Math.max(0,(p.divCost||0)-S.cost); p.books.divIncome=(p.books.divIncome||0)+gain; p.books.paidNow-=gain;
-  (p.sisPast ||= []).push({name:S.name, ind:S.ind, sold:s.t, proceeds}); p.sis=null;
+  (p.sisPast ||= []).push({name:S.name, ind:S.ind, sold:s.t, proceeds}); p[SK(k)]=null; sisPromote(p);
   addNews(s,`${p.name} sells ${S.name} for ${fmtMoney(proceeds)}.`,'player',true);
   return {ok:true, proceeds, gain, msg:`Sold ${S.name} for ${fmtMoney(proceeds)}: a ${gain>=0?'gain':'loss'} of ${fmtMoney(Math.abs(gain))}.`}; }
 // Hand it to a president: it becomes a division with its own cash, run at arm's length.
-function sisToDivision(s){ const p=player(s), S=p.sis; if (!S) return {ok:false, why:'No second business'};
+function sisToDivision(s,k){ const p=player(s), S=p[SK(k)]; if (!S) return {ok:false, why:'No such business'};
   p.divCost=Math.max(0,(p.divCost||0)-S.cost);
   const d=newDivision(s,{ind:S.ind, name:S.name, origin:'bought', rev:Math.max(1000,S.rev), cash:Math.round(S.rev*0.5), cost:S.cost, pres:makePresident(s,4)});
   p.cash-=Math.round(S.rev*0.5); p.books.acquisitions+=Math.round(S.rev*0.5); p.divCost+=Math.round(S.rev*0.5); d.cost+=Math.round(S.rev*0.5);
-  (p.sisPast ||= []).push({name:S.name, ind:S.ind, div:s.t}); p.sis=null;
+  (p.sisPast ||= []).push({name:S.name, ind:S.ind, div:s.t}); p[SK(k)]=null; sisPromote(p);
   addNews(s,`${d.name} becomes a division of ${p.name}, with ${d.pres.name} as president.`,'player',false);
   return {ok:true, id:d.id, msg:`${d.name} is now a division. ${d.pres.name} runs it; you set the strategy on the Holdings screen.`}; }
 
@@ -7089,12 +7147,12 @@ const EVENTS = [
     resolve:(s,d)=>{ hallState(player(s)).ballots.push({id:d.bid, cityId:d.cityId, vote:s.t+2, side:'none'}); return 'You keep your head down.'; }},
   ]},
  {id:'sis_offer', cat:'Holdings', choice:true, weight:()=>0,
-  title:(s,d)=>`An offer for ${(sisOf(s)||{name:'your second business'}).name}`,
-  text:(s,d)=>{ const S=sisOf(s); return S?`A buyer from the ${INDUSTRIES[S.ind].name.toLowerCase()} business wants ${S.name} and offers ${fmtMoney(d.offer)}. You have put ${fmtMoney(S.cost)} into it, and it made ${fmtMoney(S.profit)} last month.`:'The buyer has moved on.'; },
+  title:(s,d)=>`An offer for ${(sisOf(s,d.k)||{name:'your second business'}).name}`,
+  text:(s,d)=>{ const S=sisOf(s,d.k); return S?`A buyer from the ${INDUSTRIES[S.ind].name.toLowerCase()} business wants ${S.name} and offers ${fmtMoney(d.offer)}. You have put ${fmtMoney(S.cost)} into it, and it made ${fmtMoney(S.profit)} last month.`:'The buyer has moved on.'; },
   data:()=>({}), options:[
    {label:'Sell it', desc:(s,d)=>`Take ${fmtMoney(d.offer)} in cash. Your executives get their time back.`, cost:()=>0,
-    resolve:(s,d)=>{ if (!sisOf(s)) return 'Nothing to sell.'; const r=sellSister(s,d.offer); return r.msg; }},
-   {label:'Turn it down', desc:'Keep building it.', cost:()=>0, resolve:(s,d)=>{ const S=sisOf(s); if (S) S.log.unshift(`${dateLabel(s)}: turned down ${fmtMoney(d.offer)}.`); return 'You keep it.'; }},
+    resolve:(s,d)=>{ if (!sisOf(s,d.k)) return 'Nothing to sell.'; const r=sellSister(s,d.offer,d.k); return r.msg; }},
+   {label:'Turn it down', desc:'Keep building it.', cost:()=>0, resolve:(s,d)=>{ const S=sisOf(s,d.k); if (S) S.log.unshift(`${dateLabel(s)}: turned down ${fmtMoney(d.offer)}.`); return 'You keep it.'; }},
   ]},
  {id:'labor_strike', cat:'People', choice:true, weight:()=>0,
   title:'The strike goes on',
@@ -11800,6 +11858,7 @@ const ACHIEVEMENTS = [
   {id:'angel_out', name:'All Yours Again', desc:'Buy out every angel investor and own the whole company again.', test:(s,p)=>!!(p.angelBuys&&p.angelBuys.length) && !p.pub && p.cap.founder>0.999-p.cap.options},
   {id:'two_trades', name:'Two Trades', desc:'Start a second business in another industry.', test:(s,p)=>!!p.sis || (p.sisPast||[]).length>0},
   {id:'sister_1m', name:'Sibling Rivalry', desc:'Your second business sells $1M in a month.', test:(s,p)=>!!(p.sis&&p.sis.mil)},
+  {id:'three_trades', name:'Three Trades', desc:'Run three businesses in three industries at once.', test:(s,p)=>!!(p.sis&&p.sis3)},
   {id:'park_hotel', name:'Stay the Night', desc:'Open a hotel next to one of your parks.', test:(s,p)=>p.locations.some(l=>l.hotel && s.t>=l.hotel.done)},
   {id:'price_war', name:'Price War Survivor', desc:'Stay profitable for six months while a rival undercuts you by 15% or more.', test:(s,p,h)=>(s.flags||{}).priceWar>=6},
   {id:'outlast', name:'Last One Standing', desc:'Outlive a rival that goes bankrupt.', test:(s)=>s.companies.some(c=>!c.isPlayer&&!c.alive&&!c.acquiredBy)},
@@ -13017,7 +13076,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   ROUTE_MIX, SLOT_MAX, airState, slotPrice, slotWhy, buySlot, leaseOf, leasebackAmt, leasebackWhy, saleLeaseback, setRouteMix, routeMult,
   SHOW_KINDS, REC_LEVELS, studioState, seriesCost, seriesWhy, greenlight, cancelSeries, recUpgrade, seriesOdds,
   freightState, freightUtil, freightOnTime, acceptFreight, declineFreight, OPEN_HOUSE, homesState, homesLabel, ohState, setOpenHouse, ohLift,
-  SIS_PRICE, SIS_FOCUS, sisOf, sisUnitCost, sisUnitRev, sisSetup, sisUnitName, sisMaxUnits, sisWhy, startSister, sisOpenWhy, sisOpenUnit, sisCloseUnit, setSister, sisExec, sisMgrCost, sisValue, sisMonth, sellSister, sisToDivision,
+  SIS_PRICE, SIS_FOCUS, SIS_RND, sisKeys, sisSlot, sisFx, sisRndCost, sisRndWhy, sisResearch, sisComp, sisOf, sisUnitCost, sisUnitRev, sisSetup, sisUnitName, sisMaxUnits, sisWhy, startSister, sisOpenWhy, sisOpenUnit, sisCloseUnit, setSister, sisExec, sisMgrCost, sisValue, sisMonth, sellSister, sisToDivision,
   DIV_ECON, DIV_STRATS, holdingsOn, divSeed, divValue, divisionsValue, divTargets, buyDivision, startDivision, divOf, presCands, hirePresident, setDivStrategy, fundDivision, sellDivision,
   CEO_TRAITS, ceoOf, ceoFx, successionReady, successionOptions, handOver,
   SEGMENTS, SEG_IDS, segName, segMix, segMatch, segAttract, segMktMult, customerMix, setTarget,
@@ -16867,16 +16926,16 @@ function angelAction(d){
 }
 /* ------------------------------ SECOND INDUSTRY UI ------------------ */
 let sisPick=null, sisName='';
-function sisterCard(){
-  const p=P(), S=p.sis, indName=id=>`${BE.INDUSTRIES[id].icon} ${esc(BE.INDUSTRIES[id].name)}`;
-  if (!S){
-    const why=BE.sisWhy(S0());
-    const intro=`<p class="hint" style="margin-top:0">Run a second business in another industry yourself, under the same company. Its sales and costs land in your books, your executives split their time with it, and both businesses share one reputation. Unlike a division, no president stands between you and it.</p>`;
-    if (why && why!=='You already run a second business') return `<div class="card"><h3>Second business<span class="r">${p.sisPast&&p.sisPast.length?`${p.sisPast.length} before`:'not started'}</span></h3>${intro}<p class="muted" style="margin-bottom:0">${esc(why)}.</p></div><div class="sp"></div>`;
-    const taken=new Set((p.divisions||[]).map(d=>d.ind).concat([S0().industry]));
+function sisterCard(){ const slot=BE.sisSlot(S); return BE.sisKeys(S).map(k=>sisBizCard(k)).join('')+(slot?sisStartCard(slot):''); }
+function sisStartCard(slot){
+  const p=P(), indName=id=>`${BE.INDUSTRIES[id].icon} ${esc(BE.INDUSTRIES[id].name)}`;
+    const why=BE.sisWhy(S0()), third=slot==='sis3', label=third?'Third business':'Second business';
+    const intro=third?`<p class="hint" style="margin-top:0">A third business, in yet another industry, run the same way. It needs a Big company and a second business that is established and making money.</p>`:`<p class="hint" style="margin-top:0">Run a second business in another industry yourself, under the same company. Its sales and costs land in your books, your executives split their time with it, and both businesses share one reputation. Unlike a division, no president stands between you and it.</p>`;
+    if (why) return `<div class="card"><h3>${label}<span class="r">${!third&&p.sisPast&&p.sisPast.length?`${p.sisPast.length} before`:'not started'}</span></h3>${intro}<p class="muted" style="margin-bottom:0">${esc(why)}.</p></div><div class="sp"></div>`;
+    const taken=new Set((p.divisions||[]).map(d=>d.ind).concat([S0().industry], BE.sisKeys(S0()).map(k=>p[k].ind)));
     const ids=Object.keys(BE.INDUSTRIES).filter(id=>!taken.has(id)); if (!sisPick || !ids.includes(sisPick)) sisPick=ids[0];
     const I=BE.INDUSTRIES[sisPick], cost=BE.sisUnitCost(S0(),sisPick)+BE.sisSetup(S0()), w=BE.sisWhy(S0(),sisPick);
-    return `<div class="card"><h3>Start a second business<span class="r">up to ${BE.sisMaxUnits(S0())} ${esc(BE.sisUnitName(sisPick,2))} at your size</span></h3>${intro}
+    return `<div class="card"><h3>Start a ${third?'third':'second'} business<span class="r">up to ${BE.sisMaxUnits(S0())} ${esc(BE.sisUnitName(sisPick,2))} at your size</span></h3>${intro}
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${ids.map(id=>`<button class="btn sm ${id===sisPick?'primary':''}" data-sis="pick" data-v="${id}">${indName(id)}</button>`).join('')}</div>
       <div class="kv"><div class="k">First ${esc(BE.sisUnitName(sisPick,1))} and set-up</div><div class="v">${fmtMoney(cost)}</div>
         <div class="k">Each one after that</div><div class="v">${fmtMoney(BE.sisUnitCost(S0(),sisPick))}</div>
@@ -16884,9 +16943,11 @@ function sisterCard(){
       <div class="row" style="gap:8px;align-items:center;margin-top:10px"><input type="text" maxlength="40" placeholder="${esc(p.name.split(' ')[0]+' '+(I.short||I.name.split(' ')[0]))}" value="${esc(sisName)}" data-sisname style="flex:1;min-width:180px">
         <button class="btn primary" data-sis="start" ${w?`disabled data-tip="${esc(w)}"`:''}>Start ${esc(I.short||I.name)}</button></div></div><div class="sp"></div>`;
   }
-  const P0=BE.SIS_PRICE[S.price], ow=BE.sisOpenWhy(S0()), h=S.hist.slice(-18), val=BE.sisValue(S0()), mgr=BE.sisMgrCost(S0());
+function sisBizCard(k){
+  const p=P(), S=p[k], indName=id=>`${BE.INDUSTRIES[id].icon} ${esc(BE.INDUSTRIES[id].name)}`;
+  const P0=BE.SIS_PRICE[S.price], ow=BE.sisOpenWhy(S0(),k), h=S.hist.slice(-18), val=BE.sisValue(S0(),k), mgr=BE.sisMgrCost(S0(),k);
   const ex=[['cmo','Marketing chief','awareness'],['coo','Operations chief','margins and satisfaction'],['cfo','Finance chief','costs'],['cto','Technology chief','sales'],['hr','People chief','satisfaction']]
-    .map(([r,n,what])=>{ const e=p.execs&&p.execs[r], k=BE.sisExec(S0(),r); return `<span class="pill ${k>0.05?'good':k<-0.05?'bad':''}" data-tip="${esc(e?`${e.name}, skill ${e.skill}. Helps ${what} here in proportion to the time you give.`:`No ${n.toLowerCase()}: no help with ${what}.`)}">${n.split(' ')[0]} ${e?(k>=0?'+':'')+Math.round(k*100):'none'}</span>`; }).join(' ');
+    .map(([r,n,what])=>{ const e=p.execs&&p.execs[r], kx=BE.sisExec(S0(),r,k); return `<span class="pill ${kx>0.05?'good':kx<-0.05?'bad':''}" data-tip="${esc(e?`${e.name}, skill ${e.skill}. Helps ${what} here in proportion to the time you give.`:`No ${n.toLowerCase()}: no help with ${what}.`)}">${n.split(' ')[0]} ${e?(kx>=0?'+':'')+Math.round(kx*100):'none'}</span>`; }).join(' ');
   return `<div class="grid g21"><div class="card"><h3>${esc(S.name)}<span class="r">${indName(S.ind)} · since ${esc(dateLabel(S0(),S.since))}</span></h3>
     <div class="kv">
       <div class="k">${esc(BE.sisUnitName(S.ind,2)[0].toUpperCase()+BE.sisUnitName(S.ind,2).slice(1))}</div><div class="v">${S.units.length} of ${BE.sisMaxUnits(S0())}${S.units.some(u=>S0().t-u.t<8)?' <span class="hint">(some still ramping up)</span>':''}</div>
@@ -16899,29 +16960,40 @@ function sisterCard(){
     ${h.length>1?`<div style="margin-top:10px">${lineChart({series:[{name:'Sales',color:'var(--c-blue)',vals:h.map(x=>x.rev)},{name:'Profit',color:'var(--c-green)',vals:h.map(x=>x.profit)}],labels:h.map(x=>BE.MONTHS[x.t%12]+" '"+String(S0().startYear+Math.floor(x.t/12)).slice(2)),h:150})}</div>`:''}
   </div>
   <div class="card"><h3>Run it</h3>
-    <div class="sisopt"><div class="row between" style="align-items:center;gap:8px"><b>Prices</b><span class="seg">${Object.entries(BE.SIS_PRICE).map(([k,o])=>`<button class="${S.price===k?'on':''}" data-sis="price" data-v="${k}" data-tip="${esc(o.desc)}">${o.name}</button>`).join('')}</span></div>
+    <div class="sisopt"><div class="row between" style="align-items:center;gap:8px"><b>Prices</b><span class="seg">${Object.entries(BE.SIS_PRICE).map(([k,o])=>`<button class="${S.price===k?'on':''}" data-sis="price" data-k="${k}" data-v="${k}" data-tip="${esc(o.desc)}">${o.name}</button>`).join('')}</span></div>
       <div class="hint">${esc(P0.desc)}${S.price==='premium'&&p.rep<55?' <span class="warn">Your reputation is too low for premium prices to stick.</span>':''}</div></div>
-    <div class="sisopt"><div class="row between" style="align-items:center;gap:8px"><b>${T('Executive time','How much of your executives\' week goes to this business. More time means their skills work here, but your main business gets a little less attention. With none, you pay hired managers instead.')}</b><span class="seg">${BE.SIS_FOCUS.map(f=>`<button class="${S.focus===f?'on':''}" data-sis="focus" data-v="${f}">${f?fmtPct(f,0):'None'}</button>`).join('')}</span></div>
+    <div class="sisopt"><div class="row between" style="align-items:center;gap:8px"><b>${T('Executive time','How much of your executives\' week goes to this business. More time means their skills work here, but your main business gets a little less attention. With none, you pay hired managers instead.')}</b><span class="seg">${BE.SIS_FOCUS.map(f=>`<button class="${S.focus===f?'on':''}" data-sis="focus" data-k="${k}" data-v="${f}">${f?fmtPct(f,0):'None'}</button>`).join('')}</span></div>
       <div class="hint" style="margin-top:4px">${ex}</div>
       <div class="hint">${S.focus?`${esc(p.name)} draws ${fmtPct(S.focus*0.08,1)} fewer customers while your executives are split.`:`Hired managers cost ${fmtMoney(mgr)} a month.`}</div></div>
-    <div class="sisopt"><div class="row between" style="align-items:center;gap:8px"><b>Marketing</b><span class="seg">${[0,0.03,0.06,0.1].map(k=>{ const v=Math.round(S.units.length*BE.sisUnitRev(S0(),S.ind)*k/500)*500; return `<button class="${Math.abs(S.mkt-v)<=500?'on':''}" data-sis="mkt" data-v="${v}">${v?fmtMoney(v):'None'}</button>`; }).join('')}</span></div><div class="hint">A month. Now ${fmtMoney(S.mkt)}.</div></div>
-    <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm primary" data-sis="open" ${ow?`disabled data-tip="${esc(ow)}"`:''}>Open a ${esc(BE.sisUnitName(S.ind,1))} · ${fmtMoney(BE.sisUnitCost(S0(),S.ind))}</button>
-      <button class="btn sm" data-sis="close" ${S.units.length<2?'disabled data-tip="Keep at least one, or sell the business"':''}>Close one</button>
+    <div class="sisopt"><div class="row between" style="align-items:center;gap:8px"><b>Marketing</b><span class="seg">${[0,0.03,0.06,0.1].map(k=>{ const v=Math.round(S.units.length*BE.sisUnitRev(S0(),S.ind)*k/500)*500; return `<button class="${Math.abs(S.mkt-v)<=500?'on':''}" data-sis="mkt" data-k="${k}" data-v="${v}">${v?fmtMoney(v):'None'}</button>`; }).join('')}</span></div><div class="hint">A month. Now ${fmtMoney(S.mkt)}.</div></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm primary" data-sis="open" data-k="${k}" ${ow?`disabled data-tip="${esc(ow)}"`:''}>Open a ${esc(BE.sisUnitName(S.ind,1))} · ${fmtMoney(BE.sisUnitCost(S0(),S.ind))}</button>
+      <button class="btn sm" data-sis="close" data-k="${k}" ${S.units.length<2?'disabled data-tip="Keep at least one, or sell the business"':''}>Close one</button>
       <span style="flex:1"></span>
-      <button class="btn sm" data-sis="div" data-tip="Hand it to a president. It becomes a division with its own cash, run at arm's length from the Holdings screen.">Make it a division</button>
-      <button class="btn sm danger" data-sis="sell">Sell · about ${fmtMoney(val)}</button></div>
-    ${S.log.length?`<ul class="dlglog" style="margin-top:10px">${S.log.slice(0,4).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
-  </div></div><div class="sp"></div>`;
+      <button class="btn sm" data-sis="div" data-k="${k}" data-tip="Hand it to a president. It becomes a division with its own cash, run at arm's length from the Holdings screen.">Make it a division</button>
+      <button class="btn sm danger" data-sis="sell" data-k="${k}">Sell · about ${fmtMoney(val)}</button></div>
+  </div></div><div class="sp"></div>${sisMoreCard(k)}`;
 }
+function sisMoreCard(k){ const S=P()[k], D=S.rnd||{done:[],cur:null}, cm=BE.sisComp(S);
+  const rv=(S.rivals||[]).slice().sort((a,b)=>(b.str+b.tmp)-(a.str+a.tmp));
+  const rnd=BE.SIS_RND.map(R=>{ const done=D.done.includes(R.id), cur=D.cur&&D.cur.id===R.id, w=BE.sisRndWhy(S0(),R.id,k);
+    return `<div class="sponsopt"><div><b>${esc(R.name)}</b> ${done?'<span class="pill good">done</span>':cur?`<span class="pill">ready ${esc(dateLabel(S0(),D.cur.done))}</span>`:`<span class="hint">${R.months} months</span>`}<div class="hint">${esc(R.desc)}</div></div>
+      ${done||cur?'':`<button class="btn sm" data-sis="rnd" data-k="${k}" data-v="${R.id}" ${w?`disabled data-tip="${esc(w)}."`:''}>${fmtMoney(BE.sisRndCost(S0(),R.id,k))}</button>`}</div>`; }).join('');
+  return `<div class="grid g2"><div class="card"><h3>${esc(S.name)}: rivals<span class="r">${T('share of attention '+fmtPct(cm.share,0),'How your awareness and satisfaction stack up against these rivals. Above about 45%, they cost you nothing; below, they take sales.')}</span></h3>
+    <table><thead><tr><th>Rival</th><th class="n">${T('Strength','How hard they compete: their size, prices and pull. Price cuts add a temporary boost.')}</th><th></th></tr></thead><tbody>${rv.map(r=>`<tr><td>${esc(r.name)}</td><td class="n">${Math.round((r.str+(r.tmp||0))*100)}</td><td>${r.tmp>0.02?'<span class="pill warn">cutting prices</span>':''}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">No rivals right now.</td></tr>'}</tbody></table>
+    <p class="hint">Sales effect from competition: <b class="${cm.mult>=1?'good':'bad'}">${cm.mult>=1?'+':''}${Math.round((cm.mult-1)*100)}%</b>. Marketing and satisfaction are how you fight back.</p>
+    ${S.log.length?`<h4 style="margin:10px 0 6px">Recent</h4><ul class="dlglog">${S.log.slice(0,5).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}</div>
+    <div class="card"><h3>${esc(S.name)}: research</h3><p class="hint" style="margin-top:0">Small projects of its own, one at a time. Paid up front.</p><div class="sponsopts">${rnd}</div></div></div><div class="sp"></div>`; }
 function S0(){ return S; }
-function sisAction(d){
+function sisAction(d){ const k=d.k||'sis', S1=P()[k];
   if (d.sis==='pick'){ sisPick=d.v; renderScreen(); return; }
   if (d.sis==='start'){ const r=BE.startSister(S,sisPick,sisName); if (r.ok) sisName=''; afterAction(r.ok?r.msg:r.why); return; }
-  if (d.sis==='price'||d.sis==='focus'||d.sis==='mkt'){ const r=BE.setSister(S,d.sis,d.v); afterAction(r.ok?r.msg:r.why); return; }
-  if (d.sis==='open'){ const r=BE.sisOpenUnit(S); afterAction(r.ok?r.msg:r.why); return; }
-  if (d.sis==='close'){ const S1=P().sis; askConfirm(`Close a ${BE.sisUnitName(S1.ind,1)}?`,`You get back 30% of what it cost to fit out; the rest is written off.`,()=>{ const r=BE.sisCloseUnit(S); afterAction(r.ok?r.msg:r.why); },'Close it'); return; }
-  if (d.sis==='div'){ askConfirm('Make it a division?',`A president takes over ${P().sis.name}. It gets its own cash (half a month of sales, from you) and stops sharing your executives. You can't take it back.`,()=>{ const r=BE.sisToDivision(S); afterAction(r.ok?r.msg:r.why); },'Hand it over'); return; }
-  if (d.sis==='sell'){ askConfirm(`Sell ${P().sis.name}?`,`A buyer pays about ${fmtMoney(BE.sisValue(S))}, give or take 10%. You have put ${fmtMoney(P().sis.cost)} into it.`,()=>{ const r=BE.sellSister(S); afterAction(r.ok?r.msg:r.why); },'Sell it'); return; }
+  if (d.sis==='price'||d.sis==='focus'||d.sis==='mkt'){ const r=BE.setSister(S,d.sis,d.v,k); afterAction(r.ok?r.msg:r.why); return; }
+  if (d.sis==='open'){ const r=BE.sisOpenUnit(S,k); afterAction(r.ok?r.msg:r.why); return; }
+  if (d.sis==='rnd'){ const r=BE.sisResearch(S,d.v,k); afterAction(r.ok?r.msg:r.why); return; }
+  if (!S1) return;
+  if (d.sis==='close'){ askConfirm(`Close a ${BE.sisUnitName(S1.ind,1)}?`,`You get back 30% of what it cost to fit out; the rest is written off.`,()=>{ const r=BE.sisCloseUnit(S,k); afterAction(r.ok?r.msg:r.why); },'Close it'); return; }
+  if (d.sis==='div'){ askConfirm('Make it a division?',`A president takes over ${S1.name}. It gets its own cash (half a month of sales, from you) and stops sharing your executives. You can't take it back.`,()=>{ const r=BE.sisToDivision(S,k); afterAction(r.ok?r.msg:r.why); },'Hand it over'); return; }
+  if (d.sis==='sell'){ askConfirm(`Sell ${S1.name}?`,`A buyer pays about ${fmtMoney(BE.sisValue(S,k))}, give or take 10%. You have put ${fmtMoney(S1.cost)} into it.`,()=>{ const r=BE.sellSister(S,undefined,k); afterAction(r.ok?r.msg:r.why); },'Sell it'); return; }
 }
 document.addEventListener('input', e=>{ if (e.target.dataset && e.target.dataset.sisname!=null) sisName=e.target.value; });
 /* ------------------------------ CUSTOM DASHBOARD -------------------- */

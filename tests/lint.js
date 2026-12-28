@@ -12,7 +12,7 @@ const browser = ['window', 'document', 'localStorage', 'console', 'setTimeout', 
   'HTMLElement', 'FileReader', 'Image', 'ResizeObserver', 'MutationObserver', 'structuredClone', 'crypto', 'history', 'addEventListener', 'removeEventListener',
   'devicePixelRatio', 'queueMicrotask', 'Intl', 'scrollTo', 'open', 'NodeFilter', 'CSS', 'module', 'BE'];
 const eslint = new ESLint({ overrideConfigFile: true, overrideConfig: { languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: Object.fromEntries(browser.map(g => [g, 'readonly'])) },
-  rules: { 'no-undef': 'error', 'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none', varsIgnorePattern: '^_' }], 'no-dupe-keys': 'error', 'no-unreachable': 'error',
+  rules: { 'no-undef': 'error', 'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none', varsIgnorePattern: '^_' }], 'no-dupe-keys': 'error', 'no-redeclare': ['error', { builtinGlobals: false }], 'no-unreachable': 'error',
     'no-dupe-else-if': 'error', 'no-duplicate-case': 'error', 'no-self-assign': 'error', 'no-unsafe-negation': 'error', 'use-isnan': 'error', 'valid-typeof': 'error' } } });
 (async () => {
   let fails = 0;

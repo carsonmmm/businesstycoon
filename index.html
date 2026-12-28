@@ -5254,7 +5254,7 @@ function sisResearch(s,id,k){ const why=sisRndWhy(s,id,k); if (why) return {ok:f
 function sisRivalsInit(s,S){ if (S.rivals) return S.rivals; const names=(INDUSTRIES[S.ind].rivalNames||['Main Street Co.','Metro Group','Valley Partners']).slice();
   S.rivals=[0,1,2].map(i=>{ const j=Math.floor(rnd(s)*names.length), n=names.splice(j,1)[0]||('Rival '+(i+1)); return {name:n, str:round2(0.3+rnd(s)*0.35), tmp:0}; }); return S.rivals; }
 function sisComp(S){ const qf=S.q/64, P=SIS_PRICE[S.price]||SIS_PRICE.standard, mine=Math.max(0.02,S.aw*qf*P.v), them=sum((S.rivals||[]).map(r=>r.str+(r.tmp||0)))*0.35;
-  const share=mine/(mine+them); return {share, mult:clamp(0.55+share*0.9,0.7,1.25)}; }
+  const share=mine/(mine+them); return {share, mult:clamp(0.62+share*0.8,0.8,1.2)}; }
 function sisUnitCost(s,ind){ const I=INDUSTRIES[ind]; return Math.round(Math.max(I.site.buildout, I.kind==='brand'?400000:0)*priceLevel(s)/10000)*10000; }
 function sisUnitRev(s,ind){ return sisUnitCost(s,ind)*0.12; }
 function sisSetup(s){ return Math.round(60000*priceLevel(s)/1000)*1000; }
@@ -7011,7 +7011,6 @@ function E$(s,base){ const r=((s.history.months[s.history.months.length-1]||{}).
 function repA(s,d){ const p=player(s); p.rep=clamp(p.rep+(d<0?d*harsh(s):d),0,100); }
 function awA(s,d,city){ const p=player(s); for (const id in p.brand) if (!city||id===city) p.brand[id].aw=clamp(p.brand[id].aw+d,0,0.98); }
 function morA(s,d){ for (const l of player(s).locations) l.morale=clamp(l.morale+d,0,100); }
-function satA(s,d){ for (const l of player(s).locations) l.sat=clamp(l.sat+d,0,100); }
 function gain(s,x){ player(s).books.extraRevenue+=x; }
 function satA(s,d){ for (const l of player(s).locations) if (l.sat!=null) l.sat=clamp(l.sat+d,0,100); }
 function pcity(s){ const l=pLoc(s); return l?l.cityId:player(s).home; }
@@ -13643,7 +13642,7 @@ const OPT_CARDS = {
   mkt: /^(Loyalty program|Sponsorships|Celebrity endorsements|Product launch|Trade shows and conventions|Brand identity|Customer reviews)$/i,
   people: /^(Organization chart|Training academy|Stock options|Labor relations|Board of directors)$/i,
   fin: /^(Legal)$/i,
-  comp: /^(Price wars?.*|Merge with a rival)$/i,
+  comp: /^(Price wars|Merge with a rival)$/i,   // an active price war ("Price war in ...") stays up top
 };
 function gatherOptional(root,col){
   const re=OPT_CARDS[screen]; if (!re || root.id!=='main') return;
@@ -16880,7 +16879,7 @@ const GUIDES = {
   streaming:{first:['Content brings subscribers: license a few shows before making your own.','Watch churn: subscribers leave when the library gets stale.','Raise money before the cash runs low: content is paid up front.'],traps:['Expensive originals before you have the subscribers to pay for them.','Raising prices too fast.']},
 };
 const guideSample={};
-function showGuide(id){ const I=BE.INDUSTRIES[id], G=GUIDES[id]; if (!I||!G) return;
+function showIndGuide(id){ const I=BE.INDUSTRIES[id], G=GUIDES[id]; if (!I||!G) return;
   let x=guideSample[id]; if (!x){ try{ const r=BE.runBotGame('balanced','GUIDE-'+id,12,{industry:id}); const h=r.s.history.months, last=h[h.length-1]||{};
     x=guideSample[id]={rev:last.rev||0, ni:last.ni||0, cash:r.cash, val:r.valuation, locs:r.locs, ttm:r.ttmRev, bankrupt:r.bankrupt}; }catch(e){ x=null; } }
   const lv=BE.INDUSTRY_LEVEL[id]||[2,''];
@@ -16897,7 +16896,7 @@ function showGuide(id){ const I=BE.INDUSTRIES[id], G=GUIDES[id]; if (!I||!G) ret
       <p class="hint"><b>Start:</b> ${esc(I.startDesc)}.${lv[1]?' '+esc(lv[1]):''}</p></div></div></div>
     <div class="ft"><button class="btn" data-act="close">Close</button><button class="btn primary" data-guidepick="${id}">Choose ${esc(I.name)}</button></div>`,{closable:true});
   $('#modalbox').classList.add('wide'); }
-document.addEventListener('click', e=>{ const g=e.target.closest('[data-guide]'); if (g){ e.stopPropagation(); showGuide(g.dataset.guide); return; }
+document.addEventListener('click', e=>{ const g=e.target.closest('[data-guide]'); if (g){ e.stopPropagation(); showIndGuide(g.dataset.guide); return; }
   const p=e.target.closest('[data-guidepick]'); if (p){ closeModal(); const c=document.querySelector(`[data-ind="${p.dataset.guidepick}"]`); if (c) c.click(); } }, true);
 
 /* ------------------------------ ANGEL BUYOUT ------------------------ */

@@ -208,6 +208,9 @@ input[type=range]{accent-color:var(--accent);width:100%}
 .card.collapsed > :not(h3){display:none !important}
 .card.collapsed > h3{margin-bottom:0}
 .card.collapsed{align-self:start}
+.dashgrid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row dense;align-items:start}
+.dashorder{margin:0;padding-left:22px;display:grid;gap:4px}
+.dashorder li{display:flex;gap:6px;align-items:center}.dashorder li span{flex:1}
 .moretools{margin-top:26px;padding-top:14px;border-top:1px dashed var(--line)}
 .moretools > .moreh{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
 .moretools > .moreh span{font-weight:400;letter-spacing:0;text-transform:none;font-size:12px}
@@ -12924,6 +12927,7 @@ function saveTo(slot){ if(!S) return false; if (slot==='auto'){ if(!curSlot) cur
   const put=()=> data!=null && store(slot, data) && store(slot+'.meta', JSON.stringify(BE.saveMeta(S)));
   let ok=put();
   if (!ok && data!=null && load('backup')){ drop('backup'); drop('backup.meta'); ok=put(); }   // the yearly backup is the first thing to give up
+  if (!ok && data!=null && load(slot+'.hist')){ drop(slot+'.hist'); ok=put(); }   // then the months kept for stepping back
   if (slot===curSlot){ if (ok){ store('last', slot); yearlyBackup(slot,data); } saveState(ok); }
   return ok; }
 /* Saves are compressed (BE.packSave), but browsers still cap storage at about 5 MB for the whole site.
@@ -12956,7 +12960,7 @@ function loadFrom(slot){ if (slot==='auto') slot=lastSlot(); const raw=slot&&loa
         try{ S=BE.deserialize(load('backup')); curSlot=slot; store('last',slot); startPlaying(); saveTo('auto'); toast('Backup loaded.'); }catch(e2){ toast('The backup could not be loaded either: '+e2.message); } },'Load backup'); }
     else toast('Could not load that save: '+e.message);
     return false; } }
-function dropSlot(slot){ drop(slot); drop(slot+'.meta'); if (load('last')===slot) drop('last'); if (curSlot===slot && !S) curSlot=null;
+function dropSlot(slot){ drop(slot); drop(slot+'.meta'); drop(slot+'.hist'); if (load('last')===slot) drop('last'); if (curSlot===slot && !S) curSlot=null;
   const bm=metaGet('backup.meta',null); if (bm && bm.slot===slot){ drop('backup'); drop('backup.meta'); } }
 /* Run cb(slot) with a free slot, or ask which saved game to replace when all five are full. */
 function withSlot(cb, verb){ const k=freeSlot(); if (k){ cb(k); return; }
@@ -12998,7 +13002,7 @@ const CUSTOM_DEF = {light:['#1f4d43','#f4f1ea','#fffdf8','#a96c2d','#1c2321'], d
 const CUSTOM_FONTS = {sans:['Sans-serif','"Inter","Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif'], serif:['Serif','"Caladea","Bitstream Charter","Charter","Iowan Old Style",Georgia,serif'], mono:['Monospace','"JetBrains Mono","SF Mono",ui-monospace,Menlo,Consolas,"Liberation Mono",monospace']};
 function customPal(mode){ let c=null; try{ c=SET.custom; }catch(e){} c=c||CUSTOM_DEF; const a=c[mode]; return Array.isArray(a)&&a.length===5 ? a : CUSTOM_DEF[mode]; }
 const SET_DEF = {theme:'ledger', mode:'light', followOS:false, textSize:'1', density:'normal', motion:'system', ticker:true, countUp:true, celebrate:true, crisisTint:true, confirmEnd:false, keyHints:true,
-  cvd:false, sound:false, vReg:60, vBell:50, vAmb:20, custom:CUSTOM_DEF};
+  cvd:false, sound:false, vReg:60, vBell:50, vAmb:20, music:false, vMus:35, speak:false, vSpeak:80, custom:CUSTOM_DEF};
 const setDefaults = ()=> JSON.parse(JSON.stringify(SET_DEF));
 let SET = (()=>{ const saved=metaGet('settings',{}), o=Object.assign(setDefaults(), saved);
   if (!o.custom || !Array.isArray(o.custom.light) || !Array.isArray(o.custom.dark)) o.custom=setDefaults().custom;
@@ -13031,6 +13035,7 @@ function applySettings(){
   setAccent(accentSrc || BE.COLORS[0]);
   $$('.modebtn').forEach(b=>{ b.innerHTML=modeBtnInner(b.dataset.lbl==='1'); b.setAttribute('aria-label', isDark()?'Switch to light mode':'Switch to dark mode'); });
   if (typeof ambUpdate==='function') ambUpdate();
+  if (typeof musicUpdate==='function') musicUpdate();
 }
 if (OS_DARK && OS_DARK.addEventListener) OS_DARK.addEventListener('change', ()=>{ if (!SET.followOS) return; applySettings(); const body=$('#setbody'); if (body) body.innerHTML=settingsBody(); });
 function modeBtnInner(lbl){ return ico(isDark()?'sun':'moon',16)+(lbl?`<span>${isDark()?'Light mode':'Dark mode'}</span>`:''); }
@@ -13437,7 +13442,10 @@ function withScreenAlerts(html){
   const m=html.match(/<div class="pagehead">[\s\S]*?<\/div><\/div>/);
   return m ? html.replace(m[0], m[0]+strip) : strip+html;
 }
-function go(id){ screen=id; const m=$('#main'); m.style.removeProperty('--tail'); m.scrollTop=0; renderNav(); renderScreen(); }
+// Each screen remembers how far down you were, so switching to Finance and back returns you to the same spot. Clicking the screen you are on goes back to the top.
+const scrollMem={};
+function go(id){ const m=$('#main'); if (screen && screen!==id) scrollMem[screen]=m.scrollTop; const back = screen!==id ? (scrollMem[id]||0) : 0;
+  screen=id; m.style.removeProperty('--tail'); m.scrollTop=0; renderNav(); renderScreen(); m.scrollTop=Math.min(back, m.scrollHeight-m.clientHeight); }
 
 /* ------------------------------ ALERTS ------------------------------ */
 let todoAll=false, histMore=0;
@@ -15699,12 +15707,12 @@ function renderHistory(){
     const h=hist(), ys=Object.values(S.history.years||{});
     const step=Math.max(1,Math.ceil(h.length/120)), hh=h.filter((x,i)=>i%step===0||i===h.length-1);
     const yrows=ys.map(y=>{ const last=h.filter(x=>S.startYear+Math.floor(x.t/12)===y.year).slice(-1)[0]||{}, val=y.valuation??last.valuation, nw=y.netWorth??last.netWorth;
-      return `<tr><td>${y.year}</td><td class="n">${fmtMoney(y.rev)}</td><td class="n ${signCls(y.ni)}">${fmtMoney(y.ni)}</td><td class="n">${val!=null?fmtMoney(val):'<span class="dim" data-tip="Not recorded in saves from before this update.">—</span>'}</td><td class="n">${nw!=null?fmtMoney(nw):'<span class="dim">—</span>'}</td><td class="n">${y.locs??last.locs??'—'}</td></tr>`; }).join('');
+      return `<tr><td>${y.year}</td><td class="n">${fmtMoney(y.rev)}</td><td class="n ${signCls(y.ni)}">${fmtMoney(y.ni)}</td><td class="n">${val!=null?fmtMoney(val):'<span class="dim" data-tip="Not recorded in saves from before this update.">—</span>'}</td><td class="n">${nw!=null?fmtMoney(nw):'<span class="dim">—</span>'}</td><td class="n">${y.locs??last.locs??'—'}</td><td class="n"><button class="btn sm ghost" data-yearrev="${y.year}" aria-label="Year in review for ${y.year}">Review</button></td></tr>`; }).join('');
     const allMom=(S.moments||[]).slice().reverse(), mom=allMom.slice(0,30+histMore);
     body=`<div class="grid" style="grid-template-columns:minmax(440px,1fr) minmax(0,1.3fr)"><div class="card" style="align-self:start"><h3>Valuation and net worth<span class="r">whole run</span></h3>
         ${lineChart({series:[{name:'Valuation',color:'var(--accent)',vals:hh.map(x=>x.valuation||0),width:2},{name:'Net worth',color:'var(--c-steel)',vals:hh.map(x=>x.netWorth||0),width:2}],labels:chartLabels(hh),h:220})}
         <div class="legend" style="margin-top:6px"><span><i style="background:var(--accent)"></i>Valuation</span><span><i style="background:var(--c-steel)"></i>Founder net worth</span></div>
-        <h4 style="margin-top:14px">Year by year</h4><div style="overflow-x:auto"><table><thead><tr><th>Year</th><th class="n">Revenue</th><th class="n">Profit</th><th class="n">Value</th><th class="n">Net worth</th><th class="n">Locations</th></tr></thead><tbody>${yrows||'<tr><td colspan="6" class="muted">Your first year is under way.</td></tr>'}</tbody></table></div></div>
+        <h4 style="margin-top:14px">Year by year</h4><div style="overflow-x:auto"><table><thead><tr><th>Year</th><th class="n">Revenue</th><th class="n">Profit</th><th class="n">Value</th><th class="n">Net worth</th><th class="n">Locations</th><th><span class="sr">Review</span></th></tr></thead><tbody>${yrows||'<tr><td colspan="7" class="muted">Your first year is under way.</td></tr>'}</tbody></table></div></div>
       <div class="card" style="align-self:start"><h3>Key moments<span class="r">${allMom.length} in all</span></h3>${mom.length?`<div class="news">${mom.map(n=>`<div class="it"><div class="when">${dateLabel(S,n.t)}</div><div>${esc(n.text)}</div></div>`).join('')}</div>${allMom.length>mom.length?`<button class="btn sm ghost" style="margin-top:8px" data-hmore="1">Show ${Math.min(40,allMom.length-mom.length)} more</button>`:''}`:'<p class="muted">Your story starts now.</p>'}</div></div>`;
   }
   if (histTab==='ach') body=achHTML(S);
@@ -16260,13 +16268,14 @@ function showReview(rv, note){
     + (rv.boardMeeting ? `<div class="alert warn" style="margin-top:14px"><div><b>Your board meets.</b> Review the quarter and answer the directors next.</div></div>` : '');
   const dlg = (rv.delegated||[]).length? `<h4 style="margin:16px 0 6px">Your executive team</h4><ul class="dlglog">${rv.delegated.slice(0,6).map(n=>`<li>${esc(n.text)}</li>`).join('')}${rv.delegated.length>6?`<li class="dim">and ${rv.delegated.length-6} more on the People screen</li>`:''}</ul>`:'';
   recordAchievements(rv.achievements);
-  const dec = S.pendingDecisions.length;
+  monthNews(rv);
+  const dec = S.pendingDecisions.length, undo = !rewindOff() && !rv.gameOver && histList().length;
   openModal(`<div class="hd"><div class="k">Month in review${note?' · '+esc(note):''}</div><h2>${esc(rv.label)}</h2></div>
     <div class="bd"><div class="big3">${big('Revenue',r.rev,pv&&pv.rev,'cu1')}${big('Profit',r.ni,pv&&pv.ni,'cu2')}${big('Cash',r.cash,pv&&pv.cash,'cu3')}</div>
      ${S.crisis?`<div class="alert bad" style="margin-bottom:12px"><div><b>Cash crisis.</b> ${S.crisis.monthsLeft} month(s) to get cash back above $0.</div><button class="btn sm go primary" data-act="crisis">Options</button></div>`:''}
      ${r.autoDraw?`<div class="alert warn" style="margin-bottom:12px"><div>Cash would have gone negative, so ${fmtMoney(r.autoDraw)} was drawn automatically from your line of credit.</div></div>`:''}
      <div class="grid g2" style="gap:20px"><div>${changes}</div><div>${heads}${ops}${dlg}${erv}${stg}${ms}</div></div></div>
-    <div class="ft">${dec?`<span class="hint" style="margin-right:auto">${dec} decision${dec>1?'s':''} need${dec>1?'':'s'} your call</span><button class="btn primary" data-act="decide-from-review">Decide ▸</button>`:`<button class="btn primary" data-act="close">Continue</button>`}</div>`);
+    <div class="ft">${undo?`<button class="btn ghost" data-rewind="1" data-tip="Go back to the start of the month you just played. The game keeps count.">Undo this month</button>`:''}${dec?`<span class="hint" style="margin-right:auto">${dec} decision${dec>1?'s':''} need${dec>1?'':'s'} your call</span><button class="btn primary" data-act="decide-from-review">Decide ▸</button>`:`<button class="btn primary" data-act="close">Continue</button>`}</div>`);
   countUp();
   if (rv.milestones.length) confetti();
 }
@@ -16283,7 +16292,7 @@ function settingsBody(){
     <p class="hint" style="margin:4px 0 0">Original, Modern Ledger and Executive desk use your company colour for highlights. Broadsheet, Terminal, Poster and your own theme use their own.</p>
     ${themeEditor()}
     <div class="setsec">Display</div>
-    ${row('Text size','Makes the screens, pop-ups and menus bigger. The sidebar and top bar stay the same.',seg('textSize',[['1','Normal'],['1.1','Large'],['1.2','Larger']]))}
+    ${row('Text size','Makes the screens, pop-ups and menus bigger or smaller, separately from the layout below. The sidebar and top bar stay the same.',seg('textSize',[['0.9','Smaller'],['1','Normal'],['1.1','Large'],['1.2','Larger'],['1.3','Largest']]))}
     ${row('Layout','Compact fits more on screen with less space between cards and rows.',seg('density',[['normal','Comfortable'],['compact','Compact']]))}
     ${row('Shortcut keys in the menu','Shows the key for each screen (1 to 9, 0, minus) next to its name.',onoff('keyHints'))}
     ${row('Colour-blind friendly charts','Swaps chart and status colours for a palette people with colour blindness can tell apart (blue for good, orange for bad), and adds stripes to losses in bar charts.',onoff('cvd'))}
@@ -16295,7 +16304,9 @@ function settingsBody(){
     ${row('Crisis glow','A red glow around the screen while your company is in a cash crisis.',onoff('crisisTint'))}
     <div class="setsec">Sound</div>
     ${row('Sound','Off by default. A cash register when the month closes, a bell when a decision needs you, and a quiet office in the background.',onoff('sound'))}
-    ${SET.sound?[['vReg','Cash register','Plays when a month closes.','reg'],['vBell','Decision bell','Rings when a decision is waiting.','bell'],['vAmb','Desk ambience','A quiet office hum and a ticking clock while you play.','amb']].map(([k,t,d,id])=>row(t,d,`<div class="volrow"><input type="range" min="0" max="100" step="5" value="${SET[k]}" data-vol="${k}" aria-label="${t} volume"><span class="mono" id="vol-${k}">${SET[k]}</span>${id!=='amb'?`<button class="btn sm" data-sndtest="${id}">Play</button>`:''}</div>`)).join(''):''}
+    ${SET.sound?[['vReg','Cash register','Plays when a month closes.','reg'],['vBell','Decision bell','Rings when a decision is waiting.','bell'],['vAmb','Desk ambience','A quiet office hum and a ticking clock while you play.','amb']].concat(SET.music?[['vMus','Music volume','How loud the background music plays.','mus']]:[]).map(([k,t,d,id])=>row(t,d,`<div class="volrow"><input type="range" min="0" max="100" step="5" value="${SET[k]}" data-vol="${k}" aria-label="${t} volume"><span class="mono" id="vol-${k}">${SET[k]}</span>${id!=='amb'&&id!=='mus'?`<button class="btn sm" data-sndtest="${id}">Play</button>`:''}</div>`)).join(''):''}
+    ${SET.sound?row('Music','Quiet background music that follows the business: calm in good times, tense in a cash crunch or a recession, with a short sting for big wins.',onoff('music')):''}
+    ${row('Spoken alerts','The game reads out new decisions and big news, for playing with your eyes on a chart. Uses your computer\'s voice.',onoff('speak'))}
     <div class="setsec">Gameplay</div>
     ${row('Confirm before ending a month','Asks before End Month (and the Space or Enter key) closes the books.',onoff('confirmEnd'))}`;
 }
@@ -16310,6 +16321,8 @@ function themeEditor(){
     <div class="cgrid">${names.map((n,i)=>`<label class="cpick">${n}<input type="color" value="${pal[i]}" data-cthm="${i}"></label>`).join('')}</div>
     <div class="row between" style="align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><span>Typeface</span><div class="seg">${Object.entries(CUSTOM_FONTS).map(([k,[n]])=>`<button class="${font===k?'on':''}" data-cfont="${k}">${n}</button>`).join('')}</div></div>
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span>Start from</span><select data-cfrom>${THEMES.filter(t=>!t.custom).map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select><button class="btn sm" data-cthmcopy="1">Copy its colours</button><span style="flex:1"></span><button class="btn sm" data-cthmreset="1">Reset this mode</button></div>
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><span>Share</span><input readonly value="${themeCode()}" aria-label="Your theme code" style="flex:1 1 180px;min-width:0;font:12px var(--mono)" onfocus="this.select()"><button class="btn sm" data-thcode="copy">Copy code</button></div>
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><span>Use a code</span><input id="thpaste" placeholder="BE1-…" aria-label="Paste a theme code" style="flex:1 1 180px;min-width:0;font:12px var(--mono)"><button class="btn sm" data-thcode="use">Use it</button></div>
     <p class="hint" id="cthmwarn" style="margin:8px 0 0">${warn.length?`<span class="warn">Careful: ${warn.join('; ')}.</span>`:'Readable: text and highlights have enough contrast.'}</p></div>`;
 }
 function customChanged(rerender){ metaSet('settings',SET); applySettings(); const body=$('#setbody'); if (!body) return;
@@ -16318,7 +16331,7 @@ function customChanged(rerender){ metaSet('settings',SET); applySettings(); cons
   const w=body.querySelector('#cthmwarn'); if (w){ const tmp=document.createElement('div'); tmp.innerHTML=themeEditor(); const f=tmp.querySelector('#cthmwarn'); if (f) w.innerHTML=f.innerHTML; } }
 document.addEventListener('input', e=>{ const t=e.target;
   if (t.dataset && t.dataset.cthm!=null){ SET.custom[SET.mode]=customPal(SET.mode).slice(); SET.custom[SET.mode][+t.dataset.cthm]=t.value; customChanged(false); return; }
-  if (t.dataset && t.dataset.vol){ SET[t.dataset.vol]=+t.value; metaSet('settings',SET); const o=$('#vol-'+t.dataset.vol); if (o) o.textContent=t.value; ambUpdate(); }
+  if (t.dataset && t.dataset.vol){ SET[t.dataset.vol]=+t.value; metaSet('settings',SET); const o=$('#vol-'+t.dataset.vol); if (o) o.textContent=t.value; ambUpdate(); musicUpdate(); }
 });
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-cfont],[data-cthmcopy],[data-cthmreset],[data-sndtest]'); if (!b) return;
   if (b.dataset.cfont){ SET.custom.font=b.dataset.cfont; customChanged(true); return; }
@@ -16363,6 +16376,135 @@ function ambUpdate(){ const want=SET.sound && SET.vAmb>0 && typeof S!=='undefine
 document.addEventListener('pointerdown', ()=>{ if (SET.sound){ sndCtx(); ambUpdate(); } });
 
 
+
+/* ------------------------------ REPORT A PROBLEM ------------------- */
+// Errors are remembered (the last few) so a bug report can include them.
+const errLog=[];
+window.addEventListener('error', e=>{ errLog.push({t:new Date().toISOString().slice(11,19), m:String(e.message||e.error||'error').slice(0,200), at:e.filename?String(e.filename).split('/').pop()+':'+e.lineno:''}); if (errLog.length>8) errLog.shift(); });
+window.addEventListener('unhandledrejection', e=>{ errLog.push({t:new Date().toISOString().slice(11,19), m:'Promise: '+String(e.reason&&e.reason.message||e.reason).slice(0,200), at:''}); if (errLog.length>8) errLog.shift(); });
+const GAME_VERSION = ()=> (typeof PATCH_NOTES!=='undefined' && PATCH_NOTES[0]) ? PATCH_NOTES[0].v : '?';
+function reportText(what){
+  const L=[`Business Empire v${GAME_VERSION()}`, `Browser: ${navigator.userAgent}`, `Window: ${innerWidth}x${innerHeight} · theme ${SET.theme}/${SET.mode} · text ${SET.textSize} · ${SET.density}`];
+  if (S){ const p=P(); L.push(`Game: ${IND().name} · ${dateLabel(S)} · month ${S.t} · ${S.mode}${S.scenario?' ('+S.scenario+')':''} · ${S.difficulty||''} · seed ${S.seed}`,
+    `Company: ${BE.SIZE_STAGES[BE.stageReached(S)].name} · ${BE.openLocs(p).length} locations · cash ${fmtMoney(p.cash)} · valuation ${fmtMoney(p.valuation)} · ${p.pub?'public':'private'}`,
+    `Screen: ${screen}${S.gameOver?' · game over ('+S.gameOver.reason+')':''}${S.rewinds?' · rewound '+S.rewinds+'×':''}`); }
+  else L.push('Game: none open (main menu)');
+  L.push(errLog.length ? 'Recent errors:\n'+errLog.map(e=>`  ${e.t} ${e.m}${e.at?' ('+e.at+')':''}`).join('\n') : 'Recent errors: none');
+  return (what&&what.trim() ? 'What happened:\n'+what.trim()+'\n\n' : '')+L.join('\n'); }
+function showReport(){
+  openModal(`<div class="hd"><div class="k">Settings</div><h2>Report a problem</h2></div><div class="bd">
+    <p style="margin-top:0">Describe what went wrong. The report adds your game version, browser and a short summary of your company, so the problem is easier to find. Nothing is sent until you choose to.</p>
+    <label class="field" style="display:block"><span class="hint">What happened? What did you expect?</span>
+      <textarea id="repwhat" rows="4" style="width:100%;font:13px var(--ui);background:var(--field);color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:8px" placeholder="For example: I clicked Hire and the page jumped to the top."></textarea></label>
+    <h4 style="margin:12px 0 6px">The report</h4>
+    <pre id="reptext" style="white-space:pre-wrap;font:12px var(--mono);background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:220px;overflow:auto;margin:0">${esc(reportText(''))}</pre></div>
+    <div class="ft"><button class="btn" data-rep="back" style="margin-right:auto">Back to settings</button><button class="btn" data-rep="copy">Copy report</button><button class="btn primary" data-rep="issue">Open a GitHub issue</button></div>`,{closable:true});
+}
+document.addEventListener('input', e=>{ if (e.target && e.target.id==='repwhat'){ const pre=$('#reptext'); if (pre) pre.textContent=reportText(e.target.value); } });
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-rep]'); if (!b) return; const what=($('#repwhat')||{}).value||'';
+  if (b.dataset.rep==='back'){ showSettings(); return; }
+  if (b.dataset.rep==='copy'){ try{ navigator.clipboard.writeText(reportText(what)).then(()=>toast('Report copied.'),()=>toast('Copy was blocked by the browser. Select the text and copy it instead.')); }catch(err){ toast('Copy was blocked by the browser.'); } return; }
+  if (b.dataset.rep==='issue'){ const first=(what.trim().split('\n')[0]||'Problem report').slice(0,80);
+    const url='https://github.com/carsonmmm/businesstycoon/issues/new?title='+encodeURIComponent('Bug: '+first)+'&body='+encodeURIComponent('```\n'+reportText(what).slice(0,6000)+'\n```');
+    try{ window.open(url,'_blank','noopener'); }catch(err){ toast('Could not open a new tab. Use Copy report instead.'); } }
+});
+
+/* ------------------------------ SHAREABLE THEMES ------------------- */
+// A custom theme as a short code: both palettes and the typeface, base64 of a compact JSON.
+function themeCode(){ const c=SET.custom||CUSTOM_DEF, pk=a=>a.map(x=>x.replace('#','')).join('');
+  return 'BE1-'+btoa(JSON.stringify({l:pk(c.light), d:pk(c.dark), f:c.font||'sans'})).replace(/=+$/,''); }
+function readThemeCode(code){ try{ code=String(code||'').trim(); if (!/^BE1-/.test(code)) return null;
+  const o=JSON.parse(atob(code.slice(4))), un=s=>{ if (!/^[0-9a-f]{30}$/i.test(s||'')) return null; return s.match(/.{6}/g).map(x=>'#'+x.toLowerCase()); };
+  const l=un(o.l), d=un(o.d); if (!l || !d) return null; return {light:l, dark:d, font:CUSTOM_FONTS[o.f]?o.f:'sans'}; }catch(e){ return null; } }
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-thcode]'); if (!b) return;
+  if (b.dataset.thcode==='copy'){ const c=themeCode(); try{ navigator.clipboard.writeText(c).then(()=>toast('Theme code copied.'),()=>toast('Copy was blocked. Select the code and copy it.')); }catch(err){ toast('Copy was blocked.'); } return; }
+  if (b.dataset.thcode==='use'){ const inp=$('#thpaste'), t=readThemeCode(inp&&inp.value); if (!t){ toast('That is not a theme code. Codes start with BE1-.'); return; }
+    SET.custom=t; SET.theme='custom'; customChanged(true); toast('Theme loaded.'); } });
+
+/* ------------------------------ SPOKEN ALERTS ---------------------- */
+function speak(text, urgent){ if (!SET.speak || !window.speechSynthesis || !text) return;
+  try{ const ss=window.speechSynthesis; if (urgent) ss.cancel(); const u=new window.SpeechSynthesisUtterance(String(text).replace(/\$([\d.]+)([KMBT])/g,(m,n,k)=>n+' '+({K:'thousand',M:'million',B:'billion',T:'trillion'})[k]+' dollars')); u.rate=1.05; u.volume=Math.min(1,(SET.vSpeak??80)/100); ss.speak(u); }catch(e){} }
+
+/* ------------------------------ MUSIC ------------------------------ */
+// Optional generative background music, synthesized live: soft pad chords with a slow arpeggio in good times, darker minor
+// chords and a low pulse in a cash crunch or a recession. A short rising sting plays for big wins.
+const MUS = {timer:null, bus:null, bar:0, mood:null};
+const MUS_PROG = {calm:[[0,4,7,11],[9,12,16,19],[5,9,12,16],[7,11,14,17]], uneasy:[[0,3,7,10],[5,8,12,15],[8,12,15,19],[7,10,14,17]], tense:[[0,3,7],[8,12,15],[3,7,10],[7,10,14]]};
+function musMood(){ if (!S || S.gameOver) return 'calm'; const h=hist(), last=h[h.length-1];
+  if (S.crisis || S.economy.phase==='recession') return 'tense'; if (last && last.ni<0) return 'uneasy'; return 'calm'; }
+function musChord(c,root,notes,t,dur,vol,bright){ const f=c.createBiquadFilter(), g=c.createGain(); f.type='lowpass'; f.frequency.value=bright?1400:700; f.Q.value=0.4;
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+dur*0.35); g.gain.exponentialRampToValueAtTime(0.0001,t+dur*1.05); f.connect(g).connect(MUS.bus);
+  for (const n of notes){ for (const det of [-4,4]){ const o=c.createOscillator(); o.type='triangle'; o.frequency.value=root*Math.pow(2,n/12); o.detune.value=det; o.connect(f); o.start(t); o.stop(t+dur*1.1); } } }
+function musBar(){ const c=SND.ctx; if (!c || document.hidden || !MUS.bus) return; const mood=musMood(); MUS.mood=mood;
+  const prog=MUS_PROG[mood], ch=prog[MUS.bar%prog.length], t=c.currentTime+0.05, dur=mood==='tense'?3.2:4.0, root=mood==='tense'?110:130.81;
+  musChord(c,root,ch,t,dur,0.05,mood==='calm');
+  if (mood==='calm'){ ch.forEach((n,i)=>tone(c,root*2*Math.pow(2,n/12),t+0.5+i*0.75,0.9,0.018,'sine')); }   // a slow arpeggio
+  if (mood!=='calm'){ for (let k=0;k<4;k++) tone(c,root/2,t+k*0.8,0.35,mood==='tense'?0.05:0.03,'sine'); }   // a low pulse, like a heartbeat
+  MUS.bar++; }
+function musicUpdate(){ const want=SET.sound && SET.music && (SET.vMus??35)>0 && typeof S!=='undefined' && S && !document.querySelector('#setup.on');
+  if (!want){ if (MUS.timer){ clearInterval(MUS.timer); MUS.timer=null; } if (MUS.bus){ try{ MUS.bus.gain.setTargetAtTime(0.0001,SND.ctx.currentTime,0.4); }catch(e){} MUS.bus=null; } return; }
+  const c=sndCtx(); if (!c) return; const vol=sndGain(SET.vMus??35,1.6);
+  if (!MUS.bus){ MUS.bus=c.createGain(); MUS.bus.gain.value=vol; MUS.bus.connect(sndOut(c)); } else MUS.bus.gain.setTargetAtTime(vol,c.currentTime,0.3);
+  if (!MUS.timer){ musBar(); MUS.timer=setInterval(musBar, 4000); } }
+function playSting(){ if (!SET.sound || !SET.music || !MUS.bus) return; const c=SND.ctx; if (!c) return; const t=c.currentTime+0.05;
+  [0,4,7,12,16].forEach((n,i)=>tone(c,523.25*Math.pow(2,n/12),t+i*0.09,0.8,0.05,'triangle')); }
+document.addEventListener('pointerdown', ()=>{ if (SET.sound && SET.music) musicUpdate(); });
+
+/* ------------------------------ YEAR IN REVIEW ---------------------- */
+function yearReviewData(year){
+  const h=hist().filter(x=>S.startYear+Math.floor(x.t/12)===year), prev=hist().filter(x=>S.startYear+Math.floor(x.t/12)===year-1);
+  if (!h.length) return null;
+  const sumK=(a,k)=>a.reduce((s,x)=>s+(x[k]||0),0), best=h.reduce((a,b)=>b.ni>a.ni?b:a), worst=h.reduce((a,b)=>b.ni<a.ni?b:a);
+  const mom=(S.moments||[]).filter(m=>S.startYear+Math.floor(m.t/12)===year).slice(-6).reverse();
+  const rk=(S.rankings||[]).find(r=>r.year===year), nat=((S.rich||{}).natLists||[]).find(r=>r.year===year), loc=((S.rich||{}).locLists||[]).find(r=>r.year===year);
+  const last=h[h.length-1], first=h[0];
+  return {year, months:h.length, rev:sumK(h,'rev'), ni:sumK(h,'ni'), prevRev:prev.length===12?sumK(prev,'rev'):null, prevNi:prev.length===12?sumK(prev,'ni'):null,
+    best, worst, mom, rk, nat, loc, locs0:first.locs, locs1:last.locs, cash:last.cash, val:last.valuation, nw:last.netWorth, share:last.share}; }
+function showYearReview(year){
+  const d=yearReviewData(year); if (!d){ toast('No months recorded for '+year+'.'); return; }
+  const chg=(a,b)=>b?`<span class="${a>=b?'good':'bad'}">${a>=b?'▲':'▼'} ${fmtPct(Math.abs(a/b-1),0)}</span> <span class="dim">vs ${year-1}</span>`:'<span class="dim">first full year</span>';
+  const kpi=(l,v,dd)=>`<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${dd?`<div class="d">${dd}</div>`:''}</div>`;
+  const ranks=[d.rk?`#${d.rk.myRank} of ${d.rk.total} companies in your industry by revenue`:'', d.loc?(d.loc.me.rank<=d.loc.size?`#${d.loc.me.rank} on the ${esc(d.loc.city)} 50 rich list`:`not yet on the ${esc(d.loc.city)} 50 (cut-off ${fmtMoney(d.loc.cut)})`):'',
+    d.nat&&d.nat.me.rank<=d.nat.size?`#${d.nat.me.rank} on the Capital 400`:''].filter(Boolean);
+  const rivals=S.companies.filter(c=>!c.isPlayer&&c.alive).map(c=>({c, rev:BE.ttmRev(S,c)})).sort((a,b)=>b.rev-a.rev).slice(0,4);
+  openModal(`<div class="hd"><div class="k">Year in review</div><h2>${year} at ${esc(P().name)}</h2></div><div class="bd">
+    <div class="kpis" style="margin-bottom:12px">${kpi('Revenue',fmtMoney(d.rev),chg(d.rev,d.prevRev))}${kpi('Profit',`<span class="${signCls(d.ni)}">${fmtMoney(d.ni)}</span>`,d.prevNi!=null?`<span class="dim">${fmtMoney(d.prevNi)} in ${year-1}</span>`:'')}${kpi(IND().locs[0].toUpperCase()+IND().locs.slice(1),d.locs1??'—',d.locs0!=null&&d.locs1!=null?`<span class="dim">${d.locs1-d.locs0>=0?'+':''}${d.locs1-d.locs0} this year</span>`:'')}${kpi('Valuation',fmtMoney(d.val||0),'')}</div>
+    <div class="grid g2" style="gap:18px"><div>
+      <h4 style="margin:0 0 6px">Best and worst months</h4><table class="compact"><tbody>
+        <tr><td>Best</td><td>${esc(dateLabel(S,d.best.t))}</td><td class="n ${signCls(d.best.ni)}">${fmtMoney(d.best.ni)}</td></tr>
+        <tr><td>Worst</td><td>${esc(dateLabel(S,d.worst.t))}</td><td class="n ${signCls(d.worst.ni)}">${fmtMoney(d.worst.ni)}</td></tr></tbody></table>
+      <h4 style="margin:14px 0 6px">Where you stand</h4>${ranks.length?`<ul class="dlglog">${ranks.map(r=>`<li>${r}</li>`).join('')}</ul>`:'<p class="muted" style="margin:0">The yearly lists come out in March, September and December.</p>'}
+      ${rivals.length?`<h4 style="margin:14px 0 6px">Your rivals</h4><table class="compact"><tbody>${rivals.map(x=>`<tr><td>${esc(x.c.name)}</td><td class="n">${fmtMoney(x.rev)} <span class="dim">a year</span></td></tr>`).join('')}<tr class="you"><td><b>${esc(P().name)}</b></td><td class="n">${fmtMoney(d.rev)} <span class="dim">a year</span></td></tr></tbody></table>`:''}
+    </div><div>
+      <h4 style="margin:0 0 6px">The year's biggest moments</h4>${d.mom.length?`<ul class="dlglog">${d.mom.map(m=>`<li><span class="hint">${esc(dateLabel(S,m.t))}</span> · ${esc(m.text)}</li>`).join('')}</ul>`:'<p class="muted" style="margin:0">A quiet year.</p>'}
+    </div></div></div>
+    <div class="ft"><span class="hint" style="margin-right:auto">Every year's review stays on the History screen.</span><button class="btn primary" data-act="close">Continue</button></div>`,{closable:true});
+  $('#modalbox').classList.add('wide');
+}
+
+/* ------------------------------ AUTOSAVE HISTORY AND REWIND --------- */
+// Before each month closes, the game keeps a compressed copy of where you were: the last few months are listed in the
+// Saves window, and the month just played can be undone from its review. Off in challenges and the daily challenge.
+const HIST_MAX=4;
+const histKey=()=> curSlot ? curSlot+'.hist' : null;
+function histList(){ const k=histKey(); if (!k) return []; try{ return JSON.parse(load(k)||'[]')||[]; }catch(e){ return []; } }
+const rewindOff=()=> !S || S.mode==='challenge' || !!S.score;
+function pushHist(){ if (rewindOff()) return; if (!curSlot) curSlot=freeSlot()||'slot1'; let data=null; try{ data=BE.packSave(S); }catch(e){ return; }
+  const L=histList().filter(x=>x.t<S.t); L.unshift({t:S.t, label:dateLabel(S), data, rew:S.rewinds||0}); L.length=Math.min(L.length,HIST_MAX);
+  while (L.length && !store(histKey(), JSON.stringify(L))) L.pop();   // storage is tight: keep fewer months rather than fail
+  if (!L.length) drop(histKey()); }
+function restoreHist(t){ const x=histList().find(h=>h.t===+t); if (!x) return toast('That month is no longer kept.');
+  try{ const prev=S?(S.rewinds||0):0, ns=BE.deserialize(x.data); ns.rewinds=Math.max(prev,x.rew||0)+1; S=ns;
+    const L=histList().filter(h=>h.t<S.t); if (L.length) store(histKey(), JSON.stringify(L)); else drop(histKey());
+    closeModal(); startPlaying(); saveTo('auto'); toast(`Back to the start of ${dateLabel(S)}.`); }
+  catch(e){ toast('That month could not be restored: '+e.message); } }
+function histRows(){ if (rewindOff()) return S&&S.mode==='challenge'?'<p class="hint">Stepping back is off in challenges.</p>':'';
+  const L=histList(); if (!L.length) return '';
+  return `<h4 style="margin:16px 0 6px">Step back</h4><p class="hint" style="margin-top:0">The start of each of the last few months, kept automatically. Going back replaces the game in this slot.</p>
+    <div class="tbl-scroll"><table class="compact"><tbody>${L.map(x=>`<tr><td>Start of <b>${esc(x.label)}</b></td><td class="n dim">${S.t-x.t} month${S.t-x.t===1?'':'s'} ago</td><td class="n"><button class="btn sm" data-histgo="${x.t}">Go back</button></td></tr>`).join('')}</tbody></table></div>`; }
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-histgo],[data-rewind]'); if (!b) return;
+  const t = b.dataset.histgo!=null ? +b.dataset.histgo : (histList()[0]||{}).t; if (t==null) return toast('There is no earlier month to go back to.');
+  askConfirm(`Go back to the start of ${dateLabel(S,t)}?`,`Everything since then is undone. ${S.rewinds?`You have gone back ${S.rewinds} time${S.rewinds>1?'s':''} in this game.`:'The game keeps count of how often you go back.'}`,()=>restoreHist(t),'Go back'); });
 
 /* ------------------------------ ANGEL BUYOUT ------------------------ */
 let angelForm={frac:1, who:'co'};
@@ -16472,7 +16614,19 @@ function pinCard(pin,i){ const p=P(), x=`<button class="btn sm ghost icon x" dat
   return ''; }
 function pinsRow(){ if (!S || S.gameOver) return ''; const pins=dashState().pins; if (!pins.length) return '';
   return `<div class="pins">${pins.map(pinCard).join('')}</div>`; }
-function applyDashHide(root){ const hide=new Set(UIP.dashHide||[]); if (!hide.size) return;
+// HQ cards in your own order: once you move one, the cards are laid out in a three-column grid in that order, each keeping
+// its usual width. Layouts (order plus hidden cards) can be saved under a name and switched between.
+function dashCards(root){ return [...root.querySelectorAll('.card > h3')].map(h=>h.parentElement).filter(c=>!c.parentElement.closest('.card') && !c.closest('.pins')); }
+function applyDashOrder(root){ const order=UIP.dashOrder||[]; if (!order.length) return;
+  const cards=dashCards(root).filter(c=>c.style.display!=='none'); if (cards.length<2) return;
+  const W=root.querySelector('.pagehead') ? root.querySelector('.pagehead').getBoundingClientRect().width : root.clientWidth;
+  const info=cards.map((c,i)=>{ const k=cardKey(c.querySelector(':scope > h3')), w=c.getBoundingClientRect().width/W; return {c, k, i, span: w>0.8?3:w>0.5?2:1, at:order.indexOf(k)}; });
+  info.sort((a,b)=>(a.at<0?999+a.i:a.at)-(b.at<0?999+b.i:b.at));
+  const grid=document.createElement('div'); grid.className='grid dashgrid'; const first=cards[0], host=first.parentElement.classList.contains('grid')?first.parentElement:first;
+  host.parentElement.insertBefore(grid, host);
+  const olds=new Set(); for (const x of info){ if (x.c.parentElement!==root) olds.add(x.c.parentElement); x.c.style.gridColumn='span '+x.span; grid.appendChild(x.c); }
+  for (const g of olds) if (g!==grid && !g.querySelector('.card')){ const sp=g.previousElementSibling; if (sp && sp.classList.contains('sp')) sp.remove(); g.remove(); } }
+function applyDashHide(root){ const hide=new Set(UIP.dashHide||[]); applyDashOrder(root); if (!hide.size) return;
   for (const h3 of root.querySelectorAll('.card > h3')) if (hide.has(cardKey(h3))) h3.parentElement.style.display='none';
   for (const g of root.querySelectorAll('.grid')) if ([...g.children].every(c=>c.style.display==='none')){ g.style.display='none'; const sp=g.previousElementSibling; if (sp&&sp.classList.contains('sp')) sp.style.display='none'; } }
 function showDash(){ const opts=pinOptions(), pins=dashState().pins, hide=new Set(UIP.dashHide||[]);
@@ -16487,9 +16641,24 @@ function showDash(){ const opts=pinOptions(), pins=dashState().pins, hide=new Se
     <div class="setsec">Cards on HQ</div>
     <p class="hint" style="margin-top:0">Untick a card to hide it. Hidden cards stay hidden in every game until you show them again.</p>
     <div class="dashlist">${uniq.map(c=>`<label><input type="checkbox" data-dashcard="${esc(c.k)}" ${hide.has(c.k)?'':'checked'}> ${esc(c.t)}</label>`).join('')}</div>
+    <div class="setsec">Order</div>
+    <p class="hint" style="margin-top:0">Move cards up or down. Once you change the order, HQ lays the cards out in a grid in that order.</p>
+    <ol class="dashorder">${dashOrderList().map((c,i,a)=>`<li><span>${esc(c.t)}</span><button class="btn sm" data-dash="mv" data-k="${esc(c.k)}" data-dir="-1" ${i===0?'disabled':''} aria-label="Move ${esc(c.t)} up">↑</button><button class="btn sm" data-dash="mv" data-k="${esc(c.k)}" data-dir="1" ${i===a.length-1?'disabled':''} aria-label="Move ${esc(c.t)} down">↓</button></li>`).join('')}</ol>
+    ${(UIP.dashOrder||[]).length?'<button class="btn sm ghost" data-dash="resetorder">Back to the usual order</button>':''}
+    <div class="setsec">Saved layouts</div>
+    <p class="hint" style="margin-top:0">Save the order and the hidden cards as a layout, for example one for growing and one for a crisis. Up to four.</p>
+    ${(UIP.dashLayouts||[]).length?`<ul class="dlglog">${UIP.dashLayouts.map((l,i)=>`<li class="row between" style="align-items:center"><span>${esc(l.name)} <span class="dim">· ${(l.order||[]).length?'own order':'usual order'}${(l.hide||[]).length?`, ${l.hide.length} hidden`:''}</span></span><span><button class="btn sm primary" data-dash="uselay" data-i="${i}">Use</button> <button class="btn sm ghost" data-dash="dellay" data-i="${i}" aria-label="Delete layout ${esc(l.name)}">Delete</button></span></li>`).join('')}</ul>`:''}
+    ${(UIP.dashLayouts||[]).length<4?`<div class="row" style="gap:8px;align-items:center;margin-top:6px"><input id="laynm" maxlength="24" placeholder="Layout name" aria-label="Layout name" style="flex:0 1 200px"><button class="btn sm" data-dash="savelay">Save this layout</button></div>`:''}
   </div><div class="ft"><button class="btn" data-dash="showall" style="margin-right:auto">Show every card</button><button class="btn primary" data-dash="done">Done</button></div>`,{closable:true});
   $('#modalbox').classList.add('wide'); }
+function dashOrderList(){ const seen=new Set(), base=[...$('#main').querySelectorAll('.card > h3')].filter(h=>!h.closest('.pins')).map(h=>({k:cardKey(h), t:cardKey(h).split('|')[1]})).filter(c=>c.t && !seen.has(c.k) && seen.add(c.k));
+  const order=UIP.dashOrder||[]; return base.sort((a,b)=>{ const x=order.indexOf(a.k), y=order.indexOf(b.k); return (x<0?999:x)-(y<0?999:y); }); }
 function dashAction(d,el){ const D=dashState();
+  if (d.dash==='mv'){ const L=dashOrderList().map(c=>c.k), i=L.indexOf(d.k), j=i+(+d.dir); if (i<0||j<0||j>=L.length) return; [L[i],L[j]]=[L[j],L[i]]; UIP.dashOrder=L; uiSave(); renderScreen(); showDash(); return; }
+  if (d.dash==='resetorder'){ UIP.dashOrder=[]; uiSave(); renderScreen(); showDash(); return; }
+  if (d.dash==='savelay'){ const nm=(($('#laynm')||{}).value||'').trim()||'Layout '+((UIP.dashLayouts||[]).length+1); (UIP.dashLayouts ||= []).push({name:nm.slice(0,24), order:(UIP.dashOrder||[]).slice(), hide:(UIP.dashHide||[]).slice()}); UIP.dashLayouts=UIP.dashLayouts.slice(0,4); uiSave(); showDash(); toast(`Layout "${nm}" saved.`); return; }
+  if (d.dash==='uselay'){ const l=(UIP.dashLayouts||[])[+d.i]; if (l){ UIP.dashOrder=(l.order||[]).slice(); UIP.dashHide=(l.hide||[]).slice(); uiSave(); renderScreen(); showDash(); toast(`Using "${l.name}".`); } return; }
+  if (d.dash==='dellay'){ (UIP.dashLayouts||[]).splice(+d.i,1); uiSave(); showDash(); return; }
   if (d.dash==='open') return showDash();
   if (d.dash==='done'){ closeModal(); renderScreen(); return; }
   if (d.dash==='rm'){ D.pins.splice(+d.i,1); softSave(); renderScreen(); if (modalOpen()) showDash(); return; }
@@ -16500,7 +16669,7 @@ document.addEventListener('change', e=>{ const t=e.target; if (!t.dataset || t.d
   const hide=new Set(UIP.dashHide||[]); if (t.checked) hide.delete(t.dataset.dashcard); else hide.add(t.dataset.dashcard); UIP.dashHide=[...hide]; uiSave(); renderScreen(); });
 function showSettings(){
   openModal(`<div class="hd"><div class="k">Settings</div><h2>Settings</h2></div><div class="bd" id="setbody">${settingsBody()}</div>
-    <div class="ft"><span class="hint" style="margin-right:auto">Saved in this browser for every game.</span><button class="btn" data-set-reset="1">Reset to defaults</button><button class="btn primary" data-act="settings-done">Done</button></div>`,{closable:true});
+    <div class="ft"><button class="btn ghost" data-act="report" style="margin-right:auto">Report a problem</button><span class="hint">Saved in this browser for every game.</span><button class="btn" data-set-reset="1">Reset to defaults</button><button class="btn primary" data-act="settings-done">Done</button></div>`,{closable:true});
   $('#modalbox').classList.add('wide');
 }
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-set],[data-set-reset]'); if (!b) return;
@@ -16523,7 +16692,7 @@ function showDecision(){
   BE.pruneDecisions(S);
   if (!S.pendingDecisions.length){ closeModal(); renderAll(); return; }
   const v = BE.decisionView(S,S.pendingDecisions[0]);
-  if (SND.lastDec!==S.pendingDecisions[0]){ SND.lastDec=S.pendingDecisions[0]; playBell(); }
+  if (SND.lastDec!==S.pendingDecisions[0]){ SND.lastDec=S.pendingDecisions[0]; playBell(); speak('Decision: '+v.title, true); }
   openModal(`<div class="hd"><div class="k">${esc(v.cat)} · decision ${1}/${S.pendingDecisions.length}</div><h2>${esc(v.title)}</h2></div>
     <div class="bd"><p style="margin-top:0;font-size:15px">${esc(v.text)}</p><div class="opts">
      ${v.options.map(o=>`<button class="opt" data-opt="${o.i}"><div class="t">${esc(o.label)}<span class="c">${o.cost||o.capex?fmtMoney(o.cost+o.capex):'free'}</span></div>${o.desc?`<div class="s">${esc(o.desc)}</div>`:''}</button>`).join('')}
@@ -16703,6 +16872,7 @@ function doEndMonth(force){
   if (S.execReview && S.t>S.execReview.t+1){ showExecReview(); return; }
   if (SET.confirmEnd && force!==true){ askConfirm(`End ${dateLabel(S)}?`,'The month closes: sales, costs, rivals and events all play out, and the books are final. You can turn this check off in Settings.',()=>doEndMonth(true),'End month'); return; }
   const before={cash:P().cash, val:P().valuation};
+  pushHist();
   const t0=performance.now();
   const rv = BE.endMonth(S);
   const ms = performance.now()-t0;
@@ -16711,11 +16881,18 @@ function doEndMonth(force){
   if (rv.gameOver) { showReview(rv); modalQueue.push(showGameOver); return; }
   showReview(rv);
   if (S.crisis && S.crisis.start===S.t-1) modalQueue.push(showCrisis);
+  yearEndHook(1);
 }
+// After December closes: the year's review follows the month's, and big news is read out when spoken alerts are on.
+function yearEndHook(n){ const y=S.startYear+Math.floor(S.t/12)-1; if (S.t>0 && S.t%12<n && !S.gameOver) modalQueue.push(()=>showYearReview(y)); }
+function monthNews(rv){ if (!rv) return; if (rv.milestones.length || rv.stageUp) playSting();
+  const big=(rv.headlines||[]).filter(h=>h.kind==='player').slice(0,1).map(h=>h.text);
+  speak(`${rv.label}. Profit ${fmtMoney(rv.rec?rv.rec.ni:0)}. ${rv.milestones.length?'Milestone: '+rv.milestones.map(m=>m.name).join(', ')+'. ':''}${big.join(' ')}`); }
 function doSim3(){
   if (!S || S.gameOver || modalOpen() || S.pendingDecisions.length) return;
   const before={cash:P().cash, val:P().valuation};
   let rv=null, n=0, why='';
+  pushHist();
   for (let i=0;i<3;i++){
     rv = BE.endMonth(S); n++;
     if (rv.gameOver){ why='game over'; break; }
@@ -16728,7 +16905,7 @@ function doSim3(){
   }
   renderAll(); animateTop(before); saveSoon(); monthFeel(before);
   showReview(rv, `simulated ${n} month${n>1?'s':''}${why?' · stopped: '+why:''}`);
-  if (rv.gameOver) modalQueue.push(showGameOver);
+  if (rv.gameOver) modalQueue.push(showGameOver); else yearEndHook(n);
 }
 /* Month-end feedback in tiers (game feel): small every month, a number pop by Cash and a sound that matches the result;
    medium for a record month; large (confetti) for milestones. Reduced motion keeps the information and drops the movement. */
@@ -16788,6 +16965,7 @@ function showSaves(fromMenu, failed){
     return b; };
   openModal(`<div class="hd"><div class="k">Saves</div><h2>${failed?'Your game could not be saved':'Save slots'}</h2></div>
     <div class="bd">${failed||saveBroken?`<div class="alert bad" style="margin:0 0 12px">⚠ The last save failed because this browser's storage for the site is full. Delete a game you no longer need, or export this one to a file. The game tries again every month.</div>`:''}${storageMeter()}<div class="slots">${SLOTS.map((k,i)=>slotCard(k,i,btns(k))).join('')}</div>
+    ${inGame?histRows():''}
     <div class="row" style="margin-top:16px;gap:8px;flex-wrap:wrap">${inGame?'<button class="btn" data-act="export">Export save (.json)</button><button class="btn" data-act="copysave">Copy save</button>':''}<button class="btn" data-act="pastesave">Paste save</button><label class="btn" style="cursor:pointer">Import file<input type="file" accept=".json,application/json" id="importfile" style="display:none"></label></div>
     <p class="hint">You can keep up to five games. Each one autosaves to its own slot every month. ${inGame?'<b>Copy here</b> saves a snapshot of this game in another slot, so you can come back to this point later. You keep playing in your own slot.':''} Export a file (or copy the save text) to move a save between browsers or keep a backup.</p></div>
     <div class="ft"><button class="btn" data-act="close">Close</button></div>`, {closable:true});
@@ -17347,6 +17525,7 @@ function startIn(slot){
   curSlot=slot; saveTo('auto'); startPlaying(); offerTour();
 }
 function startPlaying(){
+  for (const k in scrollMem) delete scrollMem[k];
   $('#setup').classList.remove('on'); $('#app').style.visibility='visible';
   screen='hq'; renderAll();
   if (S.gameOver) showGameOver();
@@ -17357,7 +17536,7 @@ function startPlaying(){
 document.addEventListener('click', e=>{
   { const tile=e.target.closest && e.target.closest('.optgrid > .card.collapsed');   // a folded tile under "More on this screen" opens wherever it is clicked
     if (tile && !e.target.closest('[data-collapse],a,button,input,select,label')){ const b=tile.querySelector(':scope > h3 > [data-collapse]'); if (b){ b.click(); return; } } }
-  let t = e.target.closest('[data-angel],[data-sis],[data-dash],[data-plx],[data-pwar],[data-chall],[data-mord],[data-esp],[data-phtl],[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-listtab],[data-richi],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-wx],[data-rvp],[data-cel],[data-celmor],[data-hrsall],[data-insp],[data-dlv],[data-spons],[data-acad],[data-game],[data-ride],[data-dc],[data-cat]');
+  let t = e.target.closest('[data-angel],[data-sis],[data-dash],[data-plx],[data-pwar],[data-chall],[data-mord],[data-esp],[data-phtl],[data-fd],[data-br],[data-screen],[data-act],[data-setup],[data-step],[data-mode],[data-ind],[data-bg],[data-city],[data-color],[data-shape],[data-diff],[data-sb],[data-collapse],[data-collapseall],[data-mgrv],[data-todoall],[data-hmore],[data-load],[data-save],[data-slotdel],[data-slotpick],[data-opt],[data-tier],[data-price],[data-pricemult],[data-fte],[data-fin],[data-newsf],[data-mkpreset],[data-pp],[data-fa],[data-benefits],[data-locstab],[data-mapcity],[data-open],[data-locsel],[data-locsort],[data-locact],[data-lfte],[data-fr-std],[data-frtrain],[data-frterm],[data-frmode],[data-frapp],[data-frcenter],[data-frcons],[data-frfund],[data-frbuy],[data-frsell],[data-frall],[data-deal],[data-offer],[data-offerpct],[data-rnd],[data-rndcancel],[data-rndf],[data-rndc],[data-rndrush],[data-prodlaunch],[data-proddrop],[data-order],[data-plandrop],[data-sitefmt],[data-raise],[data-copack],[data-pitch],[data-compcity],[data-intel],[data-gesture],[data-mkttab],[data-mktsel],[data-acct],[data-trade],[data-ipobank],[data-roadshow],[data-iporange],[data-ipoprice],[data-growth],[data-guid],[data-pubact],[data-div],[data-paper],[data-histtab],[data-papertab],[data-rank],[data-listtab],[data-yearrev],[data-richi],[data-scen],[data-fm],[data-re],[data-lf],[data-bd],[data-lab],[data-legal],[data-spin],[data-gov],[data-loy],[data-esop],[data-merge],[data-pop],[data-popf],[data-succ],[data-rc],[data-ts],[data-wx],[data-rvp],[data-cel],[data-celmor],[data-hrsall],[data-insp],[data-dlv],[data-spons],[data-acad],[data-game],[data-ride],[data-dc],[data-cat]');
   if (t===document.documentElement) t=null;   // <html> carries data-mode (light/dark): never treat it as a button
   if (!t) { if (e.target.id==='modal' && $('#modal').dataset.closable) closeModal(); return; }
   if (t.tagName==='A') e.preventDefault();
@@ -17436,6 +17615,7 @@ document.addEventListener('click', e=>{
   if (d.paper!=null){ paperIdx=+d.paper; renderScreen(); return; }
   if (d.rank!=null){ rankIdx=+d.rank; renderScreen(); return; }
   if (d.listtab){ listTab=d.listtab; renderScreen(); return; }
+  if (d.yearrev){ showYearReview(+d.yearrev); return; }
   if (d.richi){ const [k,v]=d.richi.split(':'); richIdx[k]=+v; renderScreen(); return; }
   if (d.mktsel){ mktSel=d.mktsel; mktTab='stock'; if (screen!=='markets') go('markets'); else renderScreen(); return; }
   if (d.acct){ tradeAcct=d.acct; renderScreen(); return; }
@@ -17535,6 +17715,7 @@ document.addEventListener('click', e=>{
     case 'savefix': showSaves(false,true); break;
     case 'help': showHelp(); break;
     case 'settings': showSettings(); break;
+    case 'report': showReport(); break;
     case 'mode': toggleMode(); break;
     case 'settings-done': closeModal(); if (S && !$('#setup').classList.contains('on')) renderAll(); break;
     case 'rebrand': openRebrand(false); break;

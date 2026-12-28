@@ -37,7 +37,14 @@ for (const bot of Object.keys(BE.BOTS)) for (let g=0; g<8; g++){
   ok(![...z].some(ch=>{ const c=ch.charCodeAt(0); return c<32 || (c>=0xD800 && c<=0xDFFF); }), 'packed save is valid text for browser storage');
   let threw=false; try{ BE.deserialize(z.slice(0, z.length>>1)); }catch(e){ threw=true; } ok(threw, 'a truncated save is refused, not half-loaded');
   threw=false; try{ BE.deserialize(JSON.stringify(Object.assign({}, s, {version:BE.SAVE_VERSION+1}))); }catch(e){ threw=/newer/.test(e.message); } ok(threw, 'a save from a newer version is refused');
-  for (const t of ['', 'a', 'aaaaaaaaaaaaaaaa', 'héllo ☕ 🚀 {"x":[1,2,3]}', 'ab'.repeat(5000)]) ok(BE.lzUnpack(BE.lzPack(t))===t, 'codec round trip: '+JSON.stringify(t.slice(0,12))); }
+  for (const t of ['', 'a', 'aaaaaaaaaaaaaaaa', 'héllo ☕ 🚀 {"x":[1,2,3]}', 'ab'.repeat(5000)]) ok(BE.lzUnpack(BE.lzPack(t))===t, 'codec round trip: '+JSON.stringify(t.slice(0,12)));
+  // v1.27 bug: packed text could end in a space (the padding) and loading trimmed it off. Every ending must survive, including saves that already lost it.
+  { let tried=0, bad=0, endedBlank=0; const base=raw.slice(0,4000);
+    for (let n=3000;n<4000;n+=7){ const t=base.slice(0,n), body=BE.lzPack(t); tried++;
+      if (BE.unpackSave(BE.PACK_TAG+body)!==t || BE.unpackSave('  '+BE.PACK_TAG+body+'\n')!==t) bad++;
+      const old=body.slice(0,-1); if (/ $/.test(old)){ endedBlank++; if (BE.unpackSave(BE.PACK_TAG+old.replace(/ +$/,''))!==t) bad++; } }
+    ok(bad===0 && endedBlank>0, 'packed saves survive trimming, old trimmed ones too ('+tried+' tried, '+endedBlank+' ended in a blank, '+bad+' bad)'); }
+  ok(/[^\s]$/.test(z), 'a packed save never ends in a blank'); }
 
 // 5. Version-1 saves migrate and keep running cleanly
 { const s = BE.newGame({seed:'v1'}); for(let i=0;i<10;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }

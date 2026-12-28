@@ -66,6 +66,7 @@ h2{font-size:20px} h3{font-size:15px} h4{font-size:13px;color:var(--muted);text-
 .stat .v{font:600 16px var(--mono)}
 #topbar .spacer{flex:1}
 #topbar .stat,#topbar .btn,#topbar .pill{white-space:nowrap;flex:none}
+#topbar.fit1 .stat.narrowhide{display:none} #topbar.fit2{gap:10px} #topbar.fit2 .tbwide,#topbar.fit2 .co .sub{display:none} #topbar.fit3 .stat.econ{display:none}
 #topbar .co{flex:0 1 auto;min-width:0} #topbar .co .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ticker{grid-column:2;overflow:hidden;white-space:nowrap;background:var(--tickbg);border-bottom:1px solid var(--line);font:12px var(--mono);color:var(--muted);display:flex;align-items:center;position:relative}
 #ticker .lab{background:var(--accent);color:var(--accent-ink);font-weight:700;padding:0 10px;height:100%;display:flex;align-items:center;z-index:2;letter-spacing:.1em}
@@ -115,7 +116,7 @@ select option{background:var(--panel2);color:var(--text)}
 .techtree .tech{min-width:0;overflow-wrap:anywhere}
 .tech{border:1px solid var(--line2);border-radius:8px;padding:9px 11px;margin-bottom:8px;background:var(--panel2)}
 .tech.compact{padding:6px 10px;margin-bottom:6px}
-.stars{color:#a86f00;letter-spacing:1px;white-space:nowrap} .rvlist .rv{padding:5px 0;border-top:1px solid var(--line2);font-size:13.5px} .rvlist .rv:first-child{border-top:0}
+.stars{color:#8a5a00;letter-spacing:1px;white-space:nowrap} .rvlist .rv{padding:5px 0;border-top:1px solid var(--line2);font-size:13.5px} .rvlist .rv:first-child{border-top:0}
 .wxhaz{display:inline-block;font-size:12px;padding:1px 7px;border-radius:10px;border:1px solid var(--line2);margin:1px 2px 1px 0;white-space:nowrap} .wxhaz.l3{border-color:#e0a49c;color:var(--bad)} .wxhaz.l2{border-color:#e3c77a;color:var(--warn)} .tech.compact b{font-size:13px;cursor:help}
 .tech.done{border-color:var(--good);background:var(--good-bg)} .tech.locked{opacity:.55} .tech.active{border-color:#c9a74a}
 tr.selrow td{background:var(--panel3)}
@@ -164,6 +165,9 @@ tr.hl td{background:rgba(28,35,33,.03)}
 tbody tr:hover td{background:rgba(28,35,33,.035)}
 .stmt td:first-child{white-space:nowrap}
 .tbl-scroll{overflow-x:auto;max-width:100%}
+/* the action column (buttons, pickers) stays in view while the rest of a wide table scrolls under it */
+.tbl-scroll tr > td:last-child:has(button,select), .tbl-scroll table:has(td:last-child button, td:last-child select) tr > th:last-child{position:sticky;right:0;z-index:1;background:var(--panel)}
+.tbl-scroll.over tr > td:last-child:has(button,select){box-shadow:-10px 0 10px -10px rgba(0,0,0,.35)}
 .pricetbl th{white-space:normal;vertical-align:bottom;line-height:1.25} .pricetbl th.n{max-width:90px}
 .tbl-scroll::-webkit-scrollbar{height:10px} .tbl-scroll::-webkit-scrollbar-thumb{background:var(--line2);border-radius:5px} .tbl-scroll::-webkit-scrollbar-track{background:var(--bg2)}
 
@@ -394,7 +398,7 @@ button.swatch{padding:0} .swatch.sm{width:22px;height:22px}
 .sbar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;font-size:12px}
 .sbar .sb{width:100%;max-width:34px;border-radius:4px 4px 0 0;opacity:.85}
 .sbar .st{font-size:12px}
-.stars{color:#a86f00;letter-spacing:1px} .stars .dim{color:var(--line2)}
+.stars{color:#8a5a00;letter-spacing:1px} .stars .dim{color:var(--line2)}
 .rvrow{border:1px solid var(--line2);border-radius:8px;padding:10px 12px;margin-bottom:10px;background:var(--panel)}
 .rvh{display:flex;justify-content:space-between;gap:10px}
 .sponsopts{display:flex;flex-direction:column;gap:6px}
@@ -577,6 +581,10 @@ html[data-theme=terminal] .pagehead h2{font-size:24px;color:var(--warn)}
 html[data-theme=terminal] .card > h3{font-size:13px;color:#000;background:#c08f12;display:flex;margin:-16px -16px 12px;padding:4px 16px}
 html[data-density=compact][data-theme=terminal] .card > h3{margin:-12px -12px 10px;padding:4px 12px}
 html[data-theme=terminal] .card > h3 .r{color:#1a1200} html[data-theme=terminal] .card > h3 .cbtn{color:#000}
+html[data-theme=terminal] .card > h3 .btn{background:#000;color:var(--amb);border-color:#000} html[data-theme=terminal] .card > h3 .btn:hover{background:#1a1406;color:#ffcf5a}
+html[data-theme=terminal] #main .card > h3 a{color:#000;text-decoration:underline;text-underline-offset:2px}
+html[data-theme=terminal] #topbar .btn{letter-spacing:0}
+html[data-theme=terminal] .card > h3 .stars{color:#000} html[data-theme=terminal] .card > h3 .stars .dim{color:rgba(0,0,0,.35)}
 html[data-theme=terminal] .card{border-color:var(--line)}
 html[data-theme=terminal] #sidebar{background:#000;border-right:1px solid var(--line)}
 html[data-theme=terminal] #brand{color:var(--amb);border-bottom:1px solid var(--line)} html[data-theme=terminal] #brand rect{fill:var(--amb)}
@@ -850,7 +858,8 @@ html[data-cvd=on][data-cvd=on][data-mode=dark]{--c-blue:#56b4e9;--c-green:#2ec4a
   --good:#6cbcf0;--bad:#ff9a57;--good-bg:#142a3d;--bad-bg:#3a2210}
 /* Narrow screens (down to 1024px): fewer columns, tighter spacing. Kept last so it wins. */
 @media (max-width:1100px){ #topbar{gap:10px} #topbar .tbwide,#topbar .co .sub{display:none} .endbtn{padding:9px 12px} }
-@media (max-width:1240px){ .rbar{min-width:74px} .rbar b{min-width:28px} #topbar{gap:14px} #topbar .stat.narrowhide{display:none} .g3{grid-template-columns:repeat(2,minmax(0,1fr))} .g4{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media (max-width:1440px){ .rbar{min-width:66px} .rbar b{min-width:18px} }
+@media (max-width:1240px){ .rbar{min-width:0} .rbar b{display:none} #topbar{gap:14px} #topbar .stat.narrowhide{display:none} .g3{grid-template-columns:repeat(2,minmax(0,1fr))} .g4{grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (max-width:1240px){ .seg button{padding:6px 9px} }
 </style>
 </head>
@@ -941,7 +950,7 @@ const pick = (s,arr)=> arr[Math.floor(rnd(s)*arr.length)];
 const chance = (s,p)=> rnd(s) < p;
 function gauss(s){ let u=0,v=0; while(!u)u=rnd(s); while(!v)v=rnd(s); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
 function weightedPick(s, items, wf){
-  const ws = items.map(wf); const tot = sum(ws); if (tot<=0) return null;
+  const ws = items.map((x,i)=>{ const w=wf(x,i); return w>0 && isFinite(w) ? w : 0; }); const tot = sum(ws); if (tot<=0) return null;   // a NaN weight (e.g. an old save's missing field) must not pick the last item by default
   let r = rnd(s)*tot; for (let i=0;i<items.length;i++){ r-=ws[i]; if (r<=0) return items[i]; } return items[items.length-1];
 }
 
@@ -1883,9 +1892,9 @@ const INDUSTRIES = {
     season:[0.82,0.80,0.92,0.98,1.08,1.18,1.25,1.20,1.02,1.04,0.92,1.10],   // summer and the holidays
     netShare:0.61, tradeSpend:0.05,
     channels:{
-      grocery:{name:'Grocery & liquor',     w:0.45, pm:1.00, perM:120, fee:300,  base:0.30, minVel:20},
-      gas:    {name:'Bars & restaurants',   w:0.30, pm:1.35, perM:300, fee:80,   base:0.38, minVel:6},
-      bigbox: {name:'Big-box & warehouse clubs', w:0.25, pm:0.80, perM:10, fee:4000, base:0.12, minVel:140},
+      grocery:{name:'Grocery & liquor',     w:0.45, pm:1.00, perM:120, fee:300,  base:0.30, minVel:3},
+      gas:    {name:'Bars & restaurants',   w:0.30, pm:1.35, perM:300, fee:80,   base:0.38, minVel:1},
+      bigbox: {name:'Big-box & warehouse clubs', w:0.25, pm:0.80, perM:10, fee:4000, base:0.12, minVel:21},
     },
     copack:[
       {name:'7-barrel brewhouse', cap:20000,   fee:1500,  cost:1.00, setup:0},
@@ -6278,9 +6287,9 @@ function INDUSTRY_EVENTS(){ return [
   title:'An activist investor builds a stake', text:s=>`A hedge fund now owns 5% of ${player(s).name} and publicly demands a buyback.`,
   data:()=>({}), options:[
    {label:'Announce a buyback', desc:'Spend about 10% of your cash on shares.', cost:()=>0,
-    resolve:s=>{ const p=player(s), amt=Math.round(Math.max(0,p.cash)*0.1); const r=amt>0? buyback(s,amt) : {ok:false}; if (r && r.ok){ p.pub.sat=clamp((p.pub.sat||50)+8,0,100); return 'The fund declares victory and the stock rises.'; } return 'You cannot afford a meaningful buyback; the fund keeps up the pressure.'; }},
+    resolve:s=>{ const p=player(s), amt=Math.round(Math.max(0,p.cash)*0.1); const r=amt>0? buyback(s,amt) : {ok:false}; if (r && r.ok){ if (p.pub) p.pub.sat=clamp((p.pub.sat||50)+8,0,100); return 'The fund declares victory and the stock rises.'; } return 'You cannot afford a meaningful buyback; the fund keeps up the pressure.'; }},
    {label:'Ignore them', desc:'Your plan, your company.', cost:()=>0,
-    resolve:s=>{ const p=player(s); p.pub.sat=clamp((p.pub.sat||50)-10,0,100); return 'The fund writes an angry open letter. Investors grumble.'; }},
+    resolve:s=>{ const p=player(s); if (p.pub) p.pub.sat=clamp((p.pub.sat||50)-10,0,100); return 'The fund writes an angry open letter. Investors grumble.'; }},
   ]},
  {id:'regulators', cat:'Problem', choice:true, size:[4,4], cd:48, weight:s=>(s.history.months.slice(-1)[0]||{}).share>0.15?0.2:0.05,
   title:'Regulators take a look', text:s=>`Federal regulators open an inquiry into whether ${player(s).name} is getting too big in its markets.`,
@@ -7060,8 +7069,8 @@ const EVENTS = [
  {id:'bd_coach', cat:'Problem', choice:true, cd:12, weight:s=>{ const k=boardConf(s); return k!=null && k<38 ? 0.5 : 0; },
   title:'The board wants a CEO coach', text:s=>`Two directors corner you after the meeting. They want you to work with an executive coach of their choosing, at the company's expense.`,
   data:s=>({cost:Math.round(60000*priceLevel(s))}), options:[
-   {label:'Agree to the coach', desc:(s,d)=>`${fmtMoney(d.cost)}. The board feels heard.`, cost:(s,d)=>d.cost, resolve:s=>{ for (const m of player(s).board.members) m.conf=clamp(m.conf+8,0,100); return 'Weekly sessions start next month. The directors relax a little.'; }},
-   {label:'Refuse', desc:'You run this company.', cost:()=>0, resolve:s=>{ const p=player(s); for (const m of p.board.members) m.conf=clamp(m.conf-6,0,100); if (p.pub) p.pub.sat=clamp(p.pub.sat-3,0,100); return 'The directors leave the room in silence.'; }},
+   {label:'Agree to the coach', desc:(s,d)=>`${fmtMoney(d.cost)}. The board feels heard.`, cost:(s,d)=>d.cost, resolve:s=>{ for (const m of (player(s).board||{members:[]}).members) m.conf=clamp(m.conf+8,0,100); return 'Weekly sessions start next month. The directors relax a little.'; }},
+   {label:'Refuse', desc:'You run this company.', cost:()=>0, resolve:s=>{ const p=player(s); for (const m of (p.board||{members:[]}).members) m.conf=clamp(m.conf-6,0,100); if (p.pub) p.pub.sat=clamp(p.pub.sat-3,0,100); return 'The directors leave the room in silence.'; }},
   ]},
  {id:'bd_star', cat:'Opportunity', choice:true, cd:24, weight:s=>{ const B=player(s).board; return B && B.members.length && !appointWhy(s) && s.t>=12 ? 0.2 : 0; },
   title:'A famous executive offers to join your board', text:(s,d)=>`${d.name}, ${d.bio}, admires what you are building and offers to serve as an independent director for a token fee.`,
@@ -7191,7 +7200,7 @@ const EVENTS = [
     p.rep=clamp(p.rep-4*harsh(s),0,100);
     return say(s,'ev_blog_bad',[s.industry==='coffee'?'Local food blogger pans {co}: "long lines, lukewarm latte."':`A local blogger pans {co}: "${EV_COMPLAINT[s.industry]||'disappointing'}."`,'A lukewarm review of {co} makes the rounds online.'],{co:p.name}); }},
  {id:'bad_review', cat:'Scandal & PR', choice:true,
-  weight:s=>{const l=pLoc(s); return l? Math.max(0.05,(70-l.sat)/25) : 0;},
+  weight:s=>{const l=pLoc(s); return l? Math.max(0.05,(70-(l.sat??50))/25) : 0;},
   title:'A bad review goes viral',
   text:(s,d)=>{ const z=sizeTier(s), co=player(s).name, what=EV_COMPLAINT[s.industry]||'a bad experience', at=isBrand(s)?'from':'at';
     return z<=1 ? `A customer's video of ${what} ${at} ${co} has 40K views${isBrand(s)?'':' around town'}.`
@@ -8258,7 +8267,11 @@ function resolveDecision(s,idx,optIndex){
   const p = player(s);
   const cost = o.cost(s,dec.data)||0;
   if (cost){ p.books.other += cost; p.books.paidNow += cost; p.books.otherNotes.push(ww(s,evStr(ev.title,s,dec.data))); p.cash -= cost; }
-  const result = ww(s,o.resolve(s,dec.data));
+  let result;
+  try { result = ww(s,o.resolve(s,dec.data)); }
+  catch(e){   // never charge for an option that could not run, or leave it stuck on screen
+    if (cost){ p.books.other -= cost; p.books.paidNow -= cost; p.books.otherNotes.pop(); p.cash += cost; }
+    s.pendingDecisions.splice(idx,1); s.debugLog.push({month:s.t, decision:dec.id, error:String(e&&e.message||e)}); return 'That decision no longer applies.'; }
   s.pendingDecisions.splice(idx,1);
   const text = say(s,'dec_'+dec.id,[`${p.name}: ${evStr(ev.title,s,dec.data).toLowerCase()} (${evStr(o.label,s,dec.data).toLowerCase()}).`],{});
   addNews(s,text,'player',false);
@@ -12639,18 +12652,18 @@ function lzPack(src){
   if (w>=0) emit(w);
   bitsLE(2,nbits);
   for (;;){ val<<=1; if (pos===14){ out.push(String.fromCharCode(val+32)); break; } pos++; }
-  return out.join('');
+  return out.join('')+'.';   // the padding often encodes as a space: end on a visible character so nothing that trims text can cut it off
 }
 function lzUnpack(z){
   const len=z.length; if (!len) return '';
   const dict=[0,1,2], out=[];
   let enlarge=4, size=4, nbits=3, val=z.charCodeAt(0)-32, pos=16384, idx=1;
-  const read=n=>{ let b=0; for (let p=0;p<n;p++){ const r=val&pos; pos>>=1; if (pos===0){ pos=16384; val=z.charCodeAt(idx++)-32; } if (r) b|=1<<p; } return b; };
+  const read=n=>{ let b=0; for (let p=0;p<n;p++){ const r=val&pos; pos>>=1; if (pos===0){ pos=16384; val=idx<len? z.charCodeAt(idx)-32 : 0; idx++; } if (r) b|=1<<p; } return b; };   // past the end reads as the zero padding a trimmed save lost
   let c;
   switch (read(2)){ case 0: c=String.fromCharCode(read(8)); break; case 1: c=String.fromCharCode(read(16)); break; default: return ''; }
   dict[3]=c; let w=c; out.push(c);
   for (;;){
-    if (idx>len+1) throw new Error('save data is cut short');
+    if (idx>len+3) throw new Error('save data is cut short');
     let code=read(nbits);
     if (code===0){ dict[size++]=String.fromCharCode(read(8)); code=size-1; enlarge--; }
     else if (code===1){ dict[size++]=String.fromCharCode(read(16)); code=size-1; enlarge--; }
@@ -12668,7 +12681,7 @@ function lzUnpack(z){
 }
 const SAVE_VERSION=5;
 function packSave(s){ return PACK_TAG+lzPack(JSON.stringify(s)); }
-function unpackSave(str){ str=String(str||'').trim(); return str.startsWith(PACK_TAG) ? lzUnpack(str.slice(PACK_TAG.length)) : str; }
+function unpackSave(str){ str=String(str||'').trimStart(); return str.startsWith(PACK_TAG) ? lzUnpack(str.slice(PACK_TAG.length)) : str; }   // never trim the end: packed text can end in a space
 function serialize(s){ return JSON.stringify(s); }
 function migrate1to2(s){
   s.pool=[]; s.nextPid=1;
@@ -12709,7 +12722,17 @@ function deserialize(str){
   if (s.version===2) migrate2to3(s);
   if (s.version===3) migrate3to4(s);
   if (s.version===4){ for (const c of s.companies) if (c.rel==null && !c.isPlayer) c.rel=0; if (!s.market) initMarket(s); s.version=5; }
+  fillNewProducts(s);
   return s;
+}
+// Products added in later updates have no price in older saves: unlocking one then turned the books to NaN. Price them at the company's usual markup.
+function fillNewProducts(s){
+  const ind=IND(s); if (!ind || !ind.products) return;
+  for (const c of s.companies){ if (!c.prices) continue;
+    const home=c.home||(CITIES[0]&&CITIES[0].id), have=ind.products.filter(p=>isFinite(c.prices[p.id]) && c.prices[p.id]>0);
+    const rs=have.map(p=>c.prices[p.id]/refPrice(s,p,home)).filter(x=>isFinite(x)&&x>0).sort((a,b)=>a-b);
+    const mult=rs.length ? rs[rs.length>>1] : (c.ai&&c.ai.priceMult)||1;
+    for (const p of ind.products) if (!(isFinite(c.prices[p.id]) && c.prices[p.id]>0)) c.prices[p.id]=round2(Math.round(refPrice(s,p,home)*mult*20)/20); }
 }
 function saveMeta(s){ const p=player(s); return {name:p.name, color:p.color, date:dateLabel(s), valuation:p.valuation, industry:IND(s).name, savedAt:Date.now(), over:!!s.gameOver}; }
 
@@ -12727,7 +12750,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   // people & finance
   TRAITS, RATING_KEYS, RATING_NAMES, EXEC_ROLES, EXEC_IDS, BENEFITS, RATINGS, avgR, mgrFx, effRatings, cultureParts, quitRate,
   benefitCost, mgrMarketSalary, execMarketSalary, interview, recruitSearch, hireManager, hireExec, fireManager, fireExec, giveRaise,
-  PACK_TAG, SAVE_VERSION, lzPack, lzUnpack, packSave, unpackSave,
+  PACK_TAG, SAVE_VERSION, lzPack, lzUnpack, packSave, unpackSave, fillNewProducts, weightedPick,
   ANGEL_PREMIUM, isAngel, angelOf, angelPrice, angelBuyWhy, buyOutAngel,
   SIS_PRICE, SIS_FOCUS, sisOf, sisUnitCost, sisUnitRev, sisSetup, sisUnitName, sisMaxUnits, sisWhy, startSister, sisOpenWhy, sisOpenUnit, sisCloseUnit, setSister, sisExec, sisMgrCost, sisValue, sisMonth, sellSister, sisToDivision,
   DIV_ECON, DIV_STRATS, holdingsOn, divSeed, divValue, divisionsValue, divTargets, buyDivision, startDivision, divOf, presCands, hirePresident, setDivStrategy, fundDivision, sellDivision,
@@ -13178,14 +13201,20 @@ function renderTopbar(){
       : `<div class="stat" data-tip="What an investor might pay for the whole company today: a blend of revenue and EBITDA multiples for ${esc(IND().name.toLowerCase())}, adjusted for growth, plus cash."><span class="l">Valuation</span><span class="v" id="tb-val">${fmtMoney(p.valuation)}</span></div>`}
     <div class="stat narrowhide" data-tip="Your founder net worth: your stake in the company plus your personal cash and investments."><span class="l">Net worth</span><span class="v">${fmtMoney(BE.netWorth(S))}</span></div>
     ${S.mode==='challenge'?`<div class="stat" data-tip="${esc((BE.SCEN[S.scenario]||{}).name||'Challenge')}: ${esc((BE.SCEN[S.scenario]||{}).goal||'')}"><span class="l">Challenge</span><span class="v">${Math.max(0,60-S.t)} mo left</span></div>`:''}
-    <div class="stat" data-tip="The business cycle. Expansions last years; recessions shrink demand for everyone.\nConsumer confidence: ${e.confidence}/100\nInflation: ${(e.inflation*1200).toFixed(1)}%/yr"><span class="l">Economy</span><span class="v"><span class="pill ${phCls}">${ph.name}</span></span></div>
+    <div class="stat econ" data-tip="The business cycle. Expansions last years; recessions shrink demand for everyone.\nConsumer confidence: ${e.confidence}/100\nInflation: ${(e.inflation*1200).toFixed(1)}%/yr"><span class="l">Economy</span><span class="v"><span class="pill ${phCls}">${ph.name}</span></span></div>
     <div class="spacer"></div>
     ${saveBroken?'<button class="btn sm danger" data-act="savefix" data-tip="Your last save failed: browser storage is full. Click to free space.">⚠ Not saved</button>':''}
     ${S.gameOver?'<span class="pill bad">Game over</span>':`
     ${modeBtn(false)}
     <button class="btn" data-act="sim3" ${blocked?'disabled':''} data-tip="Repeat your current settings for up to 3 months. Stops early for any decision, a big event or a cash warning.">Sim 3<span class="tbwide"> months</span></button>
     <button class="btn primary endbtn" data-act="${blocked?'decide':'end'}">${blocked?`Decide (${S.pendingDecisions.length})`:'End Month ▸'}</button>`}`;
+  fitTopbar();
 }
+// The top bar must never push End Month off screen: wide fonts, a challenge clock or a save warning can overflow it. Drop the least important items in steps.
+function fitTopbar(){ const tb=$('#topbar'); if (!tb) return; tb.classList.remove('fit1','fit2','fit3');
+  const over=()=>tb.scrollWidth>tb.clientWidth+1 || tb.getBoundingClientRect().right>document.documentElement.clientWidth+1;
+  for (const k of ['fit1','fit2','fit3']){ if (!over()) break; tb.classList.add(k); } }
+addEventListener('resize', fitTopbar);
 function renderTicker(){
   const items = S.news.slice(0,16);
   const html = items.map(n=>`<span><b>${dateLabel(S,n.t)}</b> · ${esc(n.text)}</span>`).join('');
@@ -13221,6 +13250,7 @@ function fitTables(root){
       const w=document.createElement('div'); w.className='tbl-scroll'; box.insertBefore(w,t); w.appendChild(t);
     }
   }
+  for (const w of root.querySelectorAll('.tbl-scroll')) w.classList.toggle('over', w.scrollWidth>w.clientWidth+1);   // marks the pinned action column's edge
 }
 // Charts are drawn once at a guessed width, then redrawn at the width they really get,
 // so axis labels are always 12px on screen instead of shrinking with the card.
@@ -15271,13 +15301,13 @@ function renderPeople(){
   const pView = UIP.poolView || (S.pool.filter(x=>x.kind==='manager').length>4?'compact':'full');
   const candRow = c=>{ const known=c.known, exp=c.expires-S.t;
     const fxNew = tgt && known ? BE.mgrFx(S,p,Object.assign({},tgt,{manager:Object.assign({},c,{morale:66})})) : null;
-    return `<tr><td><b>${esc(c.name)}</b>, ${c.age} ${traitPill(c.trait)}${c.tag==='internal'?' <span class="pill good" data-tip="Promoted from your own baristas: knows the business, asks 15% less.">internal</span>':''}${c.tag==='search'?' <span class="pill">recruiter</span>':''}
+    return `<tr><td style="white-space:normal;min-width:150px"><b>${esc(c.name)}</b>, ${c.age} ${traitPill(c.trait)}${c.tag==='internal'?' <span class="pill good" data-tip="Promoted from your own baristas: knows the business, asks 15% less.">internal</span>':''}${c.tag==='search'?' <span class="pill">recruiter</span>':''}
         ${pView==='compact'?'':`<div class="hint">${known? (fxNew?fxSummary(fxNew,BE.mgrFx(S,p,tgt))+' at '+esc(BE.CITY[tgt.cityId].name):'') : 'Ratings are a guess until you interview.'}</div>`}</td>
       ${BE.RATING_KEYS.map(k=>`<td>${rbar(c.r[k],c.est[k],known)}</td>`).join('')}
       <td class="n">${fmtMoney(c.salary)}/mo</td><td class="n dim">${exp<=1?'<span class="warn">this month</span>':exp+' mo'}</td>
-      <td class="${pView==='compact'?'':'n'}" style="min-width:210px${pView==='compact'?';white-space:nowrap':''}">${locs.length>1?`<select data-hireloc="${c.id}" style="${pView==='compact'?'display:inline-block;width:auto;max-width:230px;margin:0 6px 0 0':'display:block;margin:0 0 6px auto;max-width:none'}" aria-label="Location to manage">${locOpts}</select>`:''}
+      <td class="${pView==='compact'?'':'n'}" style="min-width:${pView==='compact'?170:210}px">${locs.length>1?`<select data-hireloc="${c.id}" style="${pView==='compact'?'display:block;width:100%;max-width:200px;margin:0 0 5px 0':'display:block;margin:0 0 6px auto;max-width:none'}" aria-label="Location to manage">${locOpts}</select>`:''}
         ${pView==='compact'
-          ? `<button class="btn sm primary" data-pp="hire" data-id="${c.id}" data-tip="Signing and onboarding: ${fmtMoney(c.salary*0.25)} now.">Hire</button>${known?'':` <button class="btn sm" data-pp="interview" data-id="${c.id}">Interview · ${fmtMoney(BE.candidateCost(S,c))}</button>`}`
+          ? `<button class="btn sm primary" data-pp="hire" data-id="${c.id}" data-tip="Signing and onboarding: ${fmtMoney(c.salary*0.25)} now.">Hire</button>${known?'':` <button class="btn sm" data-pp="interview" data-id="${c.id}" data-tip="Costs ${fmtMoney(BE.candidateCost(S,c))}: narrows the rating estimates." aria-label="Interview for ${fmtMoney(BE.candidateCost(S,c))}">Interview</button>`}`
           : `${known?'':`<button class="btn sm" data-pp="interview" data-id="${c.id}">Interview · ${fmtMoney(BE.candidateCost(S,c))}</button> `}<button class="btn sm primary" data-pp="hire" data-id="${c.id}" data-tip="Signing and onboarding: ${fmtMoney(c.salary*0.25)} now.">Hire</button>`}</td></tr>`; };
   const execRow = x=>{ const R=BE.EXEC_ROLES[x.role], exp=x.expires-S.t, known=x.known;
     return `<tr><td><b>${esc(x.name)}</b>, ${x.age} ${traitPill(x.trait)}${x.tag==='search'?' <span class="pill">search firm</span>':''}</td><td><b>${R.name}</b></td>
@@ -15359,7 +15389,7 @@ function finCapital(){
       ${ct.max>0 && term.rate!=null? `
       <div class="row between"><span>${T('Amount','Banks lend against your equipment and inventory, or up to 3× yearly EBITDA when you are profitable, minus debt you already have.')}</span>
         <div class="row" style="gap:4px"><button class="btn sm" data-fa="amt" data-d="-5000">−</button><input type="number" step="5000" min="5000" max="${ct.max}" value="${finUI.amt}" data-loanamt style="width:100px"><button class="btn sm" data-fa="amt" data-d="5000">+</button></div></div>
-      <div class="seg" style="display:flex;margin-top:10px">${ct.terms.map(x=>`<button style="flex:1;text-align:center" class="${x.months===term.months?'on':''}" data-fa="term" data-m="${x.months}">${x.months} mo · ${x.rate.toFixed(1)}%</button>`).join('')}</div>
+      <div class="seg" style="display:flex;margin-top:10px">${ct.terms.map(x=>`<button style="flex:1;text-align:center" class="${x.months===term.months?'on':''}" data-fa="term" data-m="${x.months}" aria-label="${x.months} months at ${x.rate.toFixed(1)}%">${x.months} mo<span style="display:block;font-size:11px;opacity:.8">${x.rate.toFixed(1)}%</span></button>`).join('')}</div>
       <div class="kv" style="margin-top:12px"><div class="k">Monthly payment</div><div class="v">${fmtFull(pay)}</div>
         <div class="k">Total interest</div><div class="v">${fmtFull(pay*term.months-finUI.amt)}</div>
         <div class="k">${T('Base rate','The central bank rate. It rises in booms and falls in recessions; your rating adds a spread on top.')}</div><div class="v">${S.economy.rate.toFixed(2)}%</div></div>
@@ -16049,7 +16079,8 @@ function renderRankings(){
 let modalReturn=null;
 function modalFocus(){ const box=$('#modalbox'); if (!modalOpen() || box.contains(document.activeElement) && document.activeElement!==box) return;
   const b=box.querySelector('.ft .btn.primary:not([disabled])'); (b||box).focus({preventScroll:true}); }
-function openModal(html, opts={}){ if (!modalOpen()){ const a=document.activeElement; modalReturn = a && a!==document.body ? a : null; }
+function openModal(html, opts={}){ try { if (tourI>=0){ tourI=-1; const t=$('#tour'); if (t) t.remove(); } } catch(e){}   // a dialog ends the tour: its card would cover the dialog and keep its keys
+  if (!modalOpen()){ const a=document.activeElement; modalReturn = a && a!==document.body ? a : null; }
   const box=$('#modalbox'); box.classList.remove('wide'); box.innerHTML=W(html); fitTables(box); fitCharts(box); $('#modal').classList.add('on'); $('#modal').dataset.closable = opts.closable?'1':'';
   box.setAttribute('role','dialog'); box.setAttribute('aria-modal','true'); box.tabIndex=-1;
   const h=box.querySelector('.hd h2'); if (h){ h.id='modal-title'; box.setAttribute('aria-labelledby','modal-title'); } else box.removeAttribute('aria-labelledby');
@@ -16698,7 +16729,18 @@ function sandboxStepHTML(){ const SB=BE.SANDBOX, sb=setup.sb;
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.27', title:'Safer saves and a smoother feel', tag:'new', items:[
+  {v:'1.27.1', title:'Full checkup: bug fixes', tag:'new', items:[
+    'Fixed: about one save in thirty could not be loaded again after 1.27 ("save data is cut short"). Nothing was lost: the saved data was whole, and those saves load normally now.',
+    'Fixed: car dealer games saved before 1.17 broke (impossible numbers, then a crash) once they researched tire sales. Products added since a save was made now get a price when it loads.',
+    'Fixed: in some older saves, an event could fire even when it did not apply (an executive scandal with no executives), stopping the game.',
+    'Fixed: if a decision ever fails, it is closed and its cost refunded, instead of being charged and left on screen.',
+    'Craft breweries were almost impossible: stores dropped your beer for selling fewer six-packs than a drinks brand sells bottles. Stores now judge beer fairly, and a brewery can grow like the other brands.',
+    'Wide tables no longer hide their buttons: on smaller screens, Hire, Interview, Open, Sign and Propose could sit off the right edge until you scrolled the table sideways. The button column now stays in view while the rest of the table scrolls, and the hiring table is narrower.',
+    'Terminal theme: the End Month button was cut off at the right edge, and the small buttons, links and star ratings in card headers were invisible. All fixed. In any theme, the top bar now hides its least important items rather than push End Month off screen.',
+    'Star ratings are easier to read on light backgrounds.',
+    'Opening a dialog during the tour now ends the tour, so its card no longer covers the dialog.',
+  ]},
+  {v:'1.27', title:'Safer saves and a smoother feel', items:[
     'Saves are now compressed to about a fifth of their size. A long game could reach 2.5 MB, and browsers keep only about 5 MB for a whole site, so a few long careers could quietly stop saving. Older saves are compressed automatically the first time you open this version.',
     'If a save ever fails, you are told: the top bar shows Not saved and the Saves window opens, so you can free space or export the game.',
     'The Saves window shows how much storage your games use, and each slot shows its size.',
@@ -16914,6 +16956,8 @@ const PATCH_NOTES = [
   {v:'0.1', title:'The core loop', items:['Open one location, set prices and staff, and play month by month.']},
 ];
 const PATCH_PLANNED = [
+  ['Industry difficulty ratings', 'Each industry gets a difficulty and a pace on the setup screen, from a steady coffee shop to a high-stakes airline, with a fairer spread of what a well-run company is worth after ten years.'],
+  ['Autosave history', 'Step back to any of the last few months from the Saves window, as well as January backups.'],
   ['Buy out venture investors', 'Offer to buy back shares from your Seed and Series investors too. They drive a harder bargain than angels, and their board seats go with them.'],
   ['Secondary sales', 'Sell some of your own shares to a new investor before an IPO, to put cash in your pocket without diluting the company.'],
   ['Airport slots and fleets', 'For airlines: buy and lease aircraft, bid for gates at busy airports, and choose which routes to fly.'],

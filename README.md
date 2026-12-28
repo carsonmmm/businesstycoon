@@ -637,6 +637,15 @@ Each change came from one of the skills, checked against the running game.
 - **Layout** (`web-game-playtest` at 1280×720 and 1024×600): the setup summary with Back and Next is sticky, and so is each dialog's button row.
 - **Performance** (`performance-optimization`): with the 30-year game, each screen draws in 7–78 ms and End Month plus redraw takes 44–108 ms, so nothing needed changing.
 
+### Update 1.27.1: full checkup
+
+A whole-game diagnostic: lint of both scripts, a 15-year stress run of every industry with every bot (invariants: finite numbers, balanced books, cash reconciliation, a 100% cap table, a save round trip each game), every event option in every industry, saves made by 13 past versions (1.14 onward) loaded and played for three more years, a click-everything browser run across all 22 industries, and a sweep of every screen in every theme at 1280×720 and 1024×640.
+- **Saves**: `unpackSave` trimmed the stored text, and packed text can end in a space (the coder's zero padding), so about 1 save in 30 failed to load with "save data is cut short". The data was intact. Loading no longer trims the end, the decoder reads missing trailing padding as zeros, and `lzPack` ends every save on a visible character.
+- **Old saves**: `fillNewProducts` prices any product the industry gained after the save was made (a pre-1.17 car dealer had no tire price and went NaN). `weightedPick` treats NaN or negative weights as 0, so a bad weight can no longer select the last event in the pool.
+- **Decisions**: `resolveDecision` refunds the cost and closes the decision if an option throws. `bd_coach` and `activist` cope with a missing board or listing.
+- **Balance**: brewery `minVel` (sales per store before a retailer drops you) was set in six-packs at drinks-brand bottle levels, about 5× too strict in dollar terms. Every placement was dropped, and 88% of well-run breweries went bankrupt. It is now 3 / 1 / 21, which puts beer's sales per store at the same multiple of the bar as drinks (median 0.76× vs 0.77× over 18 months). A test in `tests/industries.js` guards it.
+- **UI**: in any table that scrolls sideways, the action column (buttons, pickers) is pinned to the right edge (`position:sticky`). An edge shadow appears when there is more to scroll (`.tbl-scroll.over`). Before, Hire, Interview, Open, sign and Propose buttons on six screens needed sideways scrolling at 1024 px, and some did at 1280. The compact hiring table wraps names and, below 1240 px, shows rating numbers without bars. Loan terms show the rate on a second line. The top bar sheds low-priority items (`fitTopbar`) rather than clip End Month. The Terminal theme's header-bar buttons, links and stars are readable. Star colours pass contrast. A dialog ends the tour.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

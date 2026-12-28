@@ -101,6 +101,29 @@ for (const ind of BE.INDUSTRY_IDS){
   for (let i=0;i<12;i++){ BE.autoDecide(m,'first'); BE.endMonth(m); }
   ok(m.debugLog.length===0, 'migrated v3 save runs clean: '+JSON.stringify(m.debugLog.slice(0,2))); }
 
+// 6. Shelf brands keep their shelves: a well-run brand's sales per store clear the retailers' bar most of the time (1.27.1: breweries were dropped everywhere)
+for (const ind of ['drinks','brewery']){ const r=[];
+  for (let sd=0; sd<3; sd++){ const s=BE.newGame({seed:'vel-'+ind+sd, industry:ind}); s.endT=999; const p=BE.player(s);
+    for (let m=0;m<18 && !s.gameOver;m++){ BE.BOTS.balanced(s); BE.autoDecide(s,'balanced'); BE.endMonth(s);
+      if (s.t>=6) for (const k in (p.lastVel||{})) r.push(p.lastVel[k]/BE.INDUSTRIES[ind].channels[k.split(':')[1]].minVel); } }
+  const med=r.slice().sort((a,b)=>a-b)[r.length>>1]||0;
+  ok(med>0.6, ind+': median sales per store is '+med.toFixed(2)+'x what retailers require (want > 0.6)'); }
+
+// 7. Saves from before a product existed: the new product gets a price on load
+{ const s=BE.newGame({seed:'newprod', industry:'cars'}); for (let i=0;i<4;i++){ BE.autoDecide(s,'balanced'); BE.endMonth(s); }
+  const old=JSON.parse(BE.serialize(s)); const pid=BE.INDUSTRIES.cars.products[BE.INDUSTRIES.cars.products.length-1].id;
+  for (const c of old.companies) if (c.prices) delete c.prices[pid];
+  const m=BE.deserialize(JSON.stringify(old)), pc=BE.player(m);
+  ok(m.companies.every(c=>!c.prices || (isFinite(c.prices[pid]) && c.prices[pid]>0)), 'a product missing from an old save gets a price ('+pid+': '+pc.prices[pid]+')');
+  pc.products[pid]=true; for (let i=0;i<3;i++){ BE.autoDecide(m,'balanced'); BE.endMonth(m); }
+  ok(isFinite(pc.cash) && m.debugLog.length===0, 'and selling it keeps the books finite'); }
+
+// 8. weightedPick ignores NaN and negative weights and passes the index through
+{ const s=BE.newGame({seed:'wp'}); let hits=0;
+  for (let i=0;i<200;i++){ const x=BE.weightedPick(s,['a','b','c'],(v,k)=>[NaN,-1,1][k]); if (x==='c') hits++; }
+  ok(hits===200, 'weightedPick only picks items with a real positive weight ('+hits+'/200)');
+  ok(BE.weightedPick(s,['a','b'],()=>NaN)===null, 'weightedPick returns nothing when every weight is bad'); }
+
 console.log(`Industries after 60 months, ${games} games per bot (median 5-year valuation / bankrupt share / first profitable month):`);
 const bots=Object.keys(BE.BOTS);
 console.table(Object.fromEntries(BE.INDUSTRY_IDS.map(ind=>[ind, Object.fromEntries(bots.map(b=>{ const x=rows[ind][b]; return [b, `${BE.fmtMoney(x.val60)} ${Math.round(x.bankrupt*100)}% m${x.firstProfit}`]; }))])));

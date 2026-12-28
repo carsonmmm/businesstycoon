@@ -124,6 +124,11 @@ for (const ind of ['drinks','brewery']){ const r=[];
   ok(hits===200, 'weightedPick only picks items with a real positive weight ('+hits+'/200)');
   ok(BE.weightedPick(s,['a','b'],()=>NaN)===null, 'weightedPick returns nothing when every weight is bad'); }
 
+// 9. Difficulty ratings and a fair spread (1.28): every industry is rated, and a sensible owner's five-year value is within reach of the others
+for (const ind of BE.INDUSTRY_IDS){ const L=BE.INDUSTRY_LEVEL[ind]; ok(L && [1,2,3].includes(L[0]) && L[1] && L[1].length>20, `${ind} has a difficulty rating with a reason`); }
+{ const v=BE.INDUSTRY_IDS.map(ind=>[ind, rows[ind].balanced.val60]).sort((a,b)=>a[1]-b[1]), lo=v[0], hi=v[v.length-1];
+  ok(lo[1]>500000, `every industry is worth something after five years of balanced play (lowest: ${lo[0]} ${BE.fmtMoney(lo[1])})`);
+  ok(hi[1]/lo[1]<60, `five-year values within 60x of each other (${hi[0]} ${BE.fmtMoney(hi[1])} vs ${lo[0]} ${BE.fmtMoney(lo[1])})`); }
 console.log(`Industries after 60 months, ${games} games per bot (median 5-year valuation / bankrupt share / first profitable month):`);
 const bots=Object.keys(BE.BOTS);
 console.table(Object.fromEntries(BE.INDUSTRY_IDS.map(ind=>[ind, Object.fromEntries(bots.map(b=>{ const x=rows[ind][b]; return [b, `${BE.fmtMoney(x.val60)} ${Math.round(x.bankrupt*100)}% m${x.firstProfit}`]; }))])));

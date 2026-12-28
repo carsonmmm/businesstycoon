@@ -1063,7 +1063,7 @@ const INDUSTRIES = {
       {key:'bakery',  name:'Golden Crumb Bakery', base:600000,  desc:'A wholesale bakery. Owning it cuts food costs by 15%.', fx:{cogs:p=>(p.id==='pastry'||p.id==='sandwich')?0.85:1}},
     ],
     chainNames:['Bean There','Morning Ritual','Grounded','The Daily Drip','Kettle & Crow','Perk Up','Common Grounds','Brew Haven','Roast Republic','Sip Society','Union Coffee','Cup & Saucer'],
-    site:{baseRent:6000, buildout:220000, capacity:12000, overhead:1900, buildMonths:2, life:120},
+    site:{baseRent:6000, buildout:170000, capacity:12000, overhead:1900, buildMonths:2, life:120},
     staff:{role:'Barista', roles:'Baristas', hourly:16.5, perFTE:1700, minCrew:3, hours:160},
     commodity:'coffee bean', commodityEvent:true,
     valuation:{revMult:1.3, ebitdaMult:10},
@@ -1459,7 +1459,7 @@ const INDUSTRIES = {
       {key:'lender',  name:'Keystone Auto Finance', base:1500000, desc:'A car lender. Owning it cuts the cost of financing and warranties by 40%.', fx:{cogs:p=>p.id==='fi'?0.6:1}},
     ],
     chainNames:['Gateway Motors','Route 9 Autos','Blue Ribbon Cars','Valley Auto Group','Summit Motor Co.','Lakeside Autos','Crossroads Car Co.','Prestige Auto','Main Line Motors','Liberty Auto Sales','Northgate Motors','Sunset Car Lot'],
-    site:{baseRent:16000, buildout:900000, capacity:220, overhead:9000, buildMonths:2, life:180},
+    site:{baseRent:16000, buildout:1300000, capacity:220, overhead:9000, buildMonths:2, life:180},
     staff:{role:'Salesperson', roles:'Sales and service staff', hourly:26, perFTE:13, minCrew:5, hours:160},
     commodity:'wholesale car', commodityEvent:false, cashMult:5, goalScale:15, botPriceCap:1.1, leanMargin:0.05,
     valuation:{revMult:0.25, ebitdaMult:7},
@@ -1623,7 +1623,7 @@ const INDUSTRIES = {
     marketElasticity:0.4, cyclicality:0.9,
     demandPerCapita:0.0065, independentShare:9.0, mktEff:0.07, womK:10, rivalMkt:3, botMkt:2.5, corpPct:0.12,
     season:[0.80,0.78,1.00,1.02,1.00,0.92,0.90,1.15,1.05,1.00,1.18,1.45],   // back-to-school and holidays
-    leadTime:3, moq:500, holding:0.02, onlineReach:0.45, shipCost:4.5, fatigue:0.02, freshMonths:9,
+    leadTime:2, moq:500, holding:0.02, onlineReach:0.45, shipCost:4.5, fatigue:0.02, freshMonths:9,
     drop:{unit:24, ref:85, price:95, design:12000, fans:2},
     products:[
       {id:'tees',    name:'Tees & Basics',      ref:32,  cost:9,   attach:1.00, elast:1.1, beans:0.6, starter:true},
@@ -1737,7 +1737,7 @@ const INDUSTRIES = {
       {key:'dairy', name:'Clover Hill Creamery',     base:500000, desc:'A butter and cream dairy. Pastries and cakes cost 12% less.', fx:{cogs:p=>(p.id==='pastry'||p.id==='cakes'||p.id==='pies')?0.88:1}},
     ],
     chainNames:['Rise & Shine','The Daily Loaf','Crumb & Co.','Flour Power','Golden Crust','Butter Lane','Morning Bun','Rolling Pin','Hearth House','Sweet Grain','Proof Bakery','Old Mill Bread'],
-    site:{baseRent:5500, buildout:250000, capacity:11000, overhead:2300, buildMonths:2, life:120},
+    site:{baseRent:5500, buildout:330000, capacity:11000, overhead:2300, buildMonths:2, life:120},
     staff:{role:'Baker', roles:'Bakers and counter staff', hourly:17.5, perFTE:1750, minCrew:3, hours:160},
     commodity:'flour and butter', commodityEvent:true,
     valuation:{revMult:1.1, ebitdaMult:9},
@@ -1941,7 +1941,7 @@ const INDUSTRIES = {
     ],
     chainNames:['Hop Valley','Rusty Tap','Iron Kettle','Barrel & Bloom','Old Dam Brewing','Copper Still','Tall Grass Ales','Riverbend Brewing','Lantern Ales','Smoke Signal','Prairie Hop','Granite Lake'],
     site:{baseRent:5000, buildout:180000, capacity:20000, overhead:2400, buildMonths:1, life:120},
-    staff:{role:'Brewer', roles:'Brewers, sales and taproom staff', hourly:21, perFTE:9000, minCrew:2, hours:160},
+    staff:{role:'Brewer', roles:'Brewers, sales and taproom staff', hourly:24, perFTE:9000, minCrew:2, hours:160},
     startFte:2, cashMult:1.6,
     commodity:'hops and barley', commodityEvent:true,
     valuation:{revMult:1.3, ebitdaMult:10},
@@ -2010,8 +2010,8 @@ const INDUSTRIES = {
       {key:'groom', name:'FurFresh Grooming Supply', base:400000, desc:'A shampoo and grooming-tool supplier. Grooming costs 15% less and equipment wears slower.', fx:{cogs:p=>p.id==='groom'||p.id==='cats'?0.85:1, wear:0.9}},
     ],
     chainNames:['Wag Way','Happy Tails','Paws & Play','Furry Friends','Bark Avenue','The Dog House','Pawsome','Whisker Lane','Good Boy Co.','Tail Spin','Muddy Paws','Fetch Club'],
-    site:{baseRent:6000, buildout:240000, capacity:1800, overhead:2200, buildMonths:2, life:120},
-    staff:{role:'Groomer', roles:'Groomers and handlers', hourly:18, perFTE:280, minCrew:3, hours:160},
+    site:{baseRent:6000, buildout:340000, capacity:1800, overhead:3000, buildMonths:2, life:120},
+    staff:{role:'Groomer', roles:'Groomers and handlers', hourly:19, perFTE:280, minCrew:3, hours:160},
     commodity:'pet food', commodityEvent:false,
     valuation:{revMult:1.2, ebitdaMult:10},
     sanity:{perLoc:[35000,95000], price:[30,70]},
@@ -2140,7 +2140,7 @@ const INDUSTRIES = {
     ],
     chainNames:['Pixel Forge','Lucky Dice','Moonlit Games','Bitcrush','Hollow Oak','Starfall','Tiny Titan','Neon Ronin','Paper Crane','Quest Kitchen','Kettle Games','Iron Sprout'],
     site:{baseRent:4500, buildout:70000, capacity:1e12, overhead:3200, buildMonths:1, life:60},
-    staff:{role:'Developer', roles:'Developers and artists', hourly:52, perFTE:30000, minCrew:2, hours:160},
+    staff:{role:'Developer', roles:'Developers and artists', hourly:52, perFTE:38000, minCrew:2, hours:160},
     startFte:3, cashMult:2.5,
     commodity:null, commodityEvent:false, funding:true, appWord:'game',
     valuation:{revMult:3, ebitdaMult:15, perUser:8},
@@ -2334,7 +2334,7 @@ const INDUSTRIES = {
       {key:'stage',    name:'Open House Staging Co.', base:800000, desc:'A home-staging company. Owning it cuts listing costs by 2%.', fx:{cogs:p=>p.id==='listing'||p.id==='luxury'?0.98:1}},
     ],
     chainNames:['Keystone Realty','Hearth & Home','Cornerstone Realty','Blue Door Homes','Maple Lane Realty','Front Porch Realty','Bridgeway Homes','Northgate Realty','Harbor Homes','Elm Street Realty','Golden Key Realty','Open Door Group'],
-    site:{baseRent:10000, buildout:1000000, capacity:140, overhead:9000, buildMonths:2, life:180},
+    site:{baseRent:10000, buildout:1600000, capacity:140, overhead:9000, buildMonths:2, life:180},
     staff:{role:'Agent', roles:'Agents and coordinators', hourly:25, perFTE:7, minCrew:4, hours:160},
     commodity:null, commodityEvent:false, cashMult:3, goalScale:10, botPriceCap:1.08, botSite:'storefront', leanMargin:0.08,
     valuation:{revMult:0.5, ebitdaMult:8},
@@ -2395,8 +2395,8 @@ const INDUSTRIES = {
       {key:'dealer', name:'Interstate Truck Sales', base:2000000, desc:'A truck dealership. Owning it cuts terminal build-out costs by 15%.', fx:{build:0.85, wear:0.85}},
     ],
     chainNames:['Iron Horse Freight','Blue Line Logistics','Redwood Trucking','Crossroads Freight','Summit Haulers','Keystone Logistics','Prairie Freight','Northbound Trucking','Liberty Carriers','Big Sky Freight','Harbor Logistics','Ridgeline Transport'],
-    site:{baseRent:14000, buildout:1800000, capacity:600, overhead:10000, buildMonths:3, life:180},
-    staff:{role:'Driver', roles:'Drivers and dock crews', hourly:30, perFTE:13, minCrew:5, hours:180},
+    site:{baseRent:14000, buildout:2600000, capacity:600, overhead:10000, buildMonths:3, life:180},
+    staff:{role:'Driver', roles:'Drivers and dock crews', hourly:36, perFTE:13, minCrew:5, hours:180},
     commodity:'diesel', commodityEvent:false, cashMult:4, goalScale:10, botPriceCap:1.08, botSite:'yard', leanMargin:0.07,
     valuation:{revMult:0.6, ebitdaMult:7},
     sanity:{perLoc:[400000,2500000], price:[1800,3200]},
@@ -3069,6 +3069,34 @@ const RND_SHARED2 = [
 ];
 for (const id in RND_EXTRA){ const I=INDUSTRIES[id]; I.rnd.push(...RND_EXTRA[id], ...RND_SHARED2.map(x=>Object.assign({},x))); if (RND_PRODUCTS[id]) I.products.push(Object.assign({},RND_PRODUCTS[id])); }
 const INDUSTRY_IDS = Object.keys(INDUSTRIES);
+/* How forgiving each industry is, from long bot runs (tests/industries.js checks every industry has one).
+   1 Easy: a hands-off owner survives and a sensible one grows reliably. 2 Medium: grows well with attention.
+   3 Hard: needs active management from the first month, or one bad stretch can sink it. */
+const INDUSTRY_LEVEL = {
+  coffee:[2,'Thin margins on a single café. Watch costs until you can afford a second one.'],
+  food:[2,'Cheap to open but busy to run. A passive owner runs out of cash in about three years.'],
+  gym:[1,'Members pay every month, so revenue is steady once the gym fills.'],
+  sneakers:[1,'Forgiving: sells nationwide online from day one and survives slow months.'],
+  apps:[3,'Loses money until it scales. You must raise funding and market hard from the first months, or it runs out of cash within a year.'],
+  drinks:[2,'Retailers drop slow sellers, so keep marketing behind every placement.'],
+  cars:[3,'Huge revenue on thin margins: a small slip swings hundreds of thousands a month.'],
+  grocery:[3,'Very thin margins and expensive stores. Growth takes patience and careful pricing.'],
+  hotels:[2,'Steady but expensive: each new hotel takes years to pay for itself.'],
+  clothing:[2,'Collections go stale. Keep releasing new drops and keep stock lean.'],
+  bakery:[1,'Healthy margins and loyal regulars. A good first business.'],
+  salon:[1,'Low startup costs and steady bookings.'],
+  carwash:[2,'Memberships take a year or two to build. A passive owner runs out of cash first.'],
+  brewery:[2,'Bars and stores drop slow beers, so keep marketing behind every placement.'],
+  petcare:[1,'Steady demand and good margins once the first center is busy.'],
+  daycare:[1,'Parents enroll for years, so revenue is very steady.'],
+  gamedev:[3,'Hit-driven and loss-making until a game lands. Raise funding and keep something in development.'],
+  themepark:[1,'One big park that is profitable from the start. Expansion is slow and costly.'],
+  airline:[2,'Profitable early, but every new route costs millions.'],
+  brokerage:[2,'Outcomes vary widely: a few strong offices can make it huge.'],
+  trucking:[1,'Contracts keep trucks busy and profitable from the first month.'],
+  streaming:[3,'Burns cash for years while building a library. Raise funding early and keep subscribers from leaving.'],
+};
+const LEVEL_NAMES = ['','Easy','Medium','Hard'];
 const NAME_HINTS = {coffee:'Northside Coffee',food:'Smoke & Salt Kitchen',gym:'Ironhouse Fitness',sneakers:'Stride Athletics',apps:'Pocketful Labs',drinks:'Peak Hydration',
   cars:'Riverside Motors',grocery:'Green Basket Market',hotels:'Lantern Lodge',clothing:'Plainsight Apparel',
   bakery:'Morning Crumb Bakery',salon:'Silver Shears Salon',carwash:'Bright Bay Car Wash',brewery:'Tall Pines Brewing',
@@ -6898,7 +6926,9 @@ function INDUSTRY_EVENTS(){ return [
 ]; }
 // ---- event helpers (stage 6) ----
 function lastRev(s){ return ((s.history.months[s.history.months.length-1]||{}).rev)||60000; }
-function E$(s,base){ const r=((s.history.months[s.history.months.length-1]||{}).rev)||60000; return Math.round(base*priceLevel(s)*clamp(Math.sqrt(r/60000),1,15)/100)*100; }
+/* Event money scales with the company: one $60K-a-month store pays about 70% of the base, a $1M-a-month company about 4x, the largest 15x.
+   The old curve floored at 1x, so a single store paid the same lawsuit as a chain of five and one bad month could end a game. */
+function E$(s,base){ const r=((s.history.months[s.history.months.length-1]||{}).rev)||60000; return Math.round(base*priceLevel(s)*clamp(0.7*Math.pow(r/60000,0.65),0.5,15)/100)*100; }
 function repA(s,d){ const p=player(s); p.rep=clamp(p.rep+(d<0?d*harsh(s):d),0,100); }
 function awA(s,d,city){ const p=player(s); for (const id in p.brand) if (!city||id===city) p.brand[id].aw=clamp(p.brand[id].aw+d,0,0.98); }
 function morA(s,d){ for (const l of player(s).locations) l.morale=clamp(l.morale+d,0,100); }
@@ -7765,7 +7795,7 @@ const EVENTS = [
    {label:'Quiet replacement', desc:'Swap stock without announcing. Risky if it leaks.', cost:s=>E$(s,3000),
     resolve:s=>{ if (chance(s,0.35)){ repA(s,-12); pMod(s,'attract',0.88,3,'Recall cover-up'); return 'A reporter finds out. The cover-up is worse than the recall.'; } return 'Nobody notices.'; }},
   ]},
- {id:'slip_lawsuit', cat:'Problem', choice:true, weight:s=>s.t>=3?0.25:0,
+ {id:'slip_lawsuit', cat:'Problem', choice:true, weight:s=>s.t<3?0:0.25*clamp(isBrand(s)? 0.55+0.15*sizeTier(s) : 0.4+0.15*openLocs(player(s)).length, 0.55, 1),   // more customers, more suits
   title:'A customer sues', text:s=>sizeTier(s)>=3 ? `A law firm files a class action against ${player(s).name} on behalf of ${isApp(s)?'users who lost data':'injured customers'}.` : (isApp(s) ? `A customer says a bug in ${player(s).name} cost them thousands and is suing for damages.` : isBrand(s) ? `A customer says a ${player(s).name} product injured them and is suing for damages.` : `A customer says they were injured at ${player(s).name} and is suing for damages.`),
   data:s=>({amt:E$(s,15000)}), options:[
    {label:'Settle', desc:'Pay and move on.', cost:(s,d)=>d.amt, resolve:()=>'Settled with a confidentiality clause.'},
@@ -9524,7 +9554,7 @@ function inspectionsMonth(s,ctx){ const c=player(s), F=inspFit(s); if (!c.alive 
   for (const loc of openLocs(c)){ if (loc.popup) continue;
     const age=s.t-(loc.openedT??0), due = loc.grade==='F' ? 1 : (loc.inspT==null ? (age>=3?0.12:0) : (s.t-loc.inspT>=8?0.11:0.02));
     if (!inspRoll(s,loc.id,due)) continue;
-    const sc=inspScore(s,c,loc)+inspGauss(s,loc.id)*11, g=inspGrade(sc), was=loc.grade, where=`${CITY[loc.cityId].name} ${IND(s).loc}`;
+    const sc=inspScore(s,c,loc)+inspGauss(s,loc.id)*11+(loc.grade==='F'?12:0), g=inspGrade(sc), was=loc.grade,   /* a re-inspection after a fail: the cited problems are fixed */ where=`${CITY[loc.cityId].name} ${IND(s).loc}`;
     loc.grade=g; loc.inspT=s.t; I.n++;
     if (g==='A'){ I.a++; I.streak++; I.best=Math.max(I.best,I.streak); } else I.streak=0;
     if (g==='F'){ I.fails++; const again=was==='F', fine=Math.round((again?9000:2500)*pl);
@@ -11179,10 +11209,11 @@ function boardMetrics(s){
     locs:L.length, cities:new Set(L.map(l=>l.cityId)).size, share:last.share||0, aw:last.aw||0, sat:last.sat||0, debt:debtTotal(p), drawn:p.credit?p.credit.drawn:0,
     culture:p.people?p.people.culture:0, lowMorale:L.filter(l=>l.morale<45).length, intl:Object.keys(p.intl||{}).length, st:stageReached(s)};
 }
+function ventureGrowth(s,M){ return !!IND(s).funding && M.growth>0.05; }
 function agendaDelta(s,ag,M){
   switch(ag){
     case 'growth': return clamp(M.growth*60,-8,8);
-    case 'profit': return clamp(M.margin*60,-8,7);
+    case 'profit': return clamp(M.margin*60, ventureGrowth(s,M)?-3:-8, 7);   // venture boards back a loss-making company that is growing fast
     case 'cash':   return clamp((M.months-3)*1.5,-8,6)-(s.crisis?8:0);
     case 'brand':  return clamp((M.rep-55)/4,-8,6);
     case 'people': return clamp((M.morale-60)/4,-8,6);
@@ -11292,7 +11323,7 @@ function boardMonth(s,ctx){
     if (ok){ kept++; B.kept++; B.streak++; } else { missed++; B.missed++; B.streak=0; } }
   // the quarter itself, through each director's eyes
   if (M.hasPrev) for (const m of B.members){ if (added.includes(m)) continue; const st=m.kind==='independent'?0.6:1;
-    m.conf=clamp(m.conf+(agendaDelta(s,m.agenda,M)+(M.ni<0?-2:0))*st+(floor-m.conf)*0.12,0,100); }
+    m.conf=clamp(m.conf+(agendaDelta(s,m.agenda,M)+(M.ni<0 && !ventureGrowth(s,M)?-2:0))*st+(floor-m.conf)*0.12,0,100); }
   const conf=boardConf(s);
   if (p.pub) p.pub.sat=clamp(p.pub.sat+(conf-55)*0.08+kept*3-missed*4,0,100);
   // a board that has lost faith
@@ -12451,9 +12482,14 @@ const BOTS = {
     const r=s.history.months.length? s.history.months[s.history.months.length-1].rev:30000;
     p.marketing={social:Math.round(r*0.025),local:Math.round(r*0.02),tv:0,influencer:0,sponsor:Math.round(r*0.01)};
     if (isBrand(s)){ const k=IND(s).botMkt||1; for (const ch in p.marketing) p.marketing[ch]=Math.round(p.marketing[ch]*k); }
+    else { const ls=openLocs(p).filter(l=>l.last && !l.last.building), u=ls.length? sum(ls.map(l=>Math.min(1.5,l.last.util||0)))/ls.length : 0;
+      if (u>0.92) for (const ch in p.marketing) p.marketing[ch]=Math.round(p.marketing[ch]*0.4);   // full stores: advertising brings customers you cannot serve
+      const worn=openLocs(p).filter(l=>!l.hq && l.condition<0.72).sort((a,b)=>a.condition-b.condition)[0];   // renovate worn stores, as the advisor suggests
+      if (worn && !s.crisis && p.cash > locActionCost(s,worn,'renovate') + Math.max(20000, r)*2) locAction(s,worn.id,'renovate'); }
     if (IND(s).model==='users'){ const late=!fundingOffer(s,p), hl=s.history.months, ni3=hl.length>=3 ? sum(hl.slice(-3).map(x=>x.ni)) : 0, losing=ni3<0 && (late || (p.cap.investors.length>=3 && p.cash < -ni3/3*15));
       const b=Math.round((losing ? r*0.06 : Math.max(r*(late?0.15:0.3), Math.min(p.cash/14, 80000+r*0.1)))/100)*100;
       p.marketing={social:Math.round(b*0.5),local:0,tv:0,influencer:Math.round(b*0.35),sponsor:Math.round(b*0.15)}; }
+    if (inspFit(s) && !(p.insp&&p.insp.prog) && p.locations.some(l=>l.grade==='C'||l.grade==='F')) setSafety(s,1);   // checklists after a bad grade
     staffToDemand(s,p,1.05); for (const l of p.locations) l.staff.wage = 1.05;
     p.people.benefits=1; p.people.training=60; botHire(s); botIndustry(s,p,'balanced'); botGrow(s,p,'balanced'); },
   maxExpansion:(s)=>{ const p=player(s); staffToDemand(s,p,1.0); botHire(s); if (s.t%12===0) setCompanyPrices(s,p,1.0,p.home);
@@ -12575,7 +12611,8 @@ function autoDecide(s,policy){
   // bots pick the cheapest option (or first) for pending decisions
   pruneDecisions(s);
   if (s.execReview) resolveExecReview(s, Object.fromEntries(s.execReview.items.map(it=>[it.role, policy==='first'?'keep':it.suggest])));
-  if (s.boardMeeting) resolveBoardMeeting(s, policy==='first' ? {} : Object.fromEntries(s.boardMeeting.proposals.map((c,i)=>[i,true])));
+  if (s.boardMeeting){ const M=boardMetrics(s);   // promise only what the company already delivers: a missed promise costs far more than a declined one
+    resolveBoardMeeting(s, policy==='first' ? {} : Object.fromEntries(s.boardMeeting.proposals.map((c,i)=>{ let ok=false; try { ok=!!PROMISE[c.kind].test(M,c); } catch(e){} return [i,ok]; }))); }
   while (s.pendingDecisions.length){
     if (decisionStale(s,s.pendingDecisions[0])){ s.pendingDecisions.shift(); continue; }
     const v = decisionView(s,s.pendingDecisions[0]);
@@ -12791,7 +12828,7 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   rndSlots, rndCost, rndState, rndChance, startResearch, cancelResearch, rndMonths, rndWhy, rndLeadsTo, rndDepth, rushResearch, rushCost, stageReached, techCount, FR_STANDARDS, healthyLocs, franchiseUnlocked, franchiseInterest, PROP_TYPES, capRate, mortgageRate, bldgPrice, bldgValue, reState, propValue, mortgageOf, reSummary, buyBuildingWhy, buyBuilding, sellBuilding, reMarket, buyProperty, sellProperty, renovateCost, renovateProperty, reValuation, LIFESTYLES, LIFE_ITEMS, CAUSES, lifeState, lifeSpend, itemValue, lifeAssets, lifeUpkeep, setLifestyle, buyItem, sellItem, vacationCost, takeVacation, startFoundation, setCause, donate, lifeTarget, LABOR_STANCES, DRIVE_MONTHS, CONTRACT_MONTHS, SPIN_FLOATS, spinWhy, spinTerms, spinOff, MERGE_PREMIUMS, rivalWorth, playerWorth, rivalDebt, mergeWhy, mergeTerms, proposeMerger, completeMerger, resolveCulture, absorbRival, ESOP_MGR_PCT, ESOP_SWAP, esopState, esopVal, vestFrac, grantsFor, personEquity, esopBoost, swapPayWhy, swapPay, refreshWhy, refreshPct, refreshGrant, setMgrPlan, staffGrantWhy, staffGrant, esopMonth, LOYALTY_TIERS, LOYALTY_NAMES, LOYALTY_GEN, loyaltyName, loyaltyWhy, loyaltyState, setLoyalty, loyaltyFxOf, loyaltyCosts, loyaltyMonth, GOV_PROGRAMS, GOV_LEVELS, GOV_TEAMS, GOV_BIDS, govState, govWhy, govTeamWhy, setGovTeam, govTeamCost, govOdds, govPrepCost, govQuality, newTender, tenderOf, contractOf, bidWhy, bidTender, govMonthlyRev, govMonth, renewContract, SANDBOX, sandboxClean, diffOf, LEGAL_TIERS, CASE_TYPES, legalState, legalTierWhy, setLegalTier, insurancePremium, setInsurance, caseFee, legalMonthly, winChance, newCase, caseOf, settleCase, counterCase, prepCase, expertCost, laborState, findLoc, unionLocs, laborFees, setLaborStance, driveFor, driveAction, talksOdds, signContract, startStrike, startDrive, unionize, BOARD_AGENDAS, BOARD_MAX, BOARD_MAX_INDEP, COMMIT_KINDS, boardNeeded, boardState, boardConf, boardFundMult, boardBlocksRaise, boardCandidates, appointWhy, boardSearchCost, appointDirector, removeDirector, boardMetrics, resolveBoardMeeting, boardFeesMonthly, directorFee, FUND_STRATS, PM_STYLES, BOND_DUR, PE_LEV, makeBuyoutDeal, buyoutMark, investBuyout, passBuyout, setBuyoutPlan, sellBuyout, raiseWhy, raiseCapital, FIRM_SEED, FUND_SETUP, FUND_MIN_GP, FIRM_MAX_FUNDS, firmCost, firmCanStart, startFirm, fundById, fundValue, fundNav, firmAum, gpValue, firmValue, launchFund, fundTargets, rebalanceFund, fundTrade, setFund, gpInvest, gpRedeem, closeFund, pmPool, hirePM, firePM, setFirm, firmPayroll, firmInject, firmPayout, ownerDraw, investDeal, passDeal, fundRet, fundIdxRet, fundExcess, tradable, firmMonth, frCfg, frHappyAvg, approveApplicant, declineApplicant, frFee, buildTrainingCenter, closeTrainingCenter, setFrSupport, frSupportCost, trainCost, buyBackPrice, buyBackFranchise, refranchisePrice, refranchiseWhy, refranchiseLocation, FR_CENTER_COST, FR_CONSULT, FR_CENTER_UPKEEP,
   terminateFranchise, trainFranchisee, dealList, dealTerms, makeOffer, frRating,
   // industries (stage 4)
-  INDUSTRY_IDS, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
+  INDUSTRY_IDS, INDUSTRY_LEVEL, LEVEL_NAMES, NAME_HINTS, BACKGROUNDS, ROUNDS, isBrand, hqOf, techFx, fmtOf, fmtByKey, formatOk, locKind, upgradeOption, reachIn, copackCap, totalUsers, stockOf,
   unitCostOf, leadTime, orderUnitCost, onOrder, placeOrder, reorderNeed, autoOrders, dropTerms, dropCfg, planDrop, setClearance, dropDemand, goodsInventory,
   fundingOffer, raiseRound, userGrowth, pitchSlots, pitchesUsed, pitchTerms, pitchRetailer, setCopack, doorsIn, shelfPriceFactor, milestonesFor,
   brandTargetGain, eventFits, EVENTS, ww, brandScoreB,
@@ -16729,7 +16766,19 @@ function sandboxStepHTML(){ const SB=BE.SANDBOX, sb=setup.sb;
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.27.1', title:'Full checkup: bug fixes', tag:'new', items:[
+  {v:'1.28', title:'Balance: a fairer spread across industries', tag:'new', items:[
+    'Difficulty ratings: every industry on the setup screen is now rated Easy, Medium or Hard, with a line on what makes it so. The hard ones warn you up front: apps, game studios and streaming must raise money and market from the first months, and car dealers and grocers run on thin margins.',
+    'Industries are much more even. Ten years of sensible play used to leave a coffee chain worth about $3 million and a brokerage close to a billion. Now every industry lands roughly between $25 million and $350 million.',
+    'Coffee shops: one café pays for a second sooner (cheaper build-outs), so the chain gets going in most games instead of stalling for years.',
+    'Pet care, trucking, car dealers, bakeries and brokerages grew too easily. New locations cost more there, and pet care and trucking staff cost more.',
+    'Clothing: factories now deliver in two months instead of three, so less cash sits in stock and new collections are affordable.',
+    'Game studios need fewer developers per player, so a studio with a hit can finally turn a profit.',
+    'Breweries pay their brewers a little more, bringing them back in line with sports drinks after the 1.27.1 fix.',
+    'Boards of venture-backed companies (apps, game studios, streaming) no longer mark you down for losing money while revenue grows more than 5% a quarter. That is the plan they invested in.',
+    'Small companies get a fairer shake from bad luck: lawsuits, phishing, tax audits and other surprises now cost a one-store business about 30% less (big companies pay about the same or a little more), and customer lawsuits follow foot traffic, so a single store sees fewer of them.',
+    'A failed health or safety inspection no longer spirals: the re-inspection gives credit for fixing what was cited.',
+  ]},
+  {v:'1.27.1', title:'Full checkup: bug fixes', items:[
     'Fixed: about one save in thirty could not be loaded again after 1.27 ("save data is cut short"). Nothing was lost: the saved data was whole, and those saves load normally now.',
     'Fixed: car dealer games saved before 1.17 broke (impossible numbers, then a crash) once they researched tire sales. Products added since a save was made now get a price when it loads.',
     'Fixed: in some older saves, an event could fire even when it did not apply (an executive scandal with no executives), stopping the game.',
@@ -16956,7 +17005,8 @@ const PATCH_NOTES = [
   {v:'0.1', title:'The core loop', items:['Open one location, set prices and staff, and play month by month.']},
 ];
 const PATCH_PLANNED = [
-  ['Industry difficulty ratings', 'Each industry gets a difficulty and a pace on the setup screen, from a steady coffee shop to a high-stakes airline, with a fairer spread of what a well-run company is worth after ten years.'],
+  ['Industry guides', 'A short how-to for each industry on the setup screen: what to do in the first year, the usual traps, and a sample company a year in.'],
+  ['Franchise saturation', 'Franchisees in the same city start competing with each other, so a chain of hundreds of franchises earns less per unit and owned stores matter more.'],
   ['Autosave history', 'Step back to any of the last few months from the Saves window, as well as January backups.'],
   ['Buy out venture investors', 'Offer to buy back shares from your Seed and Series investors too. They drive a harder bargain than angels, and their board seats go with them.'],
   ['Secondary sales', 'Sell some of your own shares to a new investor before an IPO, to put cash in your pocket without diluting the company.'],
@@ -17026,7 +17076,8 @@ function showMenu(){
       return `<div class="choice ${setup.scenario===sc.id?'on':''}" data-scen="${sc.id}" style="padding:14px"><div class="t" style="font-size:15px">${sc.icon} ${esc(sc.name)}${sc.daily?' · '+todayStr():''}</div><div class="s" style="margin:6px 0">${esc(sc.desc)}</div><div class="s"><b>Goal:</b> ${esc(sc.goal)}${sc.industry?' · '+esc(BE.INDUSTRIES[sc.industry].name)+' only':''}${sc.kinds?' · store industries':''}</div>${best?`<div class="s mono" style="margin-top:4px">Best: ${best.score} (${best.grade})</div>`:''}</div>`; }).join('')}</div>`; }
   const st1 = key==='industry';
   if (st1) body=`<div class="grid g3" style="gap:12px">${BE.INDUSTRY_IDS.filter(id=>{ const sc=setup.mode==='challenge'&&BE.SCEN[setup.scenario]; return !sc||!sc.kinds||sc.kinds.includes(BE.INDUSTRIES[id].kind); }).map(id=>{ const I=BE.INDUSTRIES[id];
-      return `<div class="choice ${setup.industry===id?'on':''}" data-ind="${id}" style="padding:14px"><div class="t" style="font-size:16px">${I.icon} ${esc(I.name)}</div><div class="s" style="margin:6px 0">${esc(I.blurb)}</div><div class="s"><b>Start:</b> ${esc(I.startDesc)}${I.kind==='brand'?' · sells nationwide':''}</div></div>`; }).join('')}</div>`;
+      const lv=BE.INDUSTRY_LEVEL[id]||[2,''];
+      return `<div class="choice ${setup.industry===id?'on':''}" data-ind="${id}" style="padding:14px"><div class="t row between" style="font-size:16px;gap:8px;align-items:flex-start;flex-wrap:nowrap"><span>${I.icon} ${esc(I.name)}</span><span class="pill ${['','good','','bad'][lv[0]]}" style="flex:none" data-tip="${esc(lv[1])}">${BE.LEVEL_NAMES[lv[0]]}</span></div><div class="s" style="margin:6px 0">${esc(I.blurb)}</div><div class="s"><b>Start:</b> ${esc(I.startDesc)}${I.kind==='brand'?' · sells nationwide':''}</div>${lv[1]?`<div class="s" style="margin-top:4px"><b>${BE.LEVEL_NAMES[lv[0]]}:</b> ${esc(lv[1])}</div>`:''}</div>`; }).join('')}</div>`;
   if (key==='city'){
     const cityCards = BE.CITIES.slice().sort((a,b)=>b.pop-a.pop).map(c=>
       `<div class="choice ${setup.city===c.id?'on':''}" data-city="${c.id}" data-tip="${esc(c.name)}, ${c.st} · ${c.region}\nMetro population ${c.pop}M (growing ${c.growth}%/yr)\nIncome ${lvl(c.income)} · rent ${lvl(c.rent)} · wages ${lvl(c.wage)}\n${ind.kind==='brand'?'Your home market: where you start best known'+(setup.industry==='drinks'?' and already on some shelves, along with the rest of the region.':'.'):'Bigger cities have room for more '+ind.locs+'; richer ones tolerate higher prices but cost more to operate.'}"><div class="t">${esc(c.name)}</div><div class="s">${c.pop}M · ${esc(c.region)} · rent ${lvl(c.rent)}</div></div>`).join('');

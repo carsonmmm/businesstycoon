@@ -646,6 +646,53 @@ A whole-game diagnostic: lint of both scripts, a 15-year stress run of every ind
 - **Balance**: brewery `minVel` (sales per store before a retailer drops you) was set in six-packs at drinks-brand bottle levels, about 5× too strict in dollar terms. Every placement was dropped, and 88% of well-run breweries went bankrupt. It is now 3 / 1 / 21, which puts beer's sales per store at the same multiple of the bar as drinks (median 0.76× vs 0.77× over 18 months). A test in `tests/industries.js` guards it.
 - **UI**: in any table that scrolls sideways, the action column (buttons, pickers) is pinned to the right edge (`position:sticky`). An edge shadow appears when there is more to scroll (`.tbl-scroll.over`). Before, Hire, Interview, Open, sign and Propose buttons on six screens needed sideways scrolling at 1024 px, and some did at 1280. The compact hiring table wraps names and, below 1240 px, shows rating numbers without bars. Loan terms show the rate on a second line. The top bar sheds low-priority items (`fitTopbar`) rather than clip End Month. The Terminal theme's header-bar buttons, links and stars are readable. Star colours pass contrast. A dialog ends the tour.
 
+### Update 1.28: balance across industries
+
+The 1.27.1 checkup found that ten years of sensible play left a coffee chain worth about $3M and a brokerage close to $1B. Balanced-bot runs (16 games per industry, 10 years, hometowns rotated) traced the gap to a few causes, each fixed at the source:
+
+- **One store could not pay for a second.** A coffee café earns about $6K a month before company costs, and marketing, head office and events took about $5K of that. A second café cost $250K+. Games that did not get lucky early stalled for years, took rescue money and ended with the founder voted out. Coffee build-outs are cheaper (220K → 170K), and so are event costs for the smallest companies (below).
+- **Event costs were regressive.** `E$` floored at 1× (one store), so a single café paid the same $15K lawsuit as a chain of five. It is now `0.7 × (revenue / 60K)^0.65`, clamped to 0.5–15: about 30% cheaper for one store, about the same mid-size, a little dearer for the largest. Customer lawsuits (`slip_lawsuit`), the biggest single drain (59% of event costs in coffee), now scale with open locations.
+- **Inspection spiral.** A failed store was re-inspected every month, and each repeat fail closed it for the month, which lowered the next score. Re-inspections after a fail now get +12 for fixing what was cited.
+- **Runaway industries.** Stores in pet care, cars, brokerage, trucking and bakery paid for themselves in 7–12 months, and franchising snowballed from there. Build-outs rose (pet care 240K → 340K, cars 0.9M → 1.3M, brokerage 1.0M → 1.6M, trucking 1.8M → 2.6M, bakery 250K → 330K), along with pet care overhead and wages and trucking wages.
+- **Clothing** locked its cash in three months of stock. Lead time is now two months, like sneakers.
+- **Game studios** needed a third more developers per player than apps (`perFTE` 30K → 38K).
+- **Brewery** came out above drinks after the 1.27.1 shelf fix. Brewer wages $21 → $24.
+- **Venture boards** (industries with `funding`) no longer penalize a loss while revenue grows more than 5% a quarter (`ventureGrowth`).
+- **Difficulty ratings**: `INDUSTRY_LEVEL` rates every industry Easy, Medium or Hard with a reason, shown on the setup screen.
+
+The test bot now plays like a sensible owner, since a bad measuring stick gave bad conclusions. The balanced bot trims marketing when its stores are full, renovates stores below 72% condition, starts checklists after a C or F grade, and at board meetings promises only what the company already delivers. It used to accept every promise and miss 70% of them.
+
+Balanced bot, median company value after 10 years (16 games each; ended = bankrupt or ousted):
+
+| | before | after | ended before → after |
+|---|---|---|---|
+| coffee | $3.38M | $29M | 19% → 13% |
+| food | $29.6M | $24.1M | 19% → 13% |
+| gym | $82.5M | $116M | 0% → 0% |
+| sneakers | $22M | $24.7M | 0% → 0% |
+| apps | $22.4M | $25.9M | 19% → 19% |
+| drinks | $114M | $142M | 19% → 13% |
+| cars | $17.8M | $355M | 31% → 13% |
+| grocery | $29.9M | $66.9M | 25% → 13% |
+| hotels | $3.73M | $31.3M | 13% → 0% |
+| clothing | $23M | $46.9M | 44% → 19% |
+| bakery | $199M | $208M | 13% → 6% |
+| salon | $153M | $174M | 0% → 0% |
+| carwash | $32M | $86.9M | 0% → 6% |
+| brewery | $311M | $157M | 13% → 19% |
+| petcare | $339M | $257M | 0% → 6% |
+| daycare | $23.4M | $71.6M | 0% → 0% |
+| gamedev | $0 | $26.1M | 94% → 25% |
+| themepark | $59.4M | $93.3M | 0% → 0% |
+| airline | $57.6M | $84.5M | 0% → 0% |
+| brokerage | $424M | $77.6M | 13% → 6% |
+| trucking | $487M | $283M | 0% → 0% |
+| streaming | $0 | $27.3M | 75% → 19% |
+
+The "before" column was measured with the old bot, so it mixes the game changes with the bot's better play. Spread of medians: from $0 (game studio) and $3.4M (coffee) up to $487M (trucking) before; $24M (food) to $355M (cars) after, about 15×. Cars, brokerage and grocery stay split between big winners and stalled dealers or stores, and are rated Hard or Medium.
+
+`tests/balance.js` and `tests/cities.js` now fail on regressions: bankruptcy and best-of-field bounds for the long coffee run, and no hometown where the balanced bot goes bankrupt in more than 2 of 6 games. `tests/industries.js` checks every industry has a rating and that five-year values stay within 60× of each other.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance

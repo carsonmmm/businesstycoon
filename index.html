@@ -75,7 +75,7 @@ h2{font-size:20px} h3{font-size:15px} h4{font-size:13px;color:var(--muted);text-
 #ticker .track b{color:var(--text);font-weight:500}
 @keyframes tick{from{transform:translateX(0)}to{transform:translateX(-100%)}}
 #main{overflow:auto;padding:20px 24px 40px}
-#main a{color:var(--accent);text-decoration:none} #main a:hover{text-decoration:underline}
+#main a{color:var(--accent);text-decoration:none} #main a:hover{text-decoration:underline} #main :is(p,.hint,li,.dim,td) > a{text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px}
 
 /* Buttons */
 .btn{background:var(--panel2);border:1px solid var(--line2);border-radius:6px;padding:7px 14px;font-weight:600}
@@ -118,7 +118,7 @@ select option{background:var(--panel2);color:var(--text)}
 .tech.compact{padding:6px 10px;margin-bottom:6px}
 .stars{color:#8a5a00;letter-spacing:1px;white-space:nowrap} .rvlist .rv{padding:5px 0;border-top:1px solid var(--line2);font-size:13.5px} .rvlist .rv:first-child{border-top:0}
 .wxhaz{display:inline-block;font-size:12px;padding:1px 7px;border-radius:10px;border:1px solid var(--line2);margin:1px 2px 1px 0;white-space:nowrap} .wxhaz.l3{border-color:#e0a49c;color:var(--bad)} .wxhaz.l2{border-color:#e3c77a;color:var(--warn)} .tech.compact b{font-size:13px;cursor:help}
-.tech.done{border-color:var(--good);background:var(--good-bg)} .tech.locked{opacity:.55} .tech.active{border-color:#c9a74a}
+.tech.done{border-color:var(--good);background:var(--good-bg)} .tech.locked{border-style:dashed} .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap} .tech.active{border-color:#c9a74a}
 tr.selrow td{background:var(--panel3)}
 table.hover tbody tr:hover td{background:var(--panel2)}
 .mapcity:hover circle{stroke:var(--text)}
@@ -343,7 +343,7 @@ button.swatch{padding:0} .swatch.sm{width:22px;height:22px}
   .esj{background:#f3efe6;color:#1b1b1b;border:1px solid var(--line2);border-radius:10px;padding:18px 24px 24px;font-family:Georgia,'Times New Roman',serif}
   .esj .dim{color:#666} .esj .good{color:#1d7a3a} .esj .bad{color:#b3261e}
   .esj-nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-family:inherit}
-  .esj-nav .btn{background:#e6e0d3;color:#222;border-color:#cfc6b3}
+  #main .esj-nav .btn{background:#e6e0d3;color:#222;border-color:#cfc6b3} #main .esj-nav .btn:disabled{opacity:.55}
   .esj-mast{border-top:3px double #222;border-bottom:3px double #222;padding:8px 0;text-align:center}
   .esj-title{font-size:38px;font-weight:700;letter-spacing:1px;font-variant:small-caps}
   .esj-sub{display:flex;justify-content:space-between;font-size:12px;margin-top:4px;color:#444}
@@ -877,14 +877,14 @@ html[data-cvd=on][data-cvd=on][data-mode=dark]{--c-blue:#56b4e9;--c-green:#2ec4a
     </div>
   </aside>
   <header id="topbar"></header>
-  <div id="ticker"><div class="lab">ESJ</div><div style="overflow:hidden;flex:1"><div class="track" id="tickertrack"></div></div></div>
+  <div id="ticker" role="region" aria-label="News ticker"><div class="lab">ESJ</div><div style="overflow:hidden;flex:1"><div class="track" id="tickertrack"></div></div></div>
   <main id="main"></main>
 </div>
-<div id="setup"></div>
+<main id="setup" aria-label="Main menu and new career"></main>
 <div id="modal"><div class="box" id="modalbox"></div></div>
-<div id="tip"></div>
+<div id="tip" role="tooltip"></div>
 <div id="crisis-tint"></div>
-<canvas id="confetti"></canvas>
+<canvas id="confetti" aria-hidden="true"></canvas>
 <div id="debug"></div>
 
 <script id="engine">
@@ -3693,7 +3693,7 @@ function newBooks(c){
 }
 
 function makeLocation(s, c, cityId, siteKey, opts={}){
-  const ind=IND(s), site=ind.sites[siteKey], city=CITY[cityId];
+  const ind=IND(s), site=ind.sites[siteKey];
   const format = ind.formats ? (site.format || opts.format || 'fastcasual') : null;
   const buildCost = siteBuildCost(s,cityId,siteKey,format,c);
   const loc = {
@@ -4203,14 +4203,14 @@ function simulateBrand(s){
     for (const cityId in out.cityServed){ const bc=res.cities[cityId]&&res.cities[cityId].byCompany[id]; if (bc){ bc.served=out.cityServed[cityId]; bc.revenue=out.cityRev[cityId]||0; bc.locs=1; } }
     // locations: stores take half of their city's sales, the HQ (online, studio, warehouse) books the rest
     const P0=pre[id], c=P0.c, stores=openLocs(c).filter(l=>!l.hq);
-    let sRev=0, sCogs=0, sServed=0; const storeUnits={};
+    let sRev=0, sCogs=0; const storeUnits={};
     const sw=l=>l.popup?l.popup.cap:1;
     for (const l of stores){ const n=sum(stores.filter(x=>x.cityId===l.cityId).map(sw)), k=0.5*sw(l)/n;
       const cap=locCapacity(s,c,l), rev=(out.cityRev[l.cityId]||0)*k, frac=out.revenue>0? rev/out.revenue : 0, sv=(out.cityServed[l.cityId]||0)*k;
       const r={cityId:l.cityId, demand:sv, served:sv, lost:0, util:sv/Math.max(1,cap.capacity), load:sv, capacity:cap.capacity, staffCap:cap.staffCap, equipCap:cap.equipCap,
         A:0, pi:out.pi, units:{}, revBy:{}, revenue:rev, cogs:out.cogs*frac, ticket:sv>0?rev/sv:0, fx:mgrFx(s,c,l), store:true};
       for (const pid in out.revBy){ r.revBy[pid]=out.revBy[pid]*frac; r.units[pid]=(out.units[pid]||0)*frac; storeUnits[pid]=(storeUnits[pid]||0)+r.units[pid]; }
-      res.locs[l.id]=r; sRev+=rev; sCogs+=r.cogs; sServed+=sv; }
+      res.locs[l.id]=r; sRev+=rev; sCogs+=r.cogs; }
     const hq=P0.hq, hcap=locCapacity(s,c,hq);
     const r=Object.assign({}, out, {cityId:hq.cityId, revenue:out.revenue-sRev, cogs:out.cogs-sCogs, capacity:hcap.capacity, staffCap:hcap.staffCap, equipCap:hcap.equipCap,
       util: out.load/Math.max(1,hcap.capacity), fx:P0.mgr, revBy:{}, units:{}});
@@ -5035,7 +5035,6 @@ function rivalLifecycle(s,ctx){
   addNews(s,text,'rival',true,r.id); ctx.headlines.push({text,kind:'rival',w:4});
 }
 function applyRivalMoves(s){
-  const ind=IND(s);
   for (const r of s.companies){
     if (r.isPlayer || !r.alive || !r.ai.pending.length) continue;
     for (const mv of r.ai.pending){
@@ -5110,7 +5109,7 @@ function divValue(s,d){ const ind=INDUSTRIES[d.ind], h=d.hist||[], n=h.length;
 function divisionsValue(s,c){ return sum((c.divisions||[]).map(d=>divValue(s,d))); }
 // Targets to buy: businesses in other industries, sized against your own. Refreshed once a year.
 function divTargets(s){
-  const p=player(s); if (!s.divTargets || s.t-(s.divTargetsT??-99)>=12){
+  if (!s.divTargets || s.t-(s.divTargetsT??-99)>=12){
     const last=(s.history.months.slice(-1)[0]||{}).rev||100000, ids=Object.keys(INDUSTRIES).filter(id=>id!==s.industry);
     s.divTargets=[]; s.divTargetsT=s.t;
     for (let i=0;i<3;i++){ const ind=ids.splice(Math.floor(rnd(s)*ids.length),1)[0], I=INDUSTRIES[ind];
@@ -6071,7 +6070,6 @@ function dealList(s){
   return out;
 }
 function dealTerms(s,d){
-  const p=player(s);
   if (d.kind==='supplier') return {nbv:0, integration:Math.round(d.ask*0.03)};
   if (d.kind==='chain') return {nbv:Math.round(d.n*siteBuildCost(s,d.cityId,acqSite(IND(s)),(IND(s).rivalFormat||{}).discounter)*0.5), integration:Math.round(d.ask*0.06)};
   if (d.kind==='brand') return {nbv:0, integration:Math.round(d.ask*0.05), gain:brandTargetGain(s,d)};
@@ -8252,7 +8250,7 @@ function rollEvents(s,ctx){
   if (evf==='low') n = chance(s,0.6)?1:0;
   if (evf==='high') n += 2;
   const wantChoice = true;                                       // at least one needs a decision
-  const ind=IND(s), avail = EVENTS.filter(e=>!e.followUp && (s.eventCooldown[e.id]||-99) <= s.t-(e.cd||6) && eventFits(s,e));
+  const avail = EVENTS.filter(e=>!e.followUp && (s.eventCooldown[e.id]||-99) <= s.t-(e.cd||6) && eventFits(s,e));
   /* seasonal opportunities are tied to one month, so they get their own draw rather than competing with ~50 other events */
   let skip=0; const seas=avail.filter(e=>e.cat==='Season' && !fired.includes(e.id));
   if (seas.length && n>0 && chance(s,0.7)){ const ev=weightedPick(s,seas,e=>e.weight(s)); if (ev){ s.eventCooldown[ev.id]=s.t; fired.push(triggerEvent(s,ev,ctx)); skip=1; } }
@@ -9108,7 +9106,7 @@ function grantEffect(s,cause,amount){
   if (cause==='arts') repA(s,0.8*k);
   if (cause==='health') repA(s,0.5*k);
   return k; }
-function lifeTarget(s){ const L=lifeState(s), p=player(s);
+function lifeTarget(s){ const L=lifeState(s);
   let t=55+LIFESTYLES[L.tier].wb + Math.min(14,sum(L.items.map(it=>LIFE_ITEMS[it.key].wb))) - sizeTier(s)*3*(L.items.some(it=>it.key==='jet')?0.6:1);
   if (s.crisis) t-=15; if (s.founderTrait==='workaholic') t-=6; if (s.t-L.vacT<4) t+=8; if (L.fnd) t+=3;
   return clamp(t,5,95); }
@@ -9137,8 +9135,6 @@ const LABOR_STANCES = {
 const DRIVE_MONTHS=3, CONTRACT_MONTHS=36;
 function laborState(c){ return c.labor ||= {stance:'neutral', drives:[], contract:null, strike:null, log:[], signed:0, strikes:0, nid:1, goodwill:0}; }
 function unionLocs(c){ return openLocs(c).filter(l=>l.union); }
-function strikeOn(loc){ return !!(loc && loc.strike); }
-function unionWageFloor(c,loc){ return loc.union ? (loc.uFloor||0) : 0; }
 function laborFees(s,c){ const L=c.labor; return L && L.stance==='coop' ? unionLocs(c).length*1500*priceLevel(s) : 0; }
 function setLaborStance(s,k){ if (!LABOR_STANCES[k]) return {ok:false, why:'Unknown stance'}; const L=laborState(player(s)); L.stance=k;
   return {ok:true, msg:`Labor relations: ${LABOR_STANCES[k].name}.`}; }
@@ -9203,7 +9199,7 @@ function startStrike(s,c,demand){
 }
 function laborEnforce(s){ const c=player(s); for (const l of c.locations) if (l.union && l.uFloor && l.staff.wage<l.uFloor) l.staff.wage=l.uFloor; }
 function laborMonth(s,ctx){
-  const c=player(s), L=laborState(c), pl=priceLevel(s);
+  const c=player(s), L=laborState(c);
   // strikes drag on
   if (L.strike){ const S=L.strike; S.months++; c.rep=clamp(c.rep-1.5,0,100);
     for (const l of unionLocs(c)){ l.strike=true; l.morale=clamp(l.morale-3,0,100); }
@@ -9249,7 +9245,6 @@ const CASE_TYPES = {
   patent:  {name:'Patent claim',               who:'A patent holding company', ok:s=>isBrand(s)||isApp(s),     claim:[200e3,3e6],   merit:[0.12,0.3], w:s=>1.2},
   consumer:{name:'Consumer class action',      who:'Customers nationwide',    ok:s=>stageReached(s)>=3,                  claim:null,          merit:[0.2,0.5],  w:s=>0.8},
 };
-const LEGAL_FIRMS=['Hartley & Moss','Bracken Law Group','Sutton Reyes LLP','Dunmore Partners','Castellan & Ward','Pierce Lindgren'];
 function legalState(c){ return c.legal ||= {tier:0, insured:false, cases:[], log:[], nid:1, won:0, lost:0, settled:0, paid:0}; }
 function legalTierWhy(s,k){ const T=LEGAL_TIERS[k]; if (!T) return 'Unknown'; if (stageReached(s)<T.lvl) return `Opens once you are a ${SIZE_STAGES[T.lvl].name}`; return null; }
 function setLegalTier(s,k){ k=+k; const why=legalTierWhy(s,k); if (why) return {ok:false, why}; const L=legalState(player(s)); L.tier=k;
@@ -9323,7 +9318,7 @@ const MERGE_PREMIUMS=[0,0.1,0.2,0.35];
 function rivalWorth(r){ return Math.max(1, r.pub ? marketCap(r) : (r.valuation||0)); }
 function playerWorth(s){ const p=player(s); return Math.max(1e6*priceLevel(s), p.pub ? marketCap(p) : (p.valuation||0)); }
 function rivalDebt(r){ return sum((r.loans||[]).map(l=>l.balance||0)) + ((r.credit&&r.credit.drawn)||0); }
-function mergeWhy(s,r){ const p=player(s);
+function mergeWhy(s,r){
   if (!r || !r.alive || r.isPlayer) return 'Not a rival';
   if (stageReached(s)<2) return `Mergers open once you are a ${SIZE_STAGES[2].name.toLowerCase()}`;
   if (s.gameOver) return 'The game is over';
@@ -9853,7 +9848,7 @@ function cateringMonth(s,ctx){ const c=player(s); if (!c.alive || !c.cat || !c.c
   if (C.contracts.length<CATER_TIERS[C.tier].slots && !s.pendingDecisions.some(d=>d.id==='catering_offer') && catRoll(s,'offer',0.12+0.04*C.tier)) queueDecision(s,'catering_offer',ctx);
 }
 function catRoll(s,key,pr){ return ((hashSeed(s.seed+':cat:'+key+':'+s.t)>>>0)%100000)/100000 < pr; }
-function catOffer(s){ const c=player(s), r=((s.history.months[s.history.months.length-1]||{}).rev)||60000, i=(hashSeed(s.seed+':cc:'+s.t)>>>0);
+function catOffer(s){ const r=((s.history.months[s.history.months.length-1]||{}).rev)||60000, i=(hashSeed(s.seed+':cc:'+s.t)>>>0);
   const monthly=Math.round(Math.max(2500,r*(0.02+(i%7)/150))*catFit(s)/100)*100; return {client:CATER_CLIENTS[i%CATER_CLIENTS.length], monthly, months:[6,12,12,24][(i>>>4)%4]}; }
 function queueDecision(s,id,ctx,data){ const ev=EVENT[id]; if (ev) triggerEvent(s,ev,ctx||{headlines:[]},data); }
 /* ------------------------------ GOVERNMENT CONTRACTS --------------- */
@@ -10334,7 +10329,7 @@ function comeClean(s,id){ const c=player(s), k=recallOf(c,id); if (!k || k.statu
   c.rep=clamp(c.rep-SV.rep*1.6,0,100); addMod(s,{kind:'attract', companyId:c.id, mult:SV.mod, months:3, label:'Late recall'});
   addNews(s,`${c.name} belatedly recalls ${k.title.charAt(0).toLowerCase()+k.title.slice(1)}.`,'player',true);
   return {ok:true, msg:`You announce the recall yourself: ${fmtMoney(cost)}. Late, but far better than being caught.`}; }
-function discovered(s,c,k,ctx){ const SV=RECALL_SEV[k.sev], pl=priceLevel(s), R=recallState(c), wait=k.status==='wait';
+function discovered(s,c,k,ctx){ const SV=RECALL_SEV[k.sev], R=recallState(c), wait=k.status==='wait';
   const who=pick(s, k.sev==='dangerous'?['an injured customer\'s lawyer','federal safety regulators','a local TV station']:['a reporter','state regulators','an angry customer\'s viral post']);
   const forced=Math.round(k.cost*1.3/1000)*1000, fine=Math.round(k.cost*SV.fine*(wait?1.3:1)*(0.7+rnd(s)*0.6)/1000)*1000;
   payNow(c,forced,'other','Forced product recall'); if (fine) payNow(c,fine,'other','Regulator fine');
@@ -11056,7 +11051,7 @@ function celebMarketRefresh(s){ const C=celebState(s), t=sizeTier(s), out=[];
 function celebPers(x){ return CELEB_PERS.find(p=>p.id===x.pers)||CELEB_PERS[0]; }
 function celebFit(s,x){ return (CELEB_KINDS[x.kind].fit||{})[s.industry]||1; }
 // what they charge, monthly; fame is priced steeply and grows with the size of the company asking
-function celebFee(s,x){ const p=player(s), h=s.history.months, mrev=h.length? sum(h.slice(-12).map(m=>m.rev))/Math.min(12,h.length) : 30000;
+function celebFee(s,x){ const h=s.history.months, mrev=h.length? sum(h.slice(-12).map(m=>m.rev))/Math.min(12,h.length) : 30000;
   const base=Math.max(500*priceLevel(s)*CELEB_TIERS[Math.min(2,x.tier)].fee, mrev*0.007*Math.pow(x.fame/50,1.4));   // a share of sales, steeper for bigger names
   return Math.round(base/100)*100; }
 function celebSigning(s,x,months){ return Math.round(celebFee(s,x)*(months>=24?2.2:1.5)/100)*100; }
@@ -11067,7 +11062,6 @@ function celebLift(s,c){ const E=c.celeb&&c.celeb.cur; if (!E) return 0; const a
 function celebBaseLift(s,x){ return 0.17*Math.pow(x.fame/100,0.8)*celebFit(s,x); }   // a fresh signing, before novelty and fatigue
 function celebMult(s,c){ return c.celeb && c.celeb.cur ? 1+celebLift(s,c) : (c.isPlayer?1:rivalCelebMult(s,c)); }
 function rivalCelebMult(s,c){ const C=s.celebs; if (!C||!C.rivals.length) return 1; const r=C.rivals.find(x=>x.cid===c.id && x.until>s.t); return r? 1+0.08*Math.pow(r.fame/100,0.8):1; }
-function celebMonthly(s,c){ const E=c.celeb&&c.celeb.cur; return E? E.fee : 0; }
 function signCeleb(s,id,months,morals){ const p=player(s), C=celebState(s), x=C.market.find(m=>m.id===+id), E=celebOf(p);
   months=+months===24?24:12; if (!x) return {ok:false, why:'They are no longer available'};
   if (E.cur) return {ok:false, why:`You already have ${E.cur.x.name}. End that deal first.`};
@@ -11518,7 +11512,7 @@ const SCENARIOS = [
   {id:'turnaround', name:'Turnaround', industry:'coffee', desc:'Take over a failing coffee chain: 6 cafés, $2M of debt and miserable staff.', goal:'Cut the debt below $500K', icon:'🛠',
    goalTest:(s,p)=>debtTotal(p)<500000},
   {id:'goliath', name:'David vs. Goliath', industry:'coffee', desc:'One giant rival already holds about 60% of your hometown market.', goal:'Pass the giant in hometown market share', icon:'🗿',
-   goalTest:(s,p)=>{ const g=company(s,s.goliathId); const h=s.history.months[s.history.months.length-1]; if (!g||!g.alive) return true; const m=s.lastShares||{}; return (m[p.id]||0)>(m[g.id]||0); }},
+   goalTest:(s,p)=>{ const g=company(s,s.goliathId); if (!g||!g.alive) return true; const m=s.lastShares||{}; return (m[p.id]||0)>(m[g.id]||0); }},
   {id:'race_ipo', name:'Race to IPO', desc:'Go public before month 48. Every requirement still applies.', goal:'List your shares before month 48', icon:'🔔',
    goalTest:(s,p)=>!!p.pub && p.pub.ipoT<48},
   {id:'lean', name:'Lean Machine', desc:'The highest profit margin wins. Revenue and size do not count toward the score.', goal:'A 15%+ net margin over five years (5%+ for grocery stores and car dealers)', icon:'✂',
@@ -11551,7 +11545,6 @@ function applyScenario(s){
   }
   if (sc.id==='goliath'){
     const names=ind.rivalNames.slice(), used=new Set(s.companies.map(c=>c.color));
-    const slots=slotsInCity(s,p.home);
     const g=createStoreRival(s,'giant','r'+s.companies.length,p.home,names,used,{});
     // grow the giant at home until it owns the market
     const sh=RIVAL_SHAPE.giant;
@@ -11806,7 +11799,7 @@ function recordHistory(s,m){
     sat: loc.length? sum(loc.map(l=>l.sat))/loc.length : 0, morale: loc.length? sum(loc.map(l=>l.morale))/loc.length:0,
     aw:(p.brand[home]||{aw:0}).aw, rep:p.rep, share:m.share[p.id], homeShare: cr&&cr.byCompany[p.id]? cr.byCompany[p.id].share:0,
     shares:{}, indepShare: cr? cr.indepShare : 0, econ:s.economy.demandIndex, phase:s.economy.phase, priceLevel:s.economy.priceLevel,
-    locs:loc.length, frLocs:openFr(p).length, cities:new Set(p.locations.map(l=>l.cityId)).size, acquisitions:b.acquisitions, rnd:b.rnd,
+    locs:loc.length, frLocs:openFr(p).length, cities:new Set(p.locations.map(l=>l.cityId)).size, acquisitions:b.acquisitions,
     goodwill:p.goodwill||0, grocery:(m.grocery&&m.grocery[p.id])?m.grocery[p.id].revenue:0, mkt:Object.assign({},p.marketing)};
   const ind=IND(s), co=m.co&&m.co[p.id];
   if (co){ rec.visits=co.served; rec.demand=co.demand; }
@@ -11865,7 +11858,7 @@ function yearlyAwards(s,ctx){
 }
 // The monthly paper: kept compact so the archive survives in saves.
 function makePaper(s,ctx){
-  const t=s.t, items=s.news.filter(n=>n.t===t), p=player(s), M=s.market;
+  const t=s.t, items=s.news.filter(n=>n.t===t), M=s.market;
   const pickK=(k,n)=>items.filter(x=>x.kind===k).sort((a,b)=>b.important-a.important).slice(0,n).map(x=>x.text);
   const heads = ctx.headlines.slice().sort((a,b)=>b.w-a.w);
   const head = heads[0] ? heads[0].text : (items[0]? items[0].text : `A quiet month in ${IND(s).name.toLowerCase()}.`);
@@ -12869,7 +12862,6 @@ let confirmFn = null;
 let newsFilter = 'all';
 let opsLoc = null;
 let modalQueue = [];          // functions that open the next modal
-let lastShown = {cash:null, val:null};
 
 /* ------------------------------ STORAGE ----------------------------- */
 const KEY = 'businessEmpire.';
@@ -12998,7 +12990,7 @@ const CUSTOM_VARS = ['--bg','--bg2','--panel','--panel2','--panel3','--line','--
 function hexMix(a,b,k){ const A=a.replace('#',''), B=b.replace('#',''); return '#'+[0,2,4].map(i=>Math.round(parseInt(A.substr(i,2),16)*(1-k)+parseInt(B.substr(i,2),16)*k).toString(16).padStart(2,'0')).join(''); }
 function relLum(hex){ const c=hex.replace('#',''); const f=v=>{ v/=255; return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4); }; return 0.2126*f(parseInt(c.substr(0,2),16))+0.7152*f(parseInt(c.substr(2,2),16))+0.0722*f(parseInt(c.substr(4,2),16)); }
 function contrastOf(a,b){ const x=relLum(a), y=relLum(b); return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05); }
-function customVars(){ const [sd,bg,card,acc,txt]=customPal(SET.mode), font=CUSTOM_FONTS[(SET.custom||{}).font]||CUSTOM_FONTS.sans;
+function customVars(){ const [sd,bg,card,,txt]=customPal(SET.mode), font=CUSTOM_FONTS[(SET.custom||{}).font]||CUSTOM_FONTS.sans;
   const sideText = contrastOf('#ffffff',sd)>=contrastOf('#111111',sd) ? hexMix('#ffffff',sd,0.1) : hexMix('#111111',sd,0.1);
   return {'--bg':bg,'--bg2':hexMix(bg,card,0.4),'--panel':card,'--panel2':hexMix(card,bg,0.55),'--panel3':hexMix(card,txt,0.08),'--line':hexMix(card,txt,0.13),'--line2':hexMix(card,txt,0.24),
     '--text':txt,'--muted':hexMix(txt,card,0.28),'--dim':hexMix(txt,card,0.36),'--primary':sd,'--primary-2':hexMix(sd,sideText,0.12),'--side-text':sideText,'--side-dim':hexMix(sideText,sd,0.32),
@@ -13087,7 +13079,6 @@ function logoSVG(c,size=28){
 }
 function signCls(v){ return v>0.0001?'good':(v<-0.0001?'bad':''); }
 function moneyCell(v){ return `<td class="n ${v<0?'neg':''}">${fmtFull(v)}</td>`; }
-function deltaPct(a,b){ if(b==null||!isFinite(b)||Math.abs(b)<1) return null; return a/b-1; }
 function locName(l){ return `${BE.CITY[l.cityId].name} · ${l.popup?l.popup.name:IND().sites[l.site].name}`; }
 function monthsOpen(l){ return S.t - l.openedT; }
 
@@ -13126,7 +13117,7 @@ function lineChartRaw({w=560,h=200,series,labels,fmt=fmtMoney,zero=true,area=fal
   const Y = v => pt + H - (v-lo)/(hi-lo)*H;
   let g = '';
   for (const t of ticks) g += `<line x1="${pl}" x2="${w-pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t===0?'var(--grid0)':'var(--grid)'}" /><text x="${pl-6}" y="${Y(t)+3}" text-anchor="end">${fmt(t)}</text>`;
-  const lw=Math.max(...labels.map(l=>String(l).length))*7.3+16, step = Math.max(1, Math.ceil(n/6));
+  const lw=Math.max(...labels.map(l=>String(l).length))*7.3+16;
   let lastX=-1e9; labels.forEach((l,i)=>{ const an=n>1&&i===n-1?'end':(i===0&&n>1?'start':'middle'), cx=an==='start'?X(i)+lw/2:an==='end'?X(i)-lw/2:X(i); if (String(l) && cx-lastX>=lw){ lastX=cx; g+=`<text x="${X(i)}" y="${h-6}" text-anchor="${an}">${l}</text>`; } });
   for (const s of series){
     const pts = s.vals.map((v,i)=> v==null?null:[X(i),Y(v)]).filter(Boolean);
@@ -13151,7 +13142,7 @@ function barChartRaw({w=560,h=160,vals,labels,fmt=fmtMoney,name='Value'}){
   const lo=ticks[0], hi=ticks[ticks.length-1], Y=v=>pt+H-(v-lo)/(hi-lo)*H, bw=W/n;
   let g='';
   for (const t of ticks) g+=`<line x1="${pl}" x2="${w-pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t===0?'var(--grid0)':'var(--grid)'}"/><text x="${pl-6}" y="${Y(t)+3}" text-anchor="end">${fmt(t)}</text>`;
-  const lw=Math.max(...labels.map(l=>String(l).length))*7.3+16, step=Math.max(1,Math.ceil(n/6)); let lastX=-1e9;
+  const lw=Math.max(...labels.map(l=>String(l).length))*7.3+16; let lastX=-1e9;
   vals.forEach((v,i)=>{ const x=pl+i*bw+bw*0.15, y=Math.min(Y(v),Y(0)), hh=Math.max(1,Math.abs(Y(v)-Y(0)));
     g+=`<rect x="${x}" y="${y}" width="${bw*0.7}" height="${hh}" fill="${v>=0?'var(--good)':'var(--bad)'}" opacity=".85" rx="1.5" data-tip="<b>${esc(labels[i])}</b>\n${esc(name)}: ${fmt(v)}"/>`;
     if (SET.cvd && v<0) g+=`<rect x="${x}" y="${y}" width="${bw*0.7}" height="${hh}" fill="url(#cvdhatch)" rx="1.5" pointer-events="none"/>`;
@@ -13287,7 +13278,10 @@ function fitTables(root){
       const w=document.createElement('div'); w.className='tbl-scroll'; box.insertBefore(w,t); w.appendChild(t);
     }
   }
-  for (const w of root.querySelectorAll('.tbl-scroll')) w.classList.toggle('over', w.scrollWidth>w.clientWidth+1);   // marks the pinned action column's edge
+  for (const w of root.querySelectorAll('.tbl-scroll')){ const over=w.scrollWidth>w.clientWidth+1; w.classList.toggle('over', over);   // marks the pinned action column's edge
+    if (over && !w.hasAttribute('tabindex')){ w.tabIndex=0; w.setAttribute('role','region'); const h=w.closest('.card'); w.setAttribute('aria-label', ((h&&h.querySelector('h3,h4')||{}).textContent||'Table').trim().slice(0,60)+' (scrolls sideways)'); }
+    else if (!over && w.getAttribute('role')==='region'){ w.removeAttribute('tabindex'); w.removeAttribute('role'); w.removeAttribute('aria-label'); } }
+  nameControls(root);
 }
 // Charts are drawn once at a guessed width, then redrawn at the width they really get,
 // so axis labels are always 12px on screen instead of shrinking with the card.
@@ -13305,6 +13299,34 @@ function fitCharts(root){
     el.dataset.fw=cw; const h=Math.round(Math.min(h0*1.35, Math.max(h0*0.85, h0*cw/w0)));
     el.innerHTML=fn({...a,w:cw,h});
   }
+}
+// Screen readers need a name for every input, slider and dropdown. Most controls sit beside a visible label that is not
+// tied to them in the markup, so name them from what a sighted player reads: the field label, the text just before the
+// control, the table row and column, or the card title.
+function controlName(el){
+  const tx=x=>(x||'').replace(/\s+/g,' ').trim(),
+    plain=n=>{ const out=[], w=document.createTreeWalker(n, NodeFilter.SHOW_TEXT, {acceptNode:t=>{ const x=t.parentElement.closest('select,textarea,button,svg,.k,[aria-hidden="true"]'); return x && x!==n && n.contains(x) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; }}); while (w.nextNode()) out.push(w.currentNode.nodeValue); return tx(out.join(' ')); },
+    money=/^\$|^[\d,.]+$/.test(el.value||'') || el.type==='number';
+  if (el.dataset.tip) return tx(el.dataset.tip);
+  const fld=el.closest('.field'), lab=fld && fld.querySelector('label'); if (lab && tx(lab.textContent)) return tx(lab.textContent);
+  // text right before the control: a bare text node ("Firm name <input>") or a label-like element
+  for (let n=el.previousSibling; n; n=n.previousSibling){
+    if (n.nodeType===3){ if (tx(n.nodeValue)) return tx(n.nodeValue); continue; }
+    if (n.nodeType!==1) continue; if (/^(INPUT|SELECT|TEXTAREA|BUTTON|BR)$/.test(n.tagName)) break;
+    const t=plain(n); if (t) return t; }
+  if (el.placeholder) return tx(el.placeholder);
+  const nb=el.nextElementSibling; if (nb && nb.tagName==='BUTTON' && /[a-z]{3}/i.test(plain(nb))) return plain(nb)+(money?': amount':'');
+  const td=el.closest('td,th'); if (td){ const tr=td.parentNode, i=[...tr.children].indexOf(td), head=td.closest('table').querySelector('thead tr'), col=head&&head.children[i]?tx(head.children[i].textContent):'', row=tr.children[0]!==td?plain(tr.children[0]):''; if (row||col) return tx(row+(row&&col?': ':'')+col); }
+  const box=el.closest('.row, label, li, .opt, .between'); if (box && plain(box)) return plain(box);
+  const card=el.closest('.card,.box'), h=card&&card.querySelector('h2,h3,h4'); return h ? plain(h) : '';
+}
+function nameControls(root){
+  for (const el of root.querySelectorAll('input:not([type=hidden]):not([aria-label]):not([aria-labelledby]), select:not([aria-label]):not([aria-labelledby]), textarea:not([aria-label])')){
+    if (el.closest('label') || el.title || (el.id && document.querySelector('label[for="'+CSS.escape(el.id)+'"]'))) continue;
+    const n=controlName(el).slice(0,90); if (n) el.setAttribute('aria-label', n);
+  }
+  // blank column headings (over row labels or buttons) get text that only screen readers hear
+  for (const th of root.querySelectorAll('thead th')) if (!th.textContent.trim() && !th.querySelector('.sr')) th.innerHTML='<span class="sr">'+(th.cellIndex===0?'Item':'Actions')+'</span>';
 }
 // Partial re-renders (live estimates, tabs inside cards) and window resizes get the same fixes.
 let fitQueued=false;
@@ -13375,7 +13397,7 @@ function alerts(){
   if (p.credit.drawn>0 && p.credit.drawn>p.credit.limit) out.push({cls:'warn', go:'fin', text:`You owe ${fmtMoney(p.credit.drawn)} on a ${fmtMoney(p.credit.limit)} credit line. The bank will claw back the difference.`});
   for (const l of BE.openLocs(p)){
     const L=l.last; if (!L || L.building) continue;
-    if (L.util>1.02){ const city=BE.CITY[l.cityId].name, staffBound=L.staffCap<L.equipCap*0.97, coo=BE.isDelegated(p,'coo','staffing');
+    if (L.util>1.02){ const staffBound=L.staffCap<L.equipCap*0.97, coo=BE.isDelegated(p,'coo','staffing');
       /* short-staffed is fixable on the Ops screen: a warning, and urgent only when a lot of demand is lost. A full building is a good problem: info only. */
       if (staffBound) out.push({cls: coo ? 'info' : L.util>1.12 ? 'bad' : 'warn', go:'ops', grp:'short', lost:L.lost, coo, item:`${locName(l)} (${Math.round((L.util-1)*100)}% over)`, text:`Short-staffed at ${locName(l)}: about ${fmtNum(L.lost)} ${ind.units} were turned away last month because there were not enough staff on shift (demand was ${fmtPct(L.util-1,0)} above what the team could serve). ${coo?'Your COO sets staffing at the end of each month.':'Add staff in the Staffing section of Operations.'}`});
       else out.push({cls:'info', go:'locs', grp:'full', lost:L.lost, item:`${locName(l)} (${Math.round((L.util-1)*100)}% over)`, text:`${locName(l)} is full: demand was ${fmtPct(L.util-1,0)} above what the café can hold (about ${fmtNum(L.lost)} ${ind.units} turned away). Higher prices earn more from the same space, or expand the café on the Locations screen.`}); }
@@ -13961,7 +13983,7 @@ function usMap({w=640,h=350,sel=null,m=null}={}){
 let siteFmt='truck';
 function cityBrandPanel(cid,m){
   const p=P(), ind=IND(); if (ind.kind!=='brand') return '';
-  const cr=m.cities[cid], bc=cr&&cr.byCompany[p.id], city=BE.CITY[cid];
+  const cr=m.cities[cid], bc=cr&&cr.byCompany[p.id];
   if (ind.model==='users') return `<div class="kv" style="margin-top:8px"><div class="k">${T('Your '+ind.units+' here','Monthly active '+ind.units+' in this metro.')}</div><div class="v">${fmtNum((p.ucity||{})[cid]||0)}</div>
     <div class="k">${T('New installs','Installs from this city last month, from the stores, marketing and invites.')}</div><div class="v">${bc?fmtNum(bc.served):'—'}</div></div>`;
   if (ind.model==='goods') return `<div class="kv" style="margin-top:8px"><div class="k">${T('Pairs sold here','Projected for this month, online and in stores.')}</div><div class="v">${bc?fmtNum(bc.served):'—'}</div>
@@ -13994,7 +14016,7 @@ function renderLocs(){
 }
 // Real estate: the buildings your locations sit in, and investment property.
 function renderRealEstate(){
-  const p=P(), R=p.re, sm=BE.reSummary(S,p), pl=BE.priceLevel(S), mr=BE.mortgageRate(S);
+  const p=P(), R=p.re, sm=BE.reSummary(S,p), mr=BE.mortgageRate(S);
   const locs=p.locations.filter(l=>l.status==='open'||l.status==='building');
   const bRows=locs.map(l=>{ const why=BE.buyBuildingWhy(S,p,l), city=BE.CITY[l.cityId].name;
     if (l.own){ const v=BE.bldgValue(S,l), g=v-l.own.cost, m=BE.mortgageOf(p,l.id);
@@ -14148,7 +14170,7 @@ function spinAction(d){
   if (d.spin==='go'){ const r=BE.spinOff(S,spinForm.id,spinForm.float,spinForm.keep); spinForm=null; closeModalSilently(); afterAction(r.ok?r.msg:r.why); }
 }
 function holdAction(d){
-  const p=P(), x=d.id?BE.divOf(S,d.id):null;
+  const x=d.id?BE.divOf(S,d.id):null;
   switch(d.hold){
     case 'start': askConfirm(`Start a ${BE.INDUSTRIES[d.dind].name.toLowerCase()} business?`,`Put ${fmtMoney(BE.divSeed(S))} of seed money in. Expect a year or two of losses before it pays.`,()=>{ const r=BE.startDivision(S,d.dind); if (!r.ok) return toast(r.why); afterAction('A new division is born.'); },'Start it'); break;
     case 'buy': { const t=BE.divTargets(S).find(y=>y.id===d.id); if (!t) return; askConfirm(`Buy ${t.name}?`,`Pay ${fmtMoney(t.price)}. It comes with its own president and about ${fmtMoney(t.cash)} of cash.`,()=>{ const r=BE.buyDivision(S,d.id); if (!r.ok) return toast(r.why); afterAction(`${t.name} is yours.`); },'Buy'); break; }
@@ -14423,7 +14445,7 @@ function renderRnd(){
     return `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="row between" style="gap:8px;flex-wrap:wrap"><b>${esc(x.name)}${a.rushed?' <span class="pill warn">rushed</span>':''}</b><span class="mono">${fmtMoney(a.monthly)}/mo · ${a.left} mo left · ${Math.round(BE.rndChance(p,x)*100)}% success</span></div>
       <div class="meter" style="margin-top:6px"><i style="width:${pct*100}%"></i></div><div class="row between" style="margin-top:4px;gap:6px;flex-wrap:wrap"><span class="hint" style="margin:0">Spent so far ${fmtMoney(a.spent)}</span>
       <span class="row" style="gap:6px">${!a.rushed&&a.left>=2?`<button class="btn sm" data-rndrush="${a.id}" data-tip="Add people and overtime: about half the remaining time, for 50% more on what is left.">Rush · +${fmtMoney(rc)}</button>`:''}<button class="btn sm ghost" data-rndcancel="${a.id}" data-tip="Stop the project. Money already spent is gone.">Cancel</button></span></div></div>`; }).join('');
-  const all=ind.rnd, done=all.filter(x=>BE.rndState(S,p,x)==='done').length, ready=all.filter(x=>BE.rndState(S,p,x)==='available').length, gated=all.filter(x=>BE.rndState(S,p,x)==='gated'||(x.lvl||0)>stage);
+  const all=ind.rnd, done=all.filter(x=>BE.rndState(S,p,x)==='done').length, ready=all.filter(x=>BE.rndState(S,p,x)==='available').length;
   const next=stage<4 ? all.filter(x=>x.lvl===stage+1).length : 0;
   const counts={all:all.length, available:ready, active:p.research.active.length, locked:all.filter(x=>['locked','gated'].includes(BE.rndState(S,p,x))).length, done};
   const chips=[['all','All'],['available','Ready'],['active','In progress'],['locked','Locked'],['done','Done']].map(([k,l])=>`<button class="chip ${rndFilter===k?'on':''}" data-rndf="${k}">${l} <span class="dim">${counts[k]}</span></button>`).join('');
@@ -14530,7 +14552,7 @@ function esopCard(){
   const p=P(), E=p.esop||{mgrPlan:false, grants:[], log:[], cashouts:0}, V=BE.esopVal(S,p);
   const people=[]; for (const r of BE.EXEC_IDS) if (p.execs[r]) people.push({p:p.execs[r], role:r, title:BE.EXEC_ROLES[r].name});
   if (p.regions) for (const reg in p.regions) if (p.regions[reg]) people.push({p:p.regions[reg], region:reg, title:reg+' director'});
-  const rows=people.map(f=>{ const q=BE.personEquity(S,p,f.p.id), gs=BE.grantsFor(p,f.p.id), sw=f.role?BE.swapPayWhy(S,f.role):'Only executives can swap pay', rw=BE.refreshWhy(S,f.p.id);
+  const rows=people.map(f=>{ const q=BE.personEquity(S,p,f.p.id), sw=f.role?BE.swapPayWhy(S,f.role):'Only executives can swap pay', rw=BE.refreshWhy(S,f.p.id);
     const vest=q.pct?q.vested/q.pct:0, h=q.hold/Math.max(1,f.p.salary*12);
     return `<tr><td><b>${esc(f.p.name)}</b><div class="hint">${esc(f.title)} · ${fmtMoney(f.p.salary)}/mo</div></td>
       <td class="n mono">${q.pct?fmtPct(q.pct,2):'—'}</td><td class="n mono">${q.pct?fmtMoney(q.value):'—'}</td>
@@ -14658,7 +14680,7 @@ function popAction(d){
 }
 /* ------------------------------ PRODUCT SAFETY ---------------------- */
 function recallCard(){
-  const p=P(), R=p.recalls||{qa:0,active:[],log:[],total:0,found:0,cost:0}, pl=BE.priceLevel(S), Q=BE.QA_TIERS[R.qa];
+  const p=P(), R=p.recalls||{qa:0,active:[],log:[],total:0,found:0,cost:0}, Q=BE.QA_TIERS[R.qa];
   const tiers=BE.QA_TIERS.map((X,k)=>{ const w=BE.qaWhy(S,k); return `<button class="${R.qa===k?'on':''}" data-rc="qa" data-v="${k}" ${w?'disabled':''} data-tip="${esc(X.desc+(w?' '+w+'.':''))}">${esc(X.name)}</button>`; }).join('');
   const sevPill=k=>`<span class="pill ${k==='dangerous'?'bad':k==='serious'?'warn':''}">${BE.RECALL_SEV[k].name}</span>`;
   const act=R.active.filter(k=>k.status!=='new').map(k=>{ const risk=Math.round(BE.recallRisk(S,k)*100);
@@ -14730,7 +14752,7 @@ function launchCard(){
     <div class="sponsopts">${opts}</div>
     ${(p.launchLog||[]).length?`<h4 style="margin:12px 0 6px">Past launches</h4>`+logList(p.launchLog.slice(0,4),x=>`${esc(x.name)} · ${x.hit?`<span class="good">on time</span>${x.pre?`, ${fmtMoney(x.pre)} pre-orders`:''}`:'<span class="warn">rushed out</span>'}`):''}</div>`;
 }
-function plAction(d){ const p=P();
+function plAction(d){
   if (d.plx==='plan'){ const Z=BE.LAUNCH_SIZES[d.k], name=BE.launchItems(S)[plItem]; return askConfirm(`Plan a ${Z.name.toLowerCase()}?`,`Your ${name} launches in ${Z.months} months. ${fmtMoney(Math.round(BE.plLaunchCost(S,d.k)/2))} now and the same on launch day.`,()=>actR(BE.planLaunch(S,d.k,plItem)),'Plan launch'); }
   if (d.plx==='tease') return actR(BE.teaser(S));
   if (d.plx==='cancel') return askConfirm('Cancel the launch?','The deposit is lost and a few fans will be disappointed.',()=>actR(BE.cancelLaunch(S)),'Cancel launch');
@@ -15022,7 +15044,7 @@ function dcCard(){
   const p=P(), D=p.dc||{tours:0, sibling:false, wlfee:false, fees:0}, pl=BE.priceLevel(S), locs=BE.openLocs(p);
   const tours=BE.TOUR_TIERS.map((X,k)=>`<button class="${D.tours===k?'on':''}" data-dc="tours" data-v="${k}" data-tip="${esc(X.desc+(X.run?` About ${fmtMoney(X.run*pl)} per center a month.`:''))}">${esc(X.name)}</button>`).join('');
   const tog=(key,on,label,tip)=>`<label class="row" style="gap:8px;align-items:center" data-tip="${esc(tip)}"><input type="checkbox" data-dc="${key}" ${on?'checked':''}> ${label}</label>`;
-  const rows=locs.map(l=>{ const cap=Math.round(l.last&&l.last.cap?l.last.cap:0); return `<tr><td>${esc(locName(l))}</td><td class="n">${fmtNum(Math.round(l.members||0))}</td><td class="n">${fmtNum(l.wl||0)}</td><td class="n">${fmtNum(Math.round(l.fromWl||0))}</td></tr>`; }).join('');
+  const rows=locs.map(l=>{ return `<tr><td>${esc(locName(l))}</td><td class="n">${fmtNum(Math.round(l.members||0))}</td><td class="n">${fmtNum(l.wl||0)}</td><td class="n">${fmtNum(Math.round(l.fromWl||0))}</td></tr>`; }).join('');
   return `<div class="card"><h3>Enrollment, waitlists and tours<span class="r">${(n=>n===1?'1 family':fmtNum(n)+' families')(BE.waitlistTotal(p))} waiting</span></h3>
     <p class="hint" style="margin-top:0">When a center is full, families join its waitlist. They get the next places that open, before new families, but drift away the longer they wait.</p>
     <div class="row between" style="align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px"><span>${T('Tours','Turn more interested parents into enrollments.')}</span><div class="seg">${tours}</div></div>
@@ -15262,7 +15284,7 @@ function boardCard(){
     ${log}</div>`;
 }
 function promiseBook(){
-  const cat=BE.promiseCatalog(S), on=cat.filter(x=>x.unlocked).length, st=BE.stageReached(S);
+  const cat=BE.promiseCatalog(S), on=cat.filter(x=>x.unlocked).length;
   const next=cat.filter(x=>!x.unlocked).sort((a,b)=>a.st-b.st)[0];
   const cols=Object.keys(BE.BOARD_AGENDAS).map(ag=>{ const A=BE.BOARD_AGENDAS[ag];
     return `<div><div style="font-weight:600;margin-bottom:4px">${A.icon} ${esc(A.name)}</div><ul class="plain" style="margin:0;padding:0;list-style:none;font-size:13px">${cat.filter(x=>x.ag===ag).map(x=>x.unlocked
@@ -15404,7 +15426,7 @@ function renderPeople(){
 
 /* ------------------------------ FINANCE ----------------------------- */
 function finCapital(){
-  const p=P(), ct=BE.creditTerms(S,p), cr=ct.cr, pl=BE.priceLevel(S);
+  const p=P(), ct=BE.creditTerms(S,p), cr=ct.cr;
   if (!finUI.amt) finUI.amt = Math.min(50000, Math.max(5000, ct.max));
   finUI.amt = Math.min(finUI.amt, Math.max(ct.max,0));
   const term = ct.terms.find(x=>x.months===finUI.term)||ct.terms[1];
@@ -15476,7 +15498,6 @@ function renderFin(){
   const line=(label,key,cls='',tipText)=>`<tr class="${cls}"><td>${tipText?T(label,tipText):label}</td>${ps.map(x=>moneyCell(key==='cogs'||key==='payroll'||key==='rent'||key==='marketing'||key==='rnd'||key==='overhead'||key==='other'||key==='dep'||key==='writeoff'||key==='interest'||key==='tax'||key==='opex' ? -(x[key]||0) : (x[key]||0))).join('')}</tr>`;
   const pct=(label,f)=>`<tr class="sub"><td>${label}</td>${ps.map(x=>`<td class="n">${x.rev?fmtPct(f(x)):'—'}</td>`).join('')}</tr>`;
   const bs = BE.balanceSheet(S,p);
-  const r=lastRec();
   const h=hist().slice(-24);
   return `
   <div class="pagehead"><div><h2>Finance</h2><p>Statements, credit and ownership. Every number comes straight from the simulation; costs show in parentheses.</p></div>
@@ -15623,7 +15644,7 @@ function renderHistory(){
   const tabs=[['timeline','Your story'],['ach','Achievements'],['hof','Hall of Fame']];
   let body='';
   if (histTab==='timeline'){
-    const h=hist(), ys=Object.values(S.history.years||{}), p=P();
+    const h=hist(), ys=Object.values(S.history.years||{});
     const step=Math.max(1,Math.ceil(h.length/120)), hh=h.filter((x,i)=>i%step===0||i===h.length-1);
     const yrows=ys.map(y=>{ const last=h.filter(x=>S.startYear+Math.floor(x.t/12)===y.year).slice(-1)[0]||{}, val=y.valuation??last.valuation, nw=y.netWorth??last.netWorth;
       return `<tr><td>${y.year}</td><td class="n">${fmtMoney(y.rev)}</td><td class="n ${signCls(y.ni)}">${fmtMoney(y.ni)}</td><td class="n">${val!=null?fmtMoney(val):'<span class="dim" data-tip="Not recorded in saves from before this update.">—</span>'}</td><td class="n">${nw!=null?fmtMoney(nw):'<span class="dim">—</span>'}</td><td class="n">${y.locs??last.locs??'—'}</td></tr>`; }).join('');
@@ -16205,7 +16226,7 @@ function settingsBody(){
 function themeEditor(){
   if (SET.theme!=='custom') return `<div class="row" style="gap:10px;align-items:center;margin-top:8px"><button class="btn sm" data-set="theme" data-v="custom">${ico('idea',14)} Make your own theme</button><span class="hint">Pick your own sidebar, page, card, highlight and text colours and a typeface.</span></div>`;
   const pal=customPal(SET.mode), names=['Sidebar','Page','Cards','Highlight','Text'];
-  const [sd,bg,card,acc,txt]=pal, c1=contrastOf(txt,card), c2=contrastOf(txt,bg), c3=contrastOf(acc,card);
+  const [,bg,card,acc,txt]=pal, c1=contrastOf(txt,card), c2=contrastOf(txt,bg), c3=contrastOf(acc,card);
   const warn=[c1<4.5?`text on cards is hard to read (${c1.toFixed(1)}:1)`:'', c2<4.5?`text on the page is hard to read (${c2.toFixed(1)}:1)`:'', c3<3?`the highlight is faint on cards (${c3.toFixed(1)}:1)`:''].filter(Boolean);
   const font=(SET.custom.font||'sans');
   return `<div class="theditor"><div class="row between" style="align-items:center;gap:8px;flex-wrap:wrap"><b>Theme editor</b><span class="hint">Editing the <b>${isDark()?'dark':'light'}</b> version. Switch modes to edit the other one.</span></div>
@@ -16216,7 +16237,7 @@ function themeEditor(){
 }
 function customChanged(rerender){ metaSet('settings',SET); applySettings(); const body=$('#setbody'); if (!body) return;
   if (rerender){ const y=body.parentElement.scrollTop; body.innerHTML=settingsBody(); body.parentElement.scrollTop=y; return; }
-  const t=THEMES.find(x=>x.custom), card=body.querySelector('.thcard[data-v="custom"]'); if (card){ const pv=card.querySelector('.thprev'); if (pv){ const tmp=document.createElement('div'); tmp.innerHTML=settingsBody(); const fresh=tmp.querySelector('.thcard[data-v="custom"] .thprev'); if (fresh) pv.replaceWith(fresh); } }
+  const card=body.querySelector('.thcard[data-v="custom"]'); if (card){ const pv=card.querySelector('.thprev'); if (pv){ const tmp=document.createElement('div'); tmp.innerHTML=settingsBody(); const fresh=tmp.querySelector('.thcard[data-v="custom"] .thprev'); if (fresh) pv.replaceWith(fresh); } }
   const w=body.querySelector('#cthmwarn'); if (w){ const tmp=document.createElement('div'); tmp.innerHTML=themeEditor(); const f=tmp.querySelector('#cthmwarn'); if (f) w.innerHTML=f.innerHTML; } }
 document.addEventListener('input', e=>{ const t=e.target;
   if (t.dataset && t.dataset.cthm!=null){ SET.custom[SET.mode]=customPal(SET.mode).slice(); SET.custom[SET.mode][+t.dataset.cthm]=t.value; customChanged(false); return; }
@@ -16293,7 +16314,7 @@ function angelAction(d){
 /* ------------------------------ SECOND INDUSTRY UI ------------------ */
 let sisPick=null, sisName='';
 function sisterCard(){
-  const p=P(), S=p.sis, pl=BE.priceLevel(S0()), indName=id=>`${BE.INDUSTRIES[id].icon} ${esc(BE.INDUSTRIES[id].name)}`;
+  const p=P(), S=p.sis, indName=id=>`${BE.INDUSTRIES[id].icon} ${esc(BE.INDUSTRIES[id].name)}`;
   if (!S){
     const why=BE.sisWhy(S0());
     const intro=`<p class="hint" style="margin-top:0">Run a second business in another industry yourself, under the same company. Its sales and costs land in your books, your executives split their time with it, and both businesses share one reputation. Unlike a division, no president stands between you and it.</p>`;
@@ -16463,21 +16484,6 @@ function showGameOver(){
     <div class="ft"><button class="btn" data-act="close">Look around</button><button class="btn" data-act="history">History</button><button class="btn primary" data-act="menu">Main menu</button></div>`);
   if (sc && sc.grade==='S' || reason==='sold' || reason==='retired') confetti();
 }
-function showGameOverOld(){
-  const p=P(), h=hist(), years=Object.values(S.history.years);
-  const peak = Math.max(...h.map(x=>x.valuation||0), p.valuation);
-  const sold=S.gameOver&&S.gameOver.reason==='sold';
-  openModal(`<div class="hd"><div class="k" style="color:var(--${sold?'good':'bad'})">${sold?'Exit':'Bankruptcy'}</div><h2>${sold?`${esc(p.name)} is sold to ${esc(S.gameOver.buyer)}`:`${esc(p.name)} has closed its doors`}</h2></div>
-    <div class="bd"><p class="muted">${sold?`Sale price ${fmtMoney(S.gameOver.price)}. Your share after debts: <b>${fmtMoney(S.gameOver.founderTake)}</b>.`:`After ${S.t} months the cash ran out for good. Every empire has a few of these in its past.`}</p>
-    <div class="kv"><div class="k">Months in business</div><div class="v">${S.t}</div>
-    <div class="k">Total revenue</div><div class="v">${fmtMoney(p.stats.cumRevenue)}</div>
-    <div class="k">Cumulative profit</div><div class="v ${signCls(p.stats.cumProfit)}">${fmtMoney(p.stats.cumProfit)}</div>
-    <div class="k">Peak valuation (last 5 yrs)</div><div class="v">${fmtMoney(peak)}</div>
-    <div class="k">Best month</div><div class="v">${p.stats.bestMonth?dateLabel(S,p.stats.bestMonth.t)+' · '+fmtMoney(p.stats.bestMonth.ni):'—'}</div>
-    <div class="k">Years active</div><div class="v">${years.length}</div></div></div>
-    <div class="ft"><button class="btn" data-act="close">Look around</button><button class="btn primary" data-act="menu">Main menu</button></div>`);
-}
-
 function showCrisis(){
   const p=P(), em=BE.emergencyOffer(S,p), rs=BE.rescueOffer(S,p), avail=Math.max(0,p.credit.limit-p.credit.drawn), ct=BE.creditTerms(S,p);
   const need = Math.max(0,-p.cash);
@@ -16510,7 +16516,7 @@ function dirStatus(region,task){ const p=P(), d=BE.dirOf(p,region); if (!d || !d
   if (!st) return {cls:'dim', icon:'…', text:'Starts at the end of this month.'};
   return {cls:st.did?'good':'dim', icon:st.did?'✓':'·', text:(st.did?`${d.name.split(' ')[0]} `:'')+st.text, when:dateLabel(S,st.t)}; }
 function directorsCard(){
-  const p=P(), ind=IND(), brand=BE.isBrand(S), pl=BE.priceLevel(S);
+  const p=P(), ind=IND(), brand=BE.isBrand(S);
   if (!BE.regionsOn(S)) return '';
   const info=BE.regionInfo(S,p), unit=brand?'markets':ind.loc+'s';
   const rows=info.map(r=>{
@@ -16766,7 +16772,15 @@ function sandboxStepHTML(){ const SB=BE.SANDBOX, sb=setup.sb;
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.28', title:'Balance: a fairer spread across industries', tag:'new', items:[
+  {v:'1.28.1', title:'Accessibility and tidy-up', tag:'new', items:[
+    'Screen readers can now name every slider, number box and dropdown in the game (about 70 controls were silent before), using the label you see beside it, or its table row and column.',
+    'Links inside text are underlined, so they no longer rely on colour alone. In every theme the link colour was too close to the text around it.',
+    'Locked R&D projects are no longer faded to the point of being hard to read. They keep their dashed border and "locked" tag.',
+    'Wide tables that scroll sideways can be scrolled with the keyboard: Tab to the table, then use the arrow keys.',
+    'The logo shape and symbol buttons in career setup now read out your initials along with the shape, the news ticker is announced as a region, and the newspaper page buttons stay readable in dark themes.',
+    'Under the hood: removed about 40 pieces of leftover code, with no change to how the game plays. Two new automatic checks (accessibility and code) now run with the other tests.',
+  ]},
+  {v:'1.28', title:'Balance: a fairer spread across industries', items:[
     'Difficulty ratings: every industry on the setup screen is now rated Easy, Medium or Hard, with a line on what makes it so. The hard ones warn you up front: apps, game studios and streaming must raise money and market from the first months, and car dealers and grocers run on thin margins.',
     'Industries are much more even. Ten years of sensible play used to leave a coffee chain worth about $3 million and a brokerage close to a billion. Now every industry lands roughly between $25 million and $350 million.',
     'Coffee shops: one café pays for a second sooner (cheaper build-outs), so the chain gets going in most games instead of stalling for years.',
@@ -17005,6 +17019,8 @@ const PATCH_NOTES = [
   {v:'0.1', title:'The core loop', items:['Open one location, set prices and staff, and play month by month.']},
 ];
 const PATCH_PLANNED = [
+  ['Report a problem', 'A button in Settings that opens a ready-made bug report with your game version and a summary of your company, so problems are easy to send.'],
+  ['Text size', 'A setting to make all text larger or smaller, separate from the compact and comfortable layouts.'],
   ['Industry guides', 'A short how-to for each industry on the setup screen: what to do in the first year, the usual traps, and a sample company a year in.'],
   ['Franchise saturation', 'Franchisees in the same city start competing with each other, so a chain of hundreds of franchises earns less per unit and owned stores matter more.'],
   ['Autosave history', 'Step back to any of the last few months from the Saves window, as well as January backups.'],
@@ -17125,8 +17141,8 @@ function brandGridsHTML(B,ctx,indId){
   const co=brandPreviewCo(B,indId), L=B.logo, X=`data-brctx="${ctx}"`;
   const suited=new Set(Object.keys(BE.LOGO_ICONS).filter(k=>BE.LOGO_ICONS[k].ind.includes(indId)));
   const icons=[null].concat(Object.keys(BE.LOGO_ICONS).sort((a,b)=>(suited.has(b)-suited.has(a))));
-  return `<div class="field"><label>Shape</label><div class="logo-grid">${BE.SHAPES.map(sh=>`<button class="lchoice ${L.shape===sh?'on':''}" data-br="shape" data-v="${sh}" ${X} data-tip="${SHAPE_NAMES[sh]}" aria-label="${SHAPE_NAMES[sh]}">${logoSVG(Object.assign({},co,{logo:Object.assign({},L,{shape:sh})}),40)}</button>`).join('')}</div></div>
-    <div class="field"><label>Symbol</label><div class="logo-grid">${icons.map(ic=>`<button class="lchoice ${L.icon===ic?'on':''}" data-br="icon" data-v="${ic||''}" ${X} data-tip="${ic?esc(BE.LOGO_ICONS[ic].name)+(suited.has(ic)?' (suits your industry)':''):'Your initials'}" aria-label="${ic?esc(BE.LOGO_ICONS[ic].name):'Initials'}">${logoSVG(Object.assign({},co,{logo:Object.assign({},L,{icon:ic})}),40)}</button>`).join('')}</div></div>
+  return `<div class="field"><label>Shape</label><div class="logo-grid">${BE.SHAPES.map(sh=>`<button class="lchoice ${L.shape===sh?'on':''}" data-br="shape" data-v="${sh}" ${X} data-tip="${SHAPE_NAMES[sh]}" aria-label="${SHAPE_NAMES[sh]}${L.icon?'':', '+esc(co.initials||'?')}"><span aria-hidden="true">${logoSVG(Object.assign({},co,{logo:Object.assign({},L,{shape:sh})}),40)}</span></button>`).join('')}</div></div>
+    <div class="field"><label>Symbol</label><div class="logo-grid">${icons.map(ic=>`<button class="lchoice ${L.icon===ic?'on':''}" data-br="icon" data-v="${ic||''}" ${X} data-tip="${ic?esc(BE.LOGO_ICONS[ic].name)+(suited.has(ic)?' (suits your industry)':''):'Your initials'}" aria-label="${ic?esc(BE.LOGO_ICONS[ic].name):'Initials, '+esc(co.initials||'?')}"><span aria-hidden="true">${logoSVG(Object.assign({},co,{logo:Object.assign({},L,{icon:ic})}),40)}</span></button>`).join('')}</div></div>
     <div class="field"><label>Style</label><div class="seg">${BE.LOGO_STYLES.map(st=>`<button class="${L.style===st?'on':''}" data-br="style" data-v="${st}" ${X}>${STYLE_NAMES[st]}</button>`).join('')}</div></div>
     <div class="field"><label>Colors</label><div class="swatches">${BE.COLORS.map(c=>`<button class="swatch ${B.color===c?'on':''}" style="background:${c}" data-br="color" data-v="${c}" ${X} aria-label="Main color ${c}"></button>`).join('')}
       <label class="colorpick" data-tip="Any main color"><input type="color" value="${B.color}" data-brf="color" ${X}> Custom</label></div>
@@ -17828,7 +17844,7 @@ function offerTour(){
     <div class="ft"><button class="btn" data-act="tour-no">No thanks</button><button class="btn primary" data-act="tour">Take the tour</button></div>`);
 }
 
-window.BE_UI = {get state(){return S;}, endMonth:doEndMonth, go, startWith(o){ S=BE.newGame(o); startPlaying(); }, useState(st){ S=st; startPlaying(); }, get sound(){ return {amb:!!SND.amb, ctx:SND.ctx&&SND.ctx.state}; }};   // useState: tests only
+window.BE_UI = {get state(){return S;}, endMonth:doEndMonth, go, startWith(o){ S=BE.newGame(o); startPlaying(); }, useState(st){ S=st; startPlaying(); }, get sound(){ return {amb:!!SND.amb, ctx:SND.ctx&&SND.ctx.state}; }, themes:()=>THEMES.map(t=>t.id), look(theme,mode){ Object.assign(SET,{theme,mode,followOS:false}); applySettings(); }};   // useState, themes, look: tests only (look does not save)
 applySettings();
 showMenu();
 })();

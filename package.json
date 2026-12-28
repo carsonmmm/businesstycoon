@@ -1,0 +1,14 @@
+{
+  "name": "business-empire",
+  "private": true,
+  "description": "Single-file business tycoon game. The game itself needs nothing installed; these tools are only for the checks in tests/.",
+  "scripts": {
+    "test": "for t in tests/*.js; do node $t || exit 1; done",
+    "lint": "node tests/lint.js",
+    "a11y": "node tests/a11y.js"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1",
+    "eslint": "^9.39.5"
+  }
+}

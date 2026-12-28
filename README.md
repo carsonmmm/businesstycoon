@@ -693,6 +693,24 @@ The "before" column was measured with the old bot, so it mixes the game changes 
 
 `tests/balance.js` and `tests/cities.js` now fail on regressions: bankruptcy and best-of-field bounds for the long coffee run, and no hometown where the balanced bot goes bankrupt in more than 2 of 6 games. `tests/industries.js` checks every industry has a rating and that five-year values stay within 60× of each other.
 
+### Update 1.28.1: accessibility and code checks
+
+Two free tools now run with the tests. Install them once with `npm install`; the game itself still needs nothing installed. Without them, the two tests print SKIPPED.
+
+- **`tests/a11y.js`** runs [axe-core](https://github.com/dequelabs/axe-core) in Chromium (Playwright) over the main menu, patch notes, every career-setup step, all 14 game screens in all 6 built-in themes in both light and dark, and the common windows. It fails on any serious or critical finding and on any colour-contrast failure. `--all` also lists moderate and minor notes, which never fail the test.
+- **`tests/lint.js`** runs ESLint on the game's two scripts: no undefined names, no unused variables, no duplicate keys, no unreachable code.
+
+The first runs found:
+
+- **Unlabelled controls (72 places).** Most sliders, number boxes and dropdowns sat next to a visible label that was not tied to them. `nameControls()` now runs in the same pass that wraps wide tables (after every render of `#main` and the window). It names each unlabelled control from what a sighted player reads: a `data-tip`, the field's `<label>`, the text just before it, its placeholder, the button it goes with ("Start a foundation: amount"), its table row and column, or the card title. Blank table headings get screen-reader-only text.
+- **Links told apart by colour only (every theme).** Links inside text are now underlined.
+- **Faded locked R&D cards** (`opacity:.55`) dropped text below 4.5:1. They keep the dashed border and "locked" tag at full strength.
+- **Sideways-scrolling tables** could not be reached by keyboard. When a table overflows, its wrapper gets `tabindex=0`, `role=region` and a name.
+- **Logo pickers**: names now include the initials drawn in the logo. The news ticker is a named region, the menu screen is a `main` landmark, and the newspaper page buttons keep their colours in dark themes.
+- **ESLint**: 43 findings, all leftovers: unused helpers (`strikeOn`, `unionWageFloor`, `celebMonthly`, `deltaPct`, an old game-over screen, an unused law-firm name list), unused locals, and a duplicate `rnd` key. Each was checked first in case it was a feature that never got wired in. None was. Seeded games before and after give byte-identical states (44 games × 48 months).
+
+`BE_UI.themes()` and `BE_UI.look(theme, mode)` were added for the sweep. They switch the look without saving it.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance
@@ -719,5 +737,19 @@ node tests/market.js              # index, IPO flow, cap table, corporate action
 
 ```bash
 node tests/challenge.js           # every scenario ends and scores, daily challenge is deterministic, retire and career summary
+```
+
+The last two need the dev tools (`npm install` once; the accessibility sweep also needs Playwright with Chromium). Without them they print SKIPPED.
+
+```bash
+node tests/lint.js                # ESLint on the game's scripts: undefined names, unused variables, duplicate keys
+```
+
+```bash
+node tests/a11y.js                # axe-core on the menu, setup, every screen in every theme (light and dark) and common windows
+```
+
+```bash
+npm test                          # everything above, stopping at the first failure
 ```
 The engine is the `<script id="engine">` block in `index.html`. It never touches the DOM, so the tests pull it out and run it in Node.

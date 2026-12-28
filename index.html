@@ -74,7 +74,7 @@ h2{font-size:20px} h3{font-size:15px} h4{font-size:13px;color:var(--muted);text-
 #ticker .track span{margin-right:48px}
 #ticker .track b{color:var(--text);font-weight:500}
 @keyframes tick{from{transform:translateX(0)}to{transform:translateX(-100%)}}
-#main{overflow:auto;padding:20px 24px 40px}
+#main{overflow:auto;padding:20px 24px 40px} #main::after{content:'';display:block;height:var(--tail,0px)}
 #main a{color:var(--accent);text-decoration:none} #main a:hover{text-decoration:underline} #main :is(p,.hint,li,.dim,td) > a{text-decoration:underline;text-underline-offset:2px;text-decoration-thickness:1px}
 
 /* Buttons */
@@ -13352,10 +13352,28 @@ function toggleCollapse(k,on){ const col=new Set(UIP.collapsed||[]); if (on==nul
 function renderScreen(){
   const main=$('#main'); const y=main.scrollTop;
   const f = {hq:renderHQ, ops:renderOps, locs:renderLocs, rnd:renderRnd, mkt:renderMkt, people:renderPeople, fin:renderFin, comp:renderComp, news:renderNews, markets:renderMarkets, firm:renderFirm, life:renderLife, history:renderHistory, holdings:renderHoldings}[screen];
-  main.innerHTML = W(withScreenAlerts(f())); decorateCards(main); if (screen==='hq') applyDashHide(main); fitTables(main); fitCharts(main); main.scrollTop=y;
+  main.innerHTML = W(withScreenAlerts(f())); decorateCards(main); if (screen==='hq') applyDashHide(main); fitTables(main); fitCharts(main);
   if (screen==='ops') updateOps();
   if (screen==='mkt') updateMkt();
+  main.scrollTop=y;   // only once the screen is complete: restoring it earlier let the live estimates grow above the view and push it down
+  holdClickedCard(main);
 }
+/* Keep the section the player just clicked in where it was on screen. A redraw can change what sits above it (an alert
+   clears, a project starts, a section folds up); without this the view seems to jump. When the page has become too short
+   to scroll that far (folding a long section near the bottom), a blank tail holds the place until it scrolls out of view. */
+let clickAnchor=null;
+const clickedCardKey=c=>{ const b=c && c.querySelector(':scope > h3 [data-collapse]'); return b ? b.dataset.collapse : null; };
+window.addEventListener('click',e=>{ const c=e.target.closest && e.target.closest('#main .card'); clickAnchor = c ? {key:clickedCardKey(c), top:c.getBoundingClientRect().top, t:performance.now()} : null; }, true);
+function holdClickedCard(main){
+  const a=clickAnchor; clickAnchor=null;
+  if (!a || !a.key || performance.now()-a.t>1500) return;
+  const b=[...main.querySelectorAll('[data-collapse]')].find(x=>x.dataset.collapse===a.key), c=b && b.closest('.card'); if (!c) return;
+  const want=main.scrollTop + c.getBoundingClientRect().top - a.top, max=main.scrollHeight-main.clientHeight;
+  if (want>max) main.style.setProperty('--tail', Math.ceil(want-max + (parseFloat(main.style.getPropertyValue('--tail'))||0))+'px');
+  main.scrollTop=want;
+}
+document.addEventListener('DOMContentLoaded',()=>{ const m=$('#main'); if (m) m.addEventListener('scroll',()=>{ const t=parseFloat(m.style.getPropertyValue('--tail'))||0;
+  if (t && m.scrollTop+m.clientHeight < m.scrollHeight-t) m.style.removeProperty('--tail'); }, {passive:true}); });
 /* Alerts that point at this screen show at its top, so a ! on the nav always has its explanation where it leads. */
 function withScreenAlerts(html){
   if (screen==='hq' || !S || S.gameOver) return html;
@@ -13365,7 +13383,7 @@ function withScreenAlerts(html){
   const m=html.match(/<div class="pagehead">[\s\S]*?<\/div><\/div>/);
   return m ? html.replace(m[0], m[0]+strip) : strip+html;
 }
-function go(id){ screen=id; $('#main').scrollTop=0; renderNav(); renderScreen(); }
+function go(id){ screen=id; const m=$('#main'); m.style.removeProperty('--tail'); m.scrollTop=0; renderNav(); renderScreen(); }
 
 /* ------------------------------ ALERTS ------------------------------ */
 let todoAll=false, histMore=0;
@@ -16772,7 +16790,12 @@ function sandboxStepHTML(){ const SB=BE.SANDBOX, sb=setup.sb;
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.28.1', title:'Accessibility and tidy-up', tag:'new', items:[
+  {v:'1.28.2', title:'Fix: the page jumping when you click', tag:'new', items:[
+    'Fixed: on the Operations screen, clicking almost anything in the lower half (insurance, quality checks, the bid team, folding a section) threw the page about 300px further down. The live estimates near the top were filled in after the page had put you back where you were, so they pushed everything down.',
+    'The section you click in now stays where it is on every screen, even when something above it changes. For example, starting an R&D project used to nudge the tree, and buying or donating on the Founder screen used to shift the page.',
+    'Folding a long section near the bottom of a screen keeps its title where you clicked instead of the page snapping upward. The blank space this leaves at the bottom goes away once you scroll up.',
+  ]},
+  {v:'1.28.1', title:'Accessibility and tidy-up', items:[
     'Screen readers can now name every slider, number box and dropdown in the game (about 70 controls were silent before), using the label you see beside it, or its table row and column.',
     'Links inside text are underlined, so they no longer rely on colour alone. In every theme the link colour was too close to the text around it.',
     'Locked R&D projects are no longer faded to the point of being hard to read. They keep their dashed border and "locked" tag.',
@@ -17019,6 +17042,7 @@ const PATCH_NOTES = [
   {v:'0.1', title:'The core loop', items:['Open one location, set prices and staff, and play month by month.']},
 ];
 const PATCH_PLANNED = [
+  ['Remember scroll position', 'Each screen remembers how far down you were, so switching to Finance and back to Operations returns you to the same spot.'],
   ['Report a problem', 'A button in Settings that opens a ready-made bug report with your game version and a summary of your company, so problems are easy to send.'],
   ['Text size', 'A setting to make all text larger or smaller, separate from the compact and comfortable layouts.'],
   ['Industry guides', 'A short how-to for each industry on the setup screen: what to do in the first year, the usual traps, and a sample company a year in.'],

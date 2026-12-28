@@ -711,6 +711,17 @@ The first runs found:
 
 `BE_UI.themes()` and `BE_UI.look(theme, mode)` were added for the sweep. They switch the look without saving it.
 
+### Update 1.28.2: the page jumping when you click
+
+**Cause.** `renderScreen()` saved `#main.scrollTop`, rebuilt the screen, and restored the scroll position before `updateOps()` filled in the Operations live estimates (`#ops-est`, about 300px). The estimates then grew above the view, and Chrome's scroll anchoring (`overflow-anchor:auto`) moved the view down by the same amount to keep the visible content still. As a result, every click below the estimates on Operations landed about 293px further down. `tests/scroll.js` reproduced it: 17 jumps on 1.28.1.
+
+**Fix.**
+- The scroll position is restored only after the screen is complete, including `updateOps()` and `updateMkt()`.
+- `holdClickedCard()` keeps the clicked section where it was. A capture-phase click listener records the section's key and its position on screen. After a redraw, the scroll is adjusted so that section sits in the same place, even when content above it changes (a project starts, an alert clears).
+- When folding a long section near the bottom leaves the page too short to scroll that far, a blank tail (`#main::after`, height `--tail`) holds the place. It is removed once it scrolls out of view, and whenever you switch screens.
+
+`tests/scroll.js` scrolls nine screens halfway down, clicks up to 14 buttons inside sections on each (with a fresh copy of the company each time), and fails if the clicked section moves more than 8px on screen. It needs Playwright and prints SKIPPED without it.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance
@@ -743,6 +754,10 @@ The last two need the dev tools (`npm install` once; the accessibility sweep als
 
 ```bash
 node tests/lint.js                # ESLint on the game's scripts: undefined names, unused variables, duplicate keys
+```
+
+```bash
+node tests/scroll.js              # clicking inside a section never makes the page jump (needs Playwright)
 ```
 
 ```bash

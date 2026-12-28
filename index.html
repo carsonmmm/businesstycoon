@@ -4074,7 +4074,7 @@ function simulateStores(s){
   const byCity={};
   for (const c of s.companies){ if(!c.alive) continue;
     for (const loc of c.locations) if (loc.status==='open') (byCity[loc.cityId] ||= []).push({c,loc});
-    for (const u of frUnits(c)) if (u.status==='open') (byCity[u.cityId] ||= []).push({c,loc:u}); }
+    for (const u of frUnits(c)) if (u.status==='open') (byCity[u.cityId] ||= []).push({c,loc:u,fr:true}); }
   const menu={}, tdem={};
   for (const c of s.companies) if (c.alive){ menu[c.id]=menuFx(s,c); tdem[c.id]=techFx(s,c).demand; }
   const res = {cities:{}, locs:{}};
@@ -4095,7 +4095,7 @@ function simulateStores(s){
       en.fx = mgrFx(s,c,loc); en.F = F;
       // trucks feel the seasons harder than restaurants
       const sf = F.season!==1 ? 1+(seasonMult(s)-1)*(F.season-1) : 1;
-      const lf = site.traffic*F.traffic*loc.ramp*(loc.popup?loc.popup.buzz:1)*(0.85+0.3*loc.sat/100)*(0.85+0.15*loc.condition)*en.fx.sales*sf;
+      const lf = site.traffic*F.traffic*loc.ramp*(loc.popup?loc.popup.buzz:1)*(0.85+0.3*loc.sat/100)*(0.85+0.15*loc.condition)*en.fx.sales*sf*(en.fr?frSaturation(s,c,cityId):1);
       // beyond what the quality justifies, customers balk: a soft ceiling on pricing power
       const over = pi/Math.pow(tierQ(s,c)*(loc.fq||1)*F.q,0.8) - 1.1, balk = over>0 ? Math.exp(-2.5*over) : 1;
       en.pi=pi; en.A = Math.pow(q,E.a)*Math.pow(b,E.b)*Math.pow(lf,E.c)*Math.pow(1/pi,eEff)*balk*modMult(s,'attract',cityId,c.id,loc.id)*gradeMult(loc)*rideMult(s,loc)*(1+menu[c.id].draw)*tdem[c.id]*(c.target?segAttract(s,c,cityId):1)*(loc.hours?hoursFx(s,loc).draw:1)*rvAttract(loc)*celebMult(s,c);
@@ -4860,7 +4860,7 @@ function runRivals(s,m,ctx){
     rivalSignature(s,r,ctx,monthlyCost);
     // expansion: same build costs as the player, paid from real cash, in the city the personality wants
     const rfmt=rFmt(ind,r.personality);
-    const tc = isBrand(s) ? null : rivalTargetCity(s,r);
+    let tc = isBrand(s) ? null : rivalTargetCity(s,r); if (tc && pactBlocks(s,r,tc)) tc=null;   // a city pact keeps an ally out
     const build = !tc ? 0 : ind.id==='coffee' ? ind.site.buildout*(0.7+0.3*CITY[tc].rent)*priceLevel(s) : siteBuildCost(s,tc,rSites(ind,r.personality)[0],rfmt,r);
     const building = r.locations.some(l=>l.status==='building');
     const avgLocProfit = openLocs(r).length ? sum(openLocs(r).map(l=>(l.last&&l.last.profit)||0))/openLocs(r).length : 0;
@@ -5608,6 +5608,14 @@ function isApp(s){ return IND(s).model==='users'; }   // app studios and game st
 function appWord(s){ return IND(s).appWord||'app'; }
 function hqOf(c){ return c.locations.find(l=>l.hq) || c.locations[0]; }
 function frUnits(c){ return c.franchises || []; }
+// Franchise saturation: past a city's natural room for franchised units (about one per 1.2 million people, at least two),
+// franchisees start taking customers from each other. Each one sells less, so their profits and happiness slip. Owned
+// stores are not affected: they are run as one network and placed so they do not cannibalize each other.
+function frRoom(cityId){ const c=CITY[cityId]; return Math.max(2, Math.round((c?c.pop:3)/1.2)); }
+function frSaturation(s,c,cityId){ const n=frUnits(c).filter(u=>u.status==='open' && u.cityId===cityId).length, room=frRoom(cityId);
+  return n>room ? Math.pow(room/n, 0.45) : 1; }
+function frCrowded(s,c){ const by={}; for (const u of openFr(c)) by[u.cityId]=(by[u.cityId]||0)+1;
+  return Object.keys(by).map(id=>({cityId:id, n:by[id], room:frRoom(id), mult:frSaturation(s,c,id)})).filter(x=>x.n>x.room).sort((a,b)=>a.mult-b.mult); }
 function openFr(c){ return frUnits(c).filter(u=>u.status==='open'); }
 function storeProducts(s,c){ return IND(s).products.filter(p=>c.products[p.id] && !p.grocery); }
 function productUnlocked(c,p){ return !p.req || hasTech(c,p.req); }
@@ -5671,6 +5679,7 @@ function openLocation(s,cityId,siteKey,opts={}){
     ad.local=(ad.local||0)+camp*0.5; ad.social=(ad.social||0)+camp*0.3; ad.influencer=(ad.influencer||0)+camp*0.2; }
   addNews(s, newCity? `${p.name} expands to ${CITY[cityId].name}: a new ${locKind(s,loc)} opens in ${opt.months} month${opt.months>1?'s':''}.`
     : `${p.name} signs a lease for another ${IND(s).loc} in ${CITY[cityId].name}.`, 'player', newCity);
+  if (p.pacts && p.pacts.length) pactCheck(s,cityId);
   return {ok:true, loc, late};
 }
 // Player location actions. Capital spending moves cash into equipment (no profit impact); penalties and write-offs hit profit now.
@@ -10544,7 +10553,28 @@ function offerTruce(s){ const p=player(s), W=p.war, r=warRival(s,p); if (!W||!r)
   const pr=clamp(0.15+W.months*0.06+(r.cash<0?0.3:0)+((r.rel??0)>0?0.1:0)-(r.personality==='discounter'?0.1:0),0.05,0.85);
   if (chance(s,pr)){ endPriceWar(s,'truce'); return {ok:true, msg:`${r.name} agrees to a quiet truce. Prices drift back up.`}; }
   r.rel=(r.rel??0)-3; return {ok:true, msg:`${r.name} says no. The war goes on.`}; }
+// Alliances: ask a friendly rival to fight the attacker with you. A rival that also sells in the city, likes you and is not
+// the attacker's friend is the likeliest to say yes. Together you outlast the attacker sooner, and when the war ends you
+// split the city: for two years neither of you opens new locations on the other's side of town (they keep to their
+// existing ones there; you can still open where you like, but breaking the pact sours them).
+function allyCands(s){ const p=player(s), W=p.war; if (!W) return [];
+  return s.companies.filter(c=>c!==p && c.alive && c.ai && c.id!==W.rid).map(c=>{ const here=openLocs(c).some(l=>l.cityId===W.cityId), rel=c.rel??0;
+    const pr=clamp(0.1+rel/150+(here?0.25:0)-(c.personality==='shark'?0.15:0)-(W.allyAsked&&W.allyAsked.includes(c.id)?1:0),0,0.85);
+    return {c, here, rel, chance:pr}; }).filter(x=>x.rel>=0 || x.here).sort((a,b)=>b.chance-a.chance).slice(0,4); }
+function askAlly(s,rid){ const p=player(s), W=p.war; if (!W) return {ok:false, why:'No price war'}; if (W.ally) return {ok:false, why:'You already have an ally'};
+  const x=allyCands(s).find(a=>a.c.id===rid); if (!x) return {ok:false, why:'That rival will not join'};
+  (W.allyAsked ||= []).push(rid);
+  if (!chance(s,x.chance)){ x.c.rel=(x.c.rel??0)-2; return {ok:true, msg:`${x.c.name} would rather stay out of it.`}; }
+  W.ally=rid; x.c.rel=clamp((x.c.rel??0)+8,-100,100); const att=warRival(s,p); if (att) att.rel=(att.rel??0)-6;
+  addNews(s,`${x.c.name} joins ${p.name} against ${att?att.name:'the discounter'} in ${CITY[W.cityId].name}.`,'player',true);
+  return {ok:true, msg:`${x.c.name} joins you. Together you will outlast them sooner, and you will split ${CITY[W.cityId].name} when it ends.`}; }
+function pactOf(s,rid,cityId){ const p=player(s); return (p.pacts||[]).find(x=>x.rid===rid && x.cityId===cityId && x.until>s.t) || null; }
+function pactBlocks(s,r,cityId){ return !!pactOf(s,r.id,cityId); }
+function pactCheck(s,cityId){ const p=player(s); for (const x of (p.pacts||[])) if (x.cityId===cityId && x.until>s.t){ const r=s.companies.find(c=>c.id===x.rid);
+  if (r && r.alive){ r.rel=clamp((r.rel??0)-25,-100,100); x.until=s.t; addNews(s,`${r.name} accuses ${p.name} of breaking their pact in ${CITY[cityId].name}.`,'rival',true,r.id); } } }
 function endPriceWar(s,how,ctx){ const p=player(s), W=p.war, r=warRival(s,p); if (!W) return;
+  if (W.ally && how!=='fizzle'){ const a=s.companies.find(c=>c.id===W.ally && c.alive); if (a){ (p.pacts ||= []).push({rid:a.id, cityId:W.cityId, until:s.t+24}); p.pacts=p.pacts.filter(x=>x.until>s.t).slice(-6);
+    addMod(s,{kind:'attract', companyId:a.id, cityId:W.cityId, mult:1.03, months:6, label:'Ally in the price war'}); a.rel=clamp((a.rel??0)+6,-100,100); } }
   const won = how==='rival' && W.resp!=='ignore';
   if (won){ p.rep=clamp(p.rep+2,0,100); addMod(s,{kind:'attract', companyId:p.id, cityId:W.cityId, mult:1.04, months:6, label:'Won the price war'}); }
   if (how==='surrender' && r) addMod(s,{kind:'attract', companyId:r.id, cityId:W.cityId, mult:1.05, months:6, label:'Price war winner'});
@@ -10563,7 +10593,8 @@ function warMonth(s,ctx){ const p=player(s); if (!p.alive) return;
     addMod(s,{kind:'attract', companyId:p.id, cityId:W.cityId, mult:1+W.cut*1.3, months:1, label:'Matching discounts'}); }
   else if (W.resp==='quality') addMod(s,{kind:'attract', companyId:p.id, cityId:W.cityId, mult:1+W.cut*0.75, months:1, label:'Quality push'});
   const h=r.hist||[], ni=h.slice(-3).map(x=>x.ni||0), losing=ni.length>=2 && ni.every(v=>v<0);
-  const give=clamp(0.04*W.months+(losing?0.18:0)+(r.cash<0?0.3:0)+(W.resp==='match'?0.06:W.resp==='quality'?0.04:-0.02),0,0.85);
+  if (W.ally){ const a=s.companies.find(c=>c.id===W.ally && c.alive); if (a) addMod(s,{kind:'attract', companyId:a.id, cityId:W.cityId, mult:1+W.cut*0.9, months:1, label:'Fighting the price war'}); else W.ally=null; }
+  const give=clamp(0.04*W.months+(losing?0.18:0)+(r.cash<0?0.3:0)+(W.resp==='match'?0.06:W.resp==='quality'?0.04:-0.02)+(W.ally?0.12:0),0,0.85);
   if (W.months>=10 || (W.months>=2 && chance(s,give))) endPriceWar(s,'rival',ctx); }
 
 /* ------------------------------ CITY HALL --------------------------- */
@@ -11330,15 +11361,21 @@ function boardOk(s,amount){ const p=player(s); if (!p.pub) return true; return p
 // or the founder can pay personally (the shares become the founder's).
 const ANGEL_PREMIUM = 1.25;
 function isAngel(iv){ return !!iv && /Angel|Pre-seed/.test(iv.round||'') && iv.pct>0.0005; }
-function angelOf(s,i){ const iv=player(s).cap.investors[+i]; return isAngel(iv) ? iv : null; }
+// Venture investors (Seed, Series A to C, growth rounds, secondary buyers) can be bought out too, but they drive a harder
+// bargain: a bigger premium, at least 1.5 times their money back, and 18 months before they will talk. Their board seats go with them.
+function isVenture(iv){ return !!iv && iv.pct>0.0005 && !isAngel(iv) && !/IPO|Rescue|Merger/.test(iv.round||''); }
+function isBuyable(iv){ return isAngel(iv) || isVenture(iv); }
+function buyPremium(iv){ const r=(iv&&iv.round)||''; return isAngel(iv) ? ANGEL_PREMIUM : /Seed/.test(r) ? 1.4 : /Series A/.test(r) ? 1.5 : /Series B/.test(r) ? 1.6 : /Secondary/.test(r) ? 1.3 : 1.7; }
+function angelOf(s,i){ const iv=player(s).cap.investors[+i]; return isBuyable(iv) ? iv : null; }
 function angelPrice(s,i,frac){ const p=player(s), iv=angelOf(s,i); if (!iv) return 0; frac=frac===0.5?0.5:1;
   const paid=iv.amount || iv.pct*1.5e6*priceLevel(s);   // starting angels put in no recorded cash: they value the round at $1.5M
-  const fair=iv.pct*Math.max(0,p.valuation)*ANGEL_PREMIUM, floor=paid*1.2;
+  const fair=iv.pct*Math.max(0,p.valuation)*buyPremium(iv), floor=paid*(isAngel(iv)?1.2:1.5);
   return Math.max(10000, Math.round(Math.max(fair,floor)*frac/1000)*1000); }
 function angelBuyWhy(s,i,frac,who){ const p=player(s), iv=angelOf(s,i);
-  if (!iv) return 'That investor is not an angel';
-  if (p.pub) return 'Public now: angels sell on the stock exchange';
-  if (iv.t!=null && iv.amount && s.t-iv.t<12) return `${iv.name.replace(/ \(angel\)$/,'')} wants to see a year of growth first (${dateLabel(s,iv.t+12)})`;
+  if (!iv) return 'That investor will not sell';
+  if (p.pub) return 'Public now: investors sell on the stock exchange';
+  const wait=isAngel(iv)?12:18;
+  if (iv.t!=null && iv.amount && s.t-iv.t<wait) return `${iv.name.replace(/ \(angel\)$/,'')} wants to see ${wait===12?'a year':'18 months'} of growth first (${dateLabel(s,iv.t+wait)})`;
   const price=angelPrice(s,i,frac);
   if (who==='me'){ if (s.founder.cash<price) return `You have ${fmtMoney(s.founder.cash)} of your own`; }
   else if (p.cash<price) return 'The company does not have the cash';
@@ -11352,7 +11389,8 @@ function buyOutAngel(s,i,frac,who){ const p=player(s), why=angelBuyWhy(s,i,frac,
     const k=1/(1-part); p.cap.founder*=k; p.cap.options*=k; for (const x of p.cap.investors) if (x!==iv) x.pct*=k; }
   iv.pct = who==='me' ? iv.pct-part : (iv.pct-part)/(1-part);
   if (frac===1 || iv.pct<0.0005) p.cap.investors=p.cap.investors.filter(x=>x!==iv);
-  (p.angelBuys ||= []).push({name:nm, t:s.t, pct:part, price, who});
+  (p.angelBuys ||= []).push({name:nm, t:s.t, pct:part, price, who, round:iv.round});
+  if (!isAngel(iv) && p.board) syncBoard(s);   // a venture investor's director leaves with the shares
   addNews(s,`${p.name}'s founder buys out ${frac===1?'':'half of '}${poss(nm)} stake for ${fmtMoney(price)}.`,'player',false);
   return {ok:true, msg:`${frac===1?'Bought out':'Bought half of'} ${poss(nm)} ${fmtPct(part,1)} for ${fmtMoney(price)}${who==='me'?' of your own money':''}. You now own ${fmtPct(p.cap.founder,1)}.`}; }
 function buyback(s,amount){
@@ -11401,6 +11439,28 @@ function sellFounderShares(s,frac){
   addNews(s,`${p.founder==='You'?'The founder of '+p.name:p.founder} sells ${fmtNum(n)} shares worth ${fmtMoney(cash)}.`,'market',frac>0.1);
   return {ok:true, msg:`Sold ${fmtNum(n)} shares for ${fmtMoney(cash)} into your personal account.`};
 }
+// ---- secondary sales ----
+// Before an IPO the founder can sell some shares to a new investor: cash in your pocket, no new shares, so the company is
+// not diluted. Buyers want a discount for shares they cannot sell easily, and a board may read a big sale as a lack of faith.
+const SECONDARY_BUYERS = ['Harborview Secondaries','Lantern Partners','Northgate Capital','Kestrel Growth','Bluewater Family Office','Summit Ridge Holdings'];
+function secondaryTerms(s,frac){ const p=player(s); frac=clamp(+frac||0.1,0.05,0.25); const pct=p.cap.founder*frac;
+  const disc = 0.80 + Math.min(0.1, stageReached(s)*0.025);   // bigger companies sell closer to full value
+  return {frac, pct, disc, price:Math.round(pct*Math.max(0,p.valuation)*disc/1000)*1000}; }
+function secondaryWhy(s){ const p=player(s);
+  if (p.pub) return 'Public now: sell shares on the stock exchange instead';
+  if (stageReached(s)<1 || p.valuation<3e6*priceLevel(s)) return 'Buyers look for companies worth at least '+fmtMoney(3e6*priceLevel(s));
+  if (s.t-(p.secT??-99)<12) return `One sale a year: next in ${dateLabel(s,p.secT+12)}`;
+  if (p.cap.founder<0.2) return 'You own too little to sell more';
+  return null; }
+function secondarySale(s,frac){ const p=player(s), why=secondaryWhy(s); if (why) return {ok:false, why};
+  const T=secondaryTerms(s,frac); if (T.price<10000) return {ok:false, why:'Too small to interest a buyer'};
+  const name=pick(s,SECONDARY_BUYERS);
+  p.cap.founder-=T.pct; const ex=p.cap.investors.find(x=>x.name===name && /Secondary/.test(x.round||''));
+  if (ex){ ex.pct+=T.pct; ex.amount=(ex.amount||0)+T.price; } else p.cap.investors.push({name, round:'Secondary', pct:T.pct, amount:T.price, t:s.t});
+  s.founder.cash+=T.price; p.secT=s.t; (p.secLog ||= []).unshift({t:s.t, pct:T.pct, price:T.price, name}); p.secLog=p.secLog.slice(0,6);
+  if (p.board){ const B=p.board; for (const m of B.members||[]) if (m.conf!=null) m.conf=clamp(m.conf-Math.round(T.frac*30),0,100); syncBoard(s); }
+  addNews(s,`${p.founder&&p.founder!=='You'?p.founder:'The founder of '+p.name} sells ${fmtPct(T.pct,1)} of ${p.name} to ${name} for ${fmtMoney(T.price)}.`,'player',T.frac>=0.15);
+  return {ok:true, msg:`Sold ${fmtPct(T.pct,1)} of the company to ${name} for ${fmtMoney(T.price)}, paid into your own account. You now own ${fmtPct(p.cap.founder,1)}.`}; }
 // ---- hostile takeovers ----
 function hostileCheck(s){
   const p=player(s); if (!p.pub || p.pub.poison || s.gameOver || s.pendingDecisions.some(d=>d.id==='hostile_bid')) return;
@@ -12809,7 +12869,8 @@ return {FOUNDER_TRAITS, FOUNDER_AGES, FOUNDER_PRESETS, founderTraitOn, bgAllowed
   TRAITS, RATING_KEYS, RATING_NAMES, EXEC_ROLES, EXEC_IDS, BENEFITS, RATINGS, avgR, mgrFx, effRatings, cultureParts, quitRate,
   benefitCost, mgrMarketSalary, execMarketSalary, interview, recruitSearch, hireManager, hireExec, fireManager, fireExec, giveRaise,
   PACK_TAG, SAVE_VERSION, lzPack, lzUnpack, packSave, unpackSave, fillNewProducts, weightedPick,
-  ANGEL_PREMIUM, isAngel, angelOf, angelPrice, angelBuyWhy, buyOutAngel,
+  ANGEL_PREMIUM, isAngel, isVenture, isBuyable, buyPremium, angelOf, angelPrice, angelBuyWhy, buyOutAngel, secondaryTerms, secondaryWhy, secondarySale,
+  frRoom, frSaturation, frCrowded, allyCands, askAlly, pactOf, pactCheck,
   SIS_PRICE, SIS_FOCUS, sisOf, sisUnitCost, sisUnitRev, sisSetup, sisUnitName, sisMaxUnits, sisWhy, startSister, sisOpenWhy, sisOpenUnit, sisCloseUnit, setSister, sisExec, sisMgrCost, sisValue, sisMonth, sellSister, sisToDivision,
   DIV_ECON, DIV_STRATS, holdingsOn, divSeed, divValue, divisionsValue, divTargets, buyDivision, startDivision, divOf, presCands, hirePresident, setDivStrategy, fundDivision, sellDivision,
   CEO_TRAITS, ceoOf, ceoFx, successionReady, successionOptions, handOver,
@@ -14428,6 +14489,7 @@ function renderFranchise(){
       <div class="k">Franchise revenue last month</div><div class="v">${fmtMoney(r&&r.revByProduct?r.revByProduct.franchise||0:0)} <span class="dim">incl. fees</span></div>
       <div class="k">${T('Average operator quality','100 = as good as your own stores.')}</div><div class="v">${units.length?Math.round(sum(units.map(u=>u.fq))/units.length*100):'—'}</div>
       <div class="k">${T('Owner happiness','How your franchisees feel about the deal, 0 to 100. It follows their profit compared with your own stores, the royalty and the support you give. Happy owners bring in new applicants and buy more units; unhappy ones walk away.')}</div><div class="v">${hap==null?'—':happyCell(hap)}</div>
+      <div class="k">${T('Crowded cities','Past about one franchise per 1.2 million people, franchisees in the same city take customers from each other: each sells less. Your own stores are not affected.')}</div><div class="v">${(()=>{ const cr=BE.frCrowded(S,p); return cr.length?`<span class="warn">${cr.length}</span> · ${cr.slice(0,3).map(x=>`${esc(BE.CITY[x.cityId].name)} ${x.n}/${x.room} (−${Math.round((1-x.mult)*100)}%)`).join(', ')}`:'none'; })()}</div>
       <div class="k">Area developers</div><div class="v">${f.areas.length?`${f.areas.length} active · ${sum(f.areas.map(a=>a.left))} units to come`:'none'}</div>
       <div class="k">Support costs</div><div class="v">${sc.center+sc.consultants?fmtMoney(sc.center+sc.consultants)+'/mo':'none'}</div></div>
       <p class="hint">Franchised units carry your brand: their customers count toward your market share and their satisfaction toward your reputation, but their sales and costs are theirs.</p></div>`;
@@ -14435,7 +14497,7 @@ function renderFranchise(){
   const appCard = (f.review || apps.length) ? `<div class="sp"></div><div class="card"><h3>Applicants<span class="r">${apps.length} waiting</span></h3>
     ${typeof delegNote==='function'?delegNote('coo','frscreen','franchise screening'):''}
     ${apps.length?`<div class="tbl-scroll"><table><thead><tr><th>Applicant</th><th>Where</th><th>Deal</th><th class="n">${T('Experience','Years running restaurants, shops or gyms before. More experience usually means a better operator.')}</th><th class="n">${T('Quality','Expected operator quality vs. your own stores (100).')}</th><th class="n">Fee</th><th class="n">Answer by</th><th></th></tr></thead><tbody>
-      ${apps.map(a=>`<tr><td><b>${esc(a.owner)}</b></td><td>${esc(BE.CITY[a.cityId].name)}</td><td>${a.kind==='area'?`<span class="pill info">area: ${a.n} ${esc(ind.locs)}</span> <span class="dim">${esc(a.region)}</span>`:'single unit'}</td>
+      ${apps.map(a=>`<tr><td><b>${esc(a.owner)}</b></td><td>${esc(BE.CITY[a.cityId].name)}${BE.frUnits(p).filter(u=>u.cityId===a.cityId&&u.status!=='closed').length>=BE.frRoom(a.cityId)?' <span class="pill warn" data-tip="This city already has as many franchises as it can carry. Another one takes sales from the rest.">crowded</span>':''}</td><td>${a.kind==='area'?`<span class="pill info">area: ${a.n} ${esc(ind.locs)}</span> <span class="dim">${esc(a.region)}</span>`:'single unit'}</td>
         <td class="n">${a.exp} yr</td><td class="n ${a.fq<0.85?'bad':a.fq>=1?'good':''}">${Math.round(a.fq*100)}</td><td class="n">${fmtMoney(BE.frFee(S,p,a))}</td><td class="n">${dateLabel(S,a.expires-1)}</td>
         <td class="n" style="white-space:nowrap"><button class="btn sm primary" data-frapp="${a.id}" data-frans="yes">Sign</button> <button class="btn sm ghost" data-frapp="${a.id}" data-frans="no">Decline</button></td></tr>`).join('')}
       </tbody></table></div>`:`<p class="muted">${f.on?'No one is waiting. New applicants arrive at the end of each month.':'The program is closed, so no one is applying.'}</p>`}</div>` : '';
@@ -14852,11 +14914,14 @@ function warCard(){
       <div class="k">${T('Discounts so far','What matching their prices has cost you in lost margin.')}</div><div class="v">${fmtMoney(W.paid||0)}${W.resp==='match'?` <span class="dim">(about ${fmtMoney(mo)}/mo)</span>`:''}</div></div>
     <div class="row between" style="align-items:center;margin:10px 0 6px;flex-wrap:wrap;gap:8px"><span>Your answer</span><div class="seg">${resp}</div></div>
     <p class="hint">${esc(W.resp?BE.WAR_RESP[W.resp].desc:'Pick an answer.')}</p>
+    ${(()=>{ if (W.ally){ const a=S.companies.find(c=>c.id===W.ally); return `<p class="hint"><b>Ally:</b> ${esc(a?a.name:'?')} is fighting with you. When the war ends, you split ${esc(BE.CITY[W.cityId].name)}: for two years neither of you opens new locations there.</p>`; }
+      const cs=BE.allyCands(S); return cs.length?`<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><span>${T('Ask an ally','A friendly rival can fight with you. Rivals that also sell in this city and like you are likeliest to say yes. You split the city afterwards: two years with no new locations there for either of you.')}</span>${cs.map(x=>`<button class="btn sm" data-pwar="ally" data-v="${x.c.id}" ${x.chance<=0?'disabled':''} data-tip="${esc(BE.relLabel(x.rel))}${x.here?', also in this city':''} · about ${Math.round(x.chance*100)}% likely">${esc(x.c.name)}</button>`).join('')}</div>`:''; })()}
     <div class="row" style="gap:8px"><button class="btn sm" data-pwar="truce" data-tip="Ask for a quiet truce. More likely the longer it drags on and the worse they are hurting.">Offer a truce</button>
       <button class="btn sm" data-pwar="surrender" data-tip="Stop fighting now. They keep a small edge in this city for a while.">Stand down</button></div></div>`;
 }
 function warAction(d){ if (d.pwar==='resp'){ const W=P().war; if (d.v==='quality'&&W&&!W.quality) return askConfirm('Out-quality them?',`${fmtMoney(BE.warQualityCost(S,P(),W.cityId))} now on service, training and freshness in ${BE.CITY[W.cityId].name}.`,()=>actR(BE.setWarResponse(S,'quality')),'Spend it'); return actR(BE.setWarResponse(S,d.v)); }
   if (d.pwar==='truce') return actR(BE.offerTruce(S));
+  if (d.pwar==='ally') return actR(BE.askAlly(S,d.v));
   if (d.pwar==='surrender') return askConfirm('Stand down?','You stop fighting. They keep a small edge in this city for six months.',()=>{ BE.endPriceWar(S,'surrender'); afterAction('You stand down.'); },'Stand down'); }
 function hallCard(){
   if (BE.isBrand(S)) return ''; const p=P(), H=BE.hallState(p), cities=[...new Set(p.locations.map(l=>l.cityId))]; if (!cities.length) return '';
@@ -15534,9 +15599,25 @@ function finOwnership(){
   const colors=['var(--accent)','var(--c-purple)','var(--c-amber)','var(--c-green)','var(--c-pink)','var(--c-blue)'];
   return `<div class="card"><h3>Ownership</h3>
     <div class="row" style="gap:16px;align-items:center">${donut({slices:rows.map((r,i)=>({name:r[0],value:r[1]*Math.max(val,1),color:colors[i%colors.length]})),size:120,center:fmtPct(cap.founder,0)})}
-      <div style="flex:1;min-width:230px"><table><tbody>${rows.map((r,i)=>`<tr><td><span class="dot" style="background:${colors[i%colors.length]}"></span>${esc(r[0])}</td><td class="n">${fmtPct(r[1],1)}</td><td class="n dim">${fmtMoney(r[1]*Math.max(0,val))}</td>${r[2]!=null&&BE.isAngel(cap.investors[r[2]])&&!p.pub?`<td class="n"><button class="btn sm" style="white-space:nowrap" data-angel="open" data-i="${r[2]}" data-tip="Buy back this angel's shares, with company cash or your own money.">Buy out</button></td>`:'<td></td>'}</tr>`).join('')}</tbody></table></div></div>
-    <div class="kv" style="margin-top:12px"><div class="k">${T('Your net worth','Your stake times the company valuation. This is your score.')}</div><div class="v"><b>${fmtMoney(cap.founder*Math.max(0,val))}</b></div></div></div>`;
+      <div style="flex:1;min-width:230px"><table><tbody>${rows.map((r,i)=>`<tr><td><span class="dot" style="background:${colors[i%colors.length]}"></span>${esc(r[0])}</td><td class="n">${fmtPct(r[1],1)}</td><td class="n dim">${fmtMoney(r[1]*Math.max(0,val))}</td>${r[2]!=null&&BE.isBuyable(cap.investors[r[2]])&&!p.pub?`<td class="n"><button class="btn sm" style="white-space:nowrap" data-angel="open" data-i="${r[2]}" data-tip="${BE.isAngel(cap.investors[r[2]])?'Buy back this angel\'s shares, with company cash or your own money.':'Buy back this investor\'s shares. Venture investors want a bigger premium, and their board seat goes with them.'}">Buy out</button></td>`:'<td></td>'}</tr>`).join('')}</tbody></table></div></div>
+    <div class="kv" style="margin-top:12px"><div class="k">${T('Your net worth','Your stake times the company valuation. This is your score.')}</div><div class="v"><b>${fmtMoney(cap.founder*Math.max(0,val))}</b></div></div>
+    ${!p.pub?(()=>{ const why=BE.secondaryWhy(S); return `<div class="row between" style="align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap"><span class="hint" style="margin:0">${why?esc(why)+'.':'Sell some of your own shares to a new investor: cash for you, no dilution.'}</span><button class="btn sm" data-sec="open" ${why?'disabled':''}>Sell some shares</button></div>`; })():''}</div>`;
 }
+let secFrac=0.1;
+function showSecondary(){ const p=P(), T2=BE.secondaryTerms(S,secFrac), why=BE.secondaryWhy(S);
+  openModal(`<div class="hd"><div class="k">Ownership</div><h2>Sell some of your shares</h2></div><div class="bd">
+    <p style="margin-top:0">A secondary sale: a new investor buys part of <b>your</b> stake. The money goes into your own account, and the company issues no new shares, so nobody else is diluted. Buyers want a discount for shares they cannot sell easily, and a board may read a big sale as a lack of faith.</p>
+    <div class="sisopt"><div class="row between" style="align-items:center;gap:8px"><b>How much of your stake</b><span class="seg">${[0.05,0.1,0.15,0.25].map(f=>`<button class="${secFrac===f?'on':''}" data-sec="frac" data-v="${f}">${Math.round(f*100)}%</button>`).join('')}</span></div></div>
+    <div class="kv"><div class="k">Shares sold</div><div class="v">${fmtPct(T2.pct,1)} of the company</div>
+      <div class="k">${T('Discount','Private shares sell below the valuation: a buyer cannot resell them until an IPO or a sale.')}</div><div class="v">${fmtPct(1-T2.disc,0)} below ${fmtMoney(T2.pct*Math.max(0,p.valuation))}</div>
+      <div class="k">You receive</div><div class="v"><b>${fmtMoney(T2.price)}</b></div>
+      <div class="k">Your stake after</div><div class="v">${fmtPct(p.cap.founder,1)} → <b>${fmtPct(p.cap.founder-T2.pct,1)}</b></div></div>
+    ${T2.pct>=0.05?'<p class="hint">A buyer with 5% or more takes a board seat.</p>':''}${why?`<p class="warn" style="margin-bottom:0">${esc(why)}.</p>`:''}
+  </div><div class="ft"><button class="btn" data-act="close">Not now</button><button class="btn primary" data-sec="sell" ${why?'disabled':''}>Sell for ${fmtMoney(T2.price)}</button></div>`,{closable:true}); }
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-sec]'); if (!b) return;
+  if (b.dataset.sec==='open'){ secFrac=0.1; showSecondary(); return; }
+  if (b.dataset.sec==='frac'){ secFrac=+b.dataset.v; showSecondary(); return; }
+  if (b.dataset.sec==='sell'){ const r=BE.secondarySale(S,secFrac); closeModal(); afterAction(r.ok?r.msg:r.why); } });
 
 function periods(){
   const h = hist();
@@ -16506,6 +16587,54 @@ document.addEventListener('click', e=>{ const b=e.target.closest('[data-histgo],
   const t = b.dataset.histgo!=null ? +b.dataset.histgo : (histList()[0]||{}).t; if (t==null) return toast('There is no earlier month to go back to.');
   askConfirm(`Go back to the start of ${dateLabel(S,t)}?`,`Everything since then is undone. ${S.rewinds?`You have gone back ${S.rewinds} time${S.rewinds>1?'s':''} in this game.`:'The game keeps count of how often you go back.'}`,()=>restoreHist(t),'Go back'); });
 
+/* ------------------------------ INDUSTRY GUIDES -------------------- */
+// A short how-to per industry on the setup screen: the first year, the usual traps, and what a sensible company looks like
+// a year in (a quick simulated run with the balanced strategy, worked out when you open the guide).
+const GUIDES = {
+  coffee:{first:['Hire a manager for your café in the first month or two: you cannot run it well and the company at the same time.','Price a little above the market once satisfaction is over 70. Regulars pay for a café they like.','Open a second café in the same city before trying a new one: awareness there is already built.'],traps:['A busy café that turns people away is lost money: watch capacity and add staff before it fills.','Expanding to a new city before the first café makes a steady profit.']},
+  food:{first:['Run the food truck lean and learn which items sell before upgrading.','Keep food cost near 30%: check the menu prices every few months as ingredient costs rise.','Upgrade the truck to fast-casual once it is turning customers away.'],traps:['A sit-down restaurant too early: high rent and staff before the brand can fill it.','Letting satisfaction slide: reviews follow it, and reviews bring customers.']},
+  gym:{first:['Spend on marketing early: signups this year are your revenue for years.','Watch cancellations every month. A gym that loses members faster than it signs them is shrinking, whatever the cash says.','Keep the equipment in good condition: it is what members notice.'],traps:['A second gym before the first is full: the build-out is huge and pays back slowly.','Cutting staff to save money: members cancel when the floor feels empty.']},
+  sneakers:{first:['Order small at first: every factory order is an inventory bet two months ahead.','Build the brand with ads before chasing many products.','Use limited drops to build hype once people know the name.'],traps:['Over-ordering: unsold stock ties up cash and goes out of style.','Running out during a hit: watch the warehouse and reorder in time.']},
+  apps:{first:['Spend on growth, not profit: users first, then revenue.','Raise money before the cash runs out, not after: rounds take time and the price falls when you are desperate.','Keep the product quality up so users stay. Churn quietly kills app companies.'],traps:['Hiring too fast: salaries are almost all of your costs.','Ignoring burn: the months of cash left matter more than this month\'s profit.']},
+  drinks:{first:['Win shelf space in your home region before going national.','Advertise steadily: drinks are sold by ads and shelf position.','Keep an eye on the co-packer contract and its minimums.'],traps:['Paying shelf fees in too many stores at once.','Cutting ads when sales dip: the brand fades fast.']},
+  cars:{first:['Keep the lot stocked but not overfull: every car on it is cash you do not have.','Add service bays: repairs are steady, high-margin money between sales.','Financing and warranties add profit to every car you sell.'],traps:['Running out of cash with a full lot: inventory is not money until it sells.','Slashing prices in a slow month: margins are already thin.']},
+  grocery:{first:['Fresh food brings shoppers in: keep quality up even on a tight budget.','Margins are razor-thin, so volume is everything: a busy store beats a fancy one.','Store brands and a pharmacy counter add margin once the store is busy.'],traps:['Expensive sites in the first year: rent eats a 2% margin quickly.','Running short-staffed: queues send shoppers to the competition.']},
+  hotels:{first:['Fill empty rooms first: a room left empty tonight is lost forever.','Watch the booking sites\' commission and push direct bookings with marketing.','Keep rooms in good condition: guests\' reviews decide your occupancy.'],traps:['Building a big hotel before the motel is reliably full.','Cutting housekeeping: reviews fall and occupancy follows.']},
+  clothing:{first:['Order collections small and read what sells: styles go stale in months.','Build the brand before adding many collections.','Clear old stock with sales before it is worth nothing.'],traps:['Big orders on an untested collection.','Holding last season\'s stock hoping it sells at full price.']},
+  bakery:{first:['Bake to demand: sold out by noon is better than a shelf of day-old bread.','Hire a strong manager: early mornings wear people out.','Add a second bakery nearby once the first sells out most days.'],traps:['Pushing prices too high for a neighborhood shop.','Letting freshness slip: regulars notice first.']},
+  salon:{first:['Your stylists are the business: keep them happy and well paid.','Fill the chairs before opening more: an empty chair still costs rent.','Build loyalty: customers follow the person holding the scissors.'],traps:['Losing a star stylist and their clients with them.','Expanding with weak managers.']},
+  carwash:{first:['Sell unlimited memberships: that steady money is the whole business.','Spend on marketing early to build the member base.','Keep the tunnel running: breakdowns cost members.'],traps:['A second tunnel before the first has enough members.','Raising membership prices too fast: members cancel.']},
+  brewery:{first:['Win tap handles in bars near home, then the cooler in stores.','Keep the flagship beer consistent before adding many styles.','Watch brewing capacity: running out means lost shelf space.'],traps:['Paying for shelf space in too many stores at once.','A big new brewhouse before demand is proven.']},
+  petcare:{first:['Kind, careful staff keep owners loyal: protect satisfaction.','Grooming brings people in; daycare and the retail wall add margin.','Keep the shop clean: inspections and reputation depend on it.'],traps:['Cutting staff in daycare: one bad day spreads fast.','Expanding before the first shop has regulars.']},
+  daycare:{first:['Enrollment is everything: a full center is very profitable, a half-empty one loses money.','Run tours and keep a waitlist: parents sign up for years.','Keep staff ratios and licensing in order.'],traps:['Opening a second center before the first is full.','Failing a licensing inspection: parents leave quickly.']},
+  gamedev:{first:['Ship the first game: a game in development earns nothing.','Keep players coming back with updates, and sell things they actually want.','Raise money before the cash runs out.'],traps:['Overspending on a second game before the first earns.','Aggressive monetization: players leave and reviews fall.']},
+  themepark:{first:['Summer pays for the year: save cash in good months for the winter.','Add rides one at a time and keep them safe.','Food and merchandise make the profit; tickets just get people in.'],traps:['A big ride you cannot afford to maintain.','Skipping ride safety: one accident is very costly.']},
+  airline:{first:['Fill every seat: an empty seat is lost the moment the plane takes off.','Watch fuel prices and keep some cash for spikes.','Grow the fleet slowly and keep planes maintained.'],traps:['Buying planes on borrowed money before routes are full.','Cutting maintenance: audits ground planes.']},
+  brokerage:{first:['Recruit agents: they bring the listings, and listings bring buyers.','Volume matters more than the split: agents keep most of each commission.','Market in your home city until the brand is known.'],traps:['Overpaying for offices before you have the agents to fill them.','Licensing problems: audits can suspend you.']},
+  trucking:{first:['Keep every truck full: empty miles cost diesel and pay nothing.','Hire and keep good drivers; turnover is expensive.','Watch diesel prices and keep a cash cushion.'],traps:['Buying trucks before you have the loads.','Failing roadside inspections: trucks are put out of service.']},
+  streaming:{first:['Content brings subscribers: license a few shows before making your own.','Watch churn: subscribers leave when the library gets stale.','Raise money before the cash runs low: content is paid up front.'],traps:['Expensive originals before you have the subscribers to pay for them.','Raising prices too fast.']},
+};
+const guideSample={};
+function showGuide(id){ const I=BE.INDUSTRIES[id], G=GUIDES[id]; if (!I||!G) return;
+  let x=guideSample[id]; if (!x){ try{ const r=BE.runBotGame('balanced','GUIDE-'+id,12,{industry:id}); const h=r.s.history.months, last=h[h.length-1]||{};
+    x=guideSample[id]={rev:last.rev||0, ni:last.ni||0, cash:r.cash, val:r.valuation, locs:r.locs, ttm:r.ttmRev, bankrupt:r.bankrupt}; }catch(e){ x=null; } }
+  const lv=BE.INDUSTRY_LEVEL[id]||[2,''];
+  openModal(`<div class="hd"><div class="k">Industry guide · ${BE.LEVEL_NAMES[lv[0]]}</div><h2>${I.icon} ${esc(I.name)}</h2></div><div class="bd">
+    <p style="margin-top:0">${esc(I.blurb)}</p>
+    <div class="grid g2" style="gap:18px"><div><h4 style="margin:0 0 6px">Your first year</h4><ol class="dlglog" style="padding-left:18px">${G.first.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>
+      <h4 style="margin:14px 0 6px">The usual traps</h4><ul class="dlglog">${G.traps.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>
+    <div><h4 style="margin:0 0 6px">A sample company a year in</h4>${x?`<p class="hint" style="margin-top:0">One simulated year of steady, sensible play from the normal start. Yours will differ.</p>
+      <div class="kv"><div class="k">${esc(I.locs[0].toUpperCase()+I.locs.slice(1))}</div><div class="v">${x.locs??'—'}</div>
+        <div class="k">Revenue in month 12</div><div class="v">${fmtMoney(x.rev)}</div>
+        <div class="k">Profit in month 12</div><div class="v ${x.ni<0?'bad':'good'}">${fmtMoney(x.ni)}</div>
+        <div class="k">Revenue over the year</div><div class="v">${fmtMoney(x.ttm||0)}</div>
+        <div class="k">Cash</div><div class="v">${fmtMoney(x.cash)}</div><div class="k">Valuation</div><div class="v">${fmtMoney(x.val)}</div></div>`:'<p class="muted">Not available.</p>'}
+      <p class="hint"><b>Start:</b> ${esc(I.startDesc)}.${lv[1]?' '+esc(lv[1]):''}</p></div></div></div>
+    <div class="ft"><button class="btn" data-act="close">Close</button><button class="btn primary" data-guidepick="${id}">Choose ${esc(I.name)}</button></div>`,{closable:true});
+  $('#modalbox').classList.add('wide'); }
+document.addEventListener('click', e=>{ const g=e.target.closest('[data-guide]'); if (g){ e.stopPropagation(); showGuide(g.dataset.guide); return; }
+  const p=e.target.closest('[data-guidepick]'); if (p){ closeModal(); const c=document.querySelector(`[data-ind="${p.dataset.guidepick}"]`); if (c) c.click(); } }, true);
+
 /* ------------------------------ ANGEL BUYOUT ------------------------ */
 let angelForm={frac:1, who:'co'};
 function showAngel(i){
@@ -16514,7 +16643,7 @@ function showAngel(i){
   const after = F.who==='me' ? p.cap.founder+part : p.cap.founder/(1-part);
   const fair=part*Math.max(0,p.valuation);
   openModal(`<div class="hd"><div class="k">Ownership</div><h2>Buy out ${esc(nm)}</h2></div><div class="bd">
-    <p style="margin-top:0">${esc(nm)} owns ${fmtPct(iv.pct,1)} of ${esc(p.name)}${iv.amount?`, bought for ${fmtMoney(iv.amount)} in ${esc(dateLabel(S,iv.t))}`:' from the start'}. Angels sell, but not cheap: they want what the stake is worth plus ${fmtPct(BE.ANGEL_PREMIUM-1,0)}, and at least a little more than they paid.</p>
+    <p style="margin-top:0">${esc(nm)} owns ${fmtPct(iv.pct,1)} of ${esc(p.name)}${iv.amount?`, bought for ${fmtMoney(iv.amount)} in ${esc(dateLabel(S,iv.t))}`:' from the start'}. ${BE.isAngel(iv)?`Angels sell, but not cheap: they want what the stake is worth plus ${fmtPct(BE.ANGEL_PREMIUM-1,0)}, and at least a little more than they paid.`:`Venture investors drive a harder bargain: what the stake is worth plus ${fmtPct(BE.buyPremium(iv)-1,0)}, and at least 1.5 times what they put in.${p.board&&p.board.members.length?' Their board seat goes with the shares.':''}`}</p>
     <div class="sisopt"><div class="row between" style="align-items:center;gap:8px"><b>How much</b><span class="seg"><button class="${F.frac===0.5?'on':''}" data-angel="frac" data-v="0.5" data-i="${i}">Half</button><button class="${F.frac===1?'on':''}" data-angel="frac" data-v="1" data-i="${i}">All of it</button></span></div></div>
     <div class="sisopt"><div class="row between" style="align-items:center;gap:8px"><b>Who pays</b><span class="seg"><button class="${F.who==='co'?'on':''}" data-angel="who" data-v="co" data-i="${i}">The company</button><button class="${F.who==='me'?'on':''}" data-angel="who" data-v="me" data-i="${i}">You personally</button></span></div>
       <div class="hint">${F.who==='co'?`The company buys the shares back and retires them, so every other owner's slice grows. Company cash: ${fmtMoney(p.cash)}.`:`You buy the shares with your own money, and they become yours. Your cash: ${fmtMoney(S.founder.cash)}.`}</div></div>
@@ -17352,7 +17481,7 @@ function showMenu(){
   const st1 = key==='industry';
   if (st1) body=`<div class="grid g3" style="gap:12px">${BE.INDUSTRY_IDS.filter(id=>{ const sc=setup.mode==='challenge'&&BE.SCEN[setup.scenario]; return !sc||!sc.kinds||sc.kinds.includes(BE.INDUSTRIES[id].kind); }).map(id=>{ const I=BE.INDUSTRIES[id];
       const lv=BE.INDUSTRY_LEVEL[id]||[2,''];
-      return `<div class="choice ${setup.industry===id?'on':''}" data-ind="${id}" style="padding:14px"><div class="t row between" style="font-size:16px;gap:8px;align-items:flex-start;flex-wrap:nowrap"><span>${I.icon} ${esc(I.name)}</span><span class="pill ${['','good','','bad'][lv[0]]}" style="flex:none" data-tip="${esc(lv[1])}">${BE.LEVEL_NAMES[lv[0]]}</span></div><div class="s" style="margin:6px 0">${esc(I.blurb)}</div><div class="s"><b>Start:</b> ${esc(I.startDesc)}${I.kind==='brand'?' · sells nationwide':''}</div>${lv[1]?`<div class="s" style="margin-top:4px"><b>${BE.LEVEL_NAMES[lv[0]]}:</b> ${esc(lv[1])}</div>`:''}</div>`; }).join('')}</div>`;
+      return `<div class="choice ${setup.industry===id?'on':''}" data-ind="${id}" style="padding:14px"><div class="t row between" style="font-size:16px;gap:8px;align-items:flex-start;flex-wrap:nowrap"><span>${I.icon} ${esc(I.name)}</span><span class="pill ${['','good','','bad'][lv[0]]}" style="flex:none" data-tip="${esc(lv[1])}">${BE.LEVEL_NAMES[lv[0]]}</span></div><div class="s" style="margin:6px 0">${esc(I.blurb)}</div><div class="s"><b>Start:</b> ${esc(I.startDesc)}${I.kind==='brand'?' · sells nationwide':''}</div>${lv[1]?`<div class="s" style="margin-top:4px"><b>${BE.LEVEL_NAMES[lv[0]]}:</b> ${esc(lv[1])}</div>`:''}<button class="btn sm ghost" style="margin-top:8px" data-guide="${id}" aria-label="How to play ${esc(I.name)}">How to play it</button></div>`; }).join('')}</div>`;
   if (key==='city'){
     const cityCards = BE.CITIES.slice().sort((a,b)=>b.pop-a.pop).map(c=>
       `<div class="choice ${setup.city===c.id?'on':''}" data-city="${c.id}" data-tip="${esc(c.name)}, ${c.st} · ${c.region}\nMetro population ${c.pop}M (growing ${c.growth}%/yr)\nIncome ${lvl(c.income)} · rent ${lvl(c.rent)} · wages ${lvl(c.wage)}\n${ind.kind==='brand'?'Your home market: where you start best known'+(setup.industry==='drinks'?' and already on some shelves, along with the rest of the region.':'.'):'Bigger cities have room for more '+ind.locs+'; richer ones tolerate higher prices but cost more to operate.'}"><div class="t">${esc(c.name)}</div><div class="s">${c.pop}M · ${esc(c.region)} · rent ${lvl(c.rent)}</div></div>`).join('');

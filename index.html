@@ -13676,7 +13676,12 @@ function toggleCollapse(k,on){ const col=new Set(UIP.collapsed||[]), op=new Set(
 function renderScreen(){
   const main=$('#main'); const y=main.scrollTop;
   const f = {hq:renderHQ, ops:renderOps, locs:renderLocs, rnd:renderRnd, mkt:renderMkt, people:renderPeople, fin:renderFin, comp:renderComp, news:renderNews, markets:renderMarkets, firm:renderFirm, life:renderLife, history:renderHistory, holdings:renderHoldings}[screen];
-  main.innerHTML = W(withScreenAlerts(f())); decorateCards(main); if (screen==='hq') applyDashHide(main); fitTables(main); fitCharts(main);
+  let html; try{ html=withScreenAlerts(f()); }
+  catch(e){ // a screen that fails to draw says so (and keeps the error for a bug report) instead of leaving the last screen up
+    console.error(e); try{ errLog.push({t:new Date().toISOString().slice(11,19), m:'Drawing '+screen+': '+String(e&&e.message||e).slice(0,200), at:String((e&&e.stack||'').split('\n')[1]||'').trim().slice(0,120)}); if (errLog.length>8) errLog.shift(); }catch(_){}
+    const nm=(SCREENS.find(x=>x.id===screen)||{}).name||screen;
+    html=`<div class="pagehead"><div><h2>${esc(nm)}</h2></div></div><div class="card"><h3>This screen hit a problem</h3><p>Something in your game stopped the ${esc(nm)} screen from drawing. Your save is safe, and the other screens still work.</p><p class="hint">${esc(String(e&&e.message||e))}</p><div class="row" style="gap:8px"><button class="btn primary" data-act="report">Report a problem</button><button class="btn" data-screen="hq">Back to Headquarters</button></div></div>`; }
+  main.innerHTML = W(html); decorateCards(main); if (screen==='hq') applyDashHide(main); fitTables(main); fitCharts(main);
   if (screen==='ops') updateOps();
   if (screen==='mkt') updateMkt();
   main.scrollTop=y;   // only once the screen is complete: restoring it earlier let the live estimates grow above the view and push it down
@@ -15743,7 +15748,7 @@ function renderPeople(){
       <td class="n">${m?`<span data-tip="Ambition ${m.ambition}. Ambitious managers expect a raise every year or so.">${moralePill(m.morale)}</span>`:'—'}</td>
       <td class="n" style="white-space:nowrap">${m?`<button class="btn sm" data-pp="raise" data-id="${m.id}" data-pct="0.05">+5%</button> <button class="btn sm danger" data-pp="firemgr" data-loc="${l.id}" data-tip="Two months' salary as severance.">Fire</button>`:''}</td></tr>`; }).join('');
   // hiring pool
-  const tgt = locs.find(l=>!l.manager && !l.popup && l.status==='open' && p.founderLoc!==l.id) || locs.find(l=>!l.manager && !l.popup) || locs.slice().sort((a,b)=>avgR(a.manager)-avgR(b.manager))[0];
+  const tgt = locs.find(l=>!l.manager && !l.popup && l.status==='open' && p.founderLoc!==l.id) || locs.find(l=>!l.manager && !l.popup) || locs.filter(l=>l.manager).sort((a,b)=>avgR(a.manager)-avgR(b.manager))[0] || null;   // pop-ups have no manager: never rank them
   const oneCity = locs.every(l=>l.cityId===locs[0].cityId), locOpts = locs.map(l=>`<option value="${l.id}"${tgt&&l.id===tgt.id?' selected':''}>${esc(oneCity?IND().sites[l.site].name:locName(l))}${l.manager?' (replaces '+esc(l.manager.name.split(' ')[0])+')':''}</option>`).join('');
   const mgrs = S.pool.filter(x=>x.kind==='manager'), execs=S.pool.filter(x=>x.kind==='exec');
   const pView = UIP.poolView || (S.pool.filter(x=>x.kind==='manager').length>4?'compact':'full');
@@ -17433,7 +17438,11 @@ function sandboxStepHTML(){ const SB=BE.SANDBOX, sb=setup.sb;
 function isDailySetup(){ return setup.mode==='challenge'&&!!(BE.SCEN[setup.scenario]||{}).daily; }
 /* ------------------------------ PATCH NOTES ------------------------- */
 const PATCH_NOTES = [
-  {v:'1.29', title:'Rich lists, tidier screens and a lot more business', tag:'new', items:[
+  {v:'1.29.1', title:'Fix: the People screen not opening', tag:'new', items:[
+    'Fixed: once every one of your stores had a manager and a seasonal pop-up was running, the People screen failed to draw. Clicking People in the menu highlighted it but left you on the screen you were on. Pop-ups have a seasonal lead instead of a manager, and the hiring list tripped over that while choosing which store a new hire would run.',
+    'If a screen ever fails to draw again, it now says so, with a button to report the problem (the error is added to the report), instead of seeming to ignore your click.',
+  ]},
+  {v:'1.29', title:'Rich lists, tidier screens and a lot more business', items:[
     'Industry awards nights, CEO of the Year and the award trophies are gone. In their place, Capital magazine publishes two rich lists: the Capital 400 every September and a list of your hometown\'s 50 richest people every March. Rival founders are on them too. Find them under News, Rankings & rich lists, with past years, your rank over time and the gap to the cut-off.',
     'Every screen puts what you use most at the top. Cards you need now and then (government contracts, inspections, sponsorships, the org chart and more) move into a folded "More on this screen" section at the bottom, and open themselves when they need your attention. The Operations, Marketing and Locations screens are about half as long.',
     'Each screen remembers how far down you were. Clicking the screen you are already on goes back to the top.',
@@ -17715,6 +17724,8 @@ const PATCH_PLANNED = [
   ['Annual audit', 'An outside auditor checks your books each year. Good controls pass quietly; sloppy ones mean restated numbers and an angry board.'],
   ['Family office', 'Invest your personal fortune: stocks, bonds, property and private deals, with the ups and downs showing on the rich lists.'],
   ['Magazine profiles', 'Capital magazine asks for an interview when you climb the rich lists. What you say moves your reputation, for better or worse.'],
+  ['Staff rotations', 'Move a strong manager to a struggling store for a few months to turn it around, then bring them back, or let them stay.'],
+  ['Pop-up leads', 'Pick who runs each seasonal pop-up: promote a shift lead, borrow a manager from a nearby store or hire someone for the season.'],
   ['Interest-rate meetings', 'The central bank meets eight times a year. Its decisions are on the calendar ahead of time and move loan rates, home sales and stock prices.'],
 ]
 function patchNotesHTML(){

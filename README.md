@@ -749,6 +749,14 @@ The first runs found:
 
 **Lint.** `no-redeclare` is now on: two functions in one script with the same name silently replaced each other (the new industry guide was hiding behind the existing rules page).
 
+### Update 1.29.1: the People screen not opening
+
+**Cause.** `renderPeople()` picks a default store for the hiring list: the first store without a manager, or else the one with the weakest manager. The fallback sorted every location by `avgR(l.manager)`, including seasonal pop-ups, which never have a manager, so `avgR(null)` threw. It only happened when every regular store had a manager and a pop-up was running, which is common once HR hires managers for you. The click on People switched the menu highlight, then `renderScreen()` threw before replacing the page, so the previous screen stayed up. The fallback now ranks only managed locations and can return nothing.
+
+**Safety net.** `renderScreen()` catches a screen that throws while drawing and shows a "This screen hit a problem" card with a Report a problem button. The error goes into `errLog`, so the report includes it.
+
+**Test.** `tests/screens.js` builds 13 companies (a new one, five-year games in ten industries, and three where every store is managed and a pop-up is open) and clicks every side-menu item with real mouse clicks. It fails if a click is blocked, anything throws, the menu does not switch or the fallback card shows. On 1.29 it fails on People in all three pop-up cases. It needs Playwright and prints SKIPPED without it.
+
 ## Tests
 ```bash
 node tests/engine.test.js 60 30   # determinism, reconciliation, perf, save round-trip, migration of old saves, finance/people and expansion actions, bot balance
@@ -785,6 +793,10 @@ node tests/lint.js                # ESLint on the game's scripts: undefined name
 
 ```bash
 node tests/scroll.js              # clicking inside a section never makes the page jump (needs Playwright)
+```
+
+```bash
+node tests/screens.js             # every side-menu screen opens with a real click in 13 kinds of company (needs Playwright)
 ```
 
 ```bash
